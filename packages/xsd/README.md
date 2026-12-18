@@ -71,6 +71,9 @@ buildSchema(schema, fastXmlParserAdapter); // XML again
   all work. `buildSchema` always writes the `xs` prefix and keeps the original
   declarations, which QName values may still need.
 
+It is tested against real-world schemas such as the
+[OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd).
+
 This package reads and writes schema documents. It does not validate them
 against the XSD rules, follow `include` or `import`, or validate instance
 documents.
