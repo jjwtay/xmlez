@@ -1,0 +1,2 @@
+/** The XML Schema namespace, shared by XSD 1.0 and 1.1. */
+export const XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema" as const;

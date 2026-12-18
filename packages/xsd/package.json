@@ -1,0 +1,30 @@
+{
+  "name": "@xmlez/xsd",
+  "version": "0.0.0",
+  "description": "XML Schema (XSD 1.0 and 1.1) documents as typed objects, generated with @xmlez/xml-docs.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@xmlez/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "generate": "xml-docs src/model.ts --out src/generated/schema.xml.ts"
+  },
+  "dependencies": {
+    "@xmlez/adapter": "0.0.0"
+  },
+  "devDependencies": {
+    "@xmlez/xml-docs": "0.0.0"
+  }
+}

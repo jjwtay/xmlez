@@ -7,5 +7,5 @@
   "rules": {
     "typescript/no-explicit-any": "error"
   },
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/tests/.tmp/**"]
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "**/tests/.tmp/**", "**/src/generated/**"]
 }

@@ -89,22 +89,59 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 
 ## Tags
 
-| Tag                    | On                     | Meaning                                                                                                            |
-| ---------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `@xmlRoot [name]`      | interface / type alias | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                             |
-| `@xmlAttribute [name]` | property               | An attribute. Scalar values only.                                                                                  |
-| `@xmlElement [name]`   | property               | A child element; on an array, a repeated element. This is the default for untagged properties.                     |
-| `@xmlText`             | property               | The element's text content. Scalar values only, at most one per type.                                              |
-| `@xmlList [wrapper]`   | array property         | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name. |
-| `@xmlItem [name]`      | array property         | With `@xmlList`: the item element name. Defaults to `item`.                                                        |
-| `@xmlIgnore`           | property               | Not read or written.                                                                                               |
+| Tag                        | On                                | Meaning                                                                                                                                 |
+| -------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `@xmlRoot [name]`          | interface / type alias            | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                                                  |
+| `@xmlAttribute [name]`     | property                          | An attribute. Scalar values only.                                                                                                       |
+| `@xmlElement [name]`       | property                          | A child element; on an array, a repeated element. This is the default for untagged properties.                                          |
+| `@xmlText`                 | property                          | The element's text content. Scalar values only, at most one per type.                                                                   |
+| `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                      |
+| `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                             |
+| `@xmlIgnore`               | property                          | Not read or written.                                                                                                                    |
+| `@xmlNamespace uri prefix` | interface / type alias            | The type's elements and attributes are in namespace `uri`, matched by URI whatever prefix the document uses, and written with `prefix`. |
+| `@xmlKind`                 | property                          | A string literal naming the element, used to tell union members apart (see below).                                                      |
+| `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes.                                                    |
+| `@xmlAnyAttribute`         | `Record<string, string>` property | Attributes that no other property reads, including namespace declarations. Written after the declared ones.                             |
 
 Names default to the property name. Optional properties (`?`) may be absent
 from the XML; required ones produce an error when missing.
 
 Supported property types are `string`, `number`, `boolean`, string literal
-unions (validated on parse), exported named interfaces or type aliases (nested
+unions (validated on parse), `number` unioned with string literals (such as
+`number | "unbounded"`), exported named interfaces or type aliases (nested
 elements), and arrays of these. Booleans parse `true`/`false`/`1`/`0`.
+
+### Unions of elements
+
+A property typed as a union of interfaces reads whichever of their elements
+appear, and an array of such a union keeps them in document order. Each member
+marks its element name with an `@xmlKind` string literal property; the members
+must use the same property, with distinct values:
+
+```ts
+export interface Para {
+  /** @xmlKind */
+  kind: "p";
+  /** @xmlAny */
+  content: XmlNode[];
+}
+
+export interface Heading {
+  /** @xmlKind */
+  kind: "h";
+  /** @xmlAttribute */
+  level: number | "auto";
+  /** @xmlText */
+  text: string;
+}
+
+/** @xmlRoot doc */
+export interface Doc {
+  blocks: (Para | Heading)[]; // <doc><h level="1">…</h><p>…</p><p>…</p></doc>
+}
+```
+
+A non-array union property reads at most one of the members' elements.
 
 ## Diagnostics
 
@@ -166,6 +203,7 @@ Both generators return `{ code, diagnostics }`. When there are diagnostics,
 
 - Put each annotated member on its own line. TypeScript 7 does not attach a
   JSDoc comment to a member that starts on the same line as the previous one.
-- XML namespaces are not modelled; prefixed names such as `p:item` can be used
-  as plain names. XML names are limited to ASCII.
+- Namespaces are per type: a type without `@xmlNamespace` matches names
+  literally, so a prefixed name such as `p:item` is a plain name there. XML
+  names are limited to ASCII.
 - Generic types, anonymous object types and non-string unions are not supported.

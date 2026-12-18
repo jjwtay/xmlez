@@ -5,6 +5,7 @@ TypeScript monorepo (npm workspaces) of XML tooling.
 | Package                                                              | What it is                                                                    |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | [`@xmlez/xml-docs`](packages/xml-docs)                               | Generate typed XML parsers and builders from JSDoc-annotated TypeScript types |
+| [`@xmlez/xsd`](packages/xsd)                                         | XML Schema 1.0 and 1.1 documents as typed objects                             |
 | [`@xmlez/adapter`](packages/adapter)                                 | The `XmlAdapter` interface and XML tree shared by all packages                |
 | [`@xmlez/adapter-fast-xml-parser`](packages/adapter-fast-xml-parser) | Adapter backed by fast-xml-parser                                             |
 | [`@xmlez/adapter-domparser`](packages/adapter-domparser)             | Adapter backed by `DOMParser`                                                 |

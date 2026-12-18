@@ -15,6 +15,9 @@
     },
     {
       "path": "packages/xml-docs/tsconfig.build.json"
+    },
+    {
+      "path": "packages/xsd/tsconfig.build.json"
     }
   ]
 }

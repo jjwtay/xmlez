@@ -2,7 +2,8 @@ export type ScalarType =
   | { readonly kind: "string" }
   | { readonly kind: "number" }
   | { readonly kind: "boolean" }
-  | { readonly kind: "enum"; readonly values: readonly string[] };
+  /** String literals, optionally also accepting any number (`number | "unbounded"`). */
+  | { readonly kind: "enum"; readonly values: readonly string[]; readonly allowNumber: boolean };
 
 export type ValueType = ScalarType | { readonly kind: "object"; readonly name: string };
 
@@ -38,11 +39,51 @@ export interface ListField extends FieldBase {
   readonly type: ValueType;
 }
 
-export type FieldModel = AttributeField | TextField | ElementField | ListField;
+/** Child elements of several types in document order, discriminated by `@xmlKind`. */
+export interface ChoiceField extends FieldBase {
+  readonly kind: "choice";
+  readonly repeated: boolean;
+  /** The `@xmlKind` property shared by all members. */
+  readonly discriminant: string;
+  readonly members: readonly { readonly typeName: string; readonly xmlName: string }[];
+}
+
+/** A constant discriminant; its value is also the element name in unions. */
+export interface KindField extends FieldBase {
+  readonly kind: "kind";
+  readonly value: string;
+}
+
+/** Child nodes that no other field reads, kept as raw XmlNodes. */
+export interface AnyField extends FieldBase {
+  readonly kind: "any";
+}
+
+/** Attributes that no other field reads. */
+export interface AnyAttributeField extends FieldBase {
+  readonly kind: "anyAttribute";
+}
+
+export type FieldModel =
+  | AttributeField
+  | TextField
+  | ElementField
+  | ListField
+  | ChoiceField
+  | KindField
+  | AnyField
+  | AnyAttributeField;
+
+export interface Namespace {
+  readonly uri: string;
+  readonly prefix: string;
+}
 
 export interface TypeModel {
   readonly name: string;
   readonly fileName: string;
+  /** Namespace of the element names this type's fields (and its root) write. */
+  readonly namespace: Namespace | undefined;
   readonly fields: readonly FieldModel[];
 }
 

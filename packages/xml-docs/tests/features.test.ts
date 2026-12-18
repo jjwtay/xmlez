@@ -1,0 +1,311 @@
+import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
+import { describe, expect, it } from "vitest";
+
+import { generateFromProgram, type GenerateResult } from "@xmlez/xml-docs";
+
+import { createTestProject, type LoadedModule, type TestProject } from "./helpers.js";
+
+/** Generates `out.xml.ts` from `model.ts`, writes it, and loads it. */
+async function generateModel(
+  source: string,
+): Promise<{ project: TestProject; result: GenerateResult; generated: LoadedModule }> {
+  const project = await createTestProject({ "model.ts": source });
+  const result = project.withProgram(["model.ts"], (program) =>
+    generateFromProgram(program, { outFile: project.file("out.xml.ts") }),
+  );
+  expect(result.diagnostics).toEqual([]);
+  await project.write("out.xml.ts", result.code);
+  return { project, result, generated: await project.load("out.xml.ts") };
+}
+
+async function diagnose(source: string): Promise<readonly string[]> {
+  const project = await createTestProject({ "model.ts": source });
+  return project
+    .withProgram(["model.ts"], (program) =>
+      generateFromProgram(program, { outFile: project.file("out.xml.ts") }),
+    )
+    .diagnostics.map((diagnostic) => diagnostic.message);
+}
+
+const CATALOG = `
+/**
+ * @xmlRoot catalog
+ * @xmlNamespace urn:example:catalog c
+ */
+export interface Catalog {
+  /** @xmlAttribute */
+  version: string;
+  /** @xmlElement item */
+  items: Item[];
+  /** @xmlAnyAttribute */
+  extra?: Record<string, string>;
+}
+
+/** @xmlNamespace urn:example:catalog c */
+export interface Item {
+  /** @xmlAttribute */
+  sku: string;
+  /** @xmlText */
+  name: string;
+}
+`;
+
+describe("@xmlNamespace", () => {
+  it.each([
+    [
+      "the declared prefix",
+      `<c:catalog xmlns:c="urn:example:catalog" version="1"><c:item sku="a">A</c:item></c:catalog>`,
+    ],
+    [
+      "another prefix",
+      `<x:catalog xmlns:x="urn:example:catalog" version="1"><x:item sku="a">A</x:item></x:catalog>`,
+    ],
+    [
+      "a default namespace",
+      `<catalog xmlns="urn:example:catalog" version="1"><item sku="a">A</item></catalog>`,
+    ],
+    [
+      "a prefix declared on the child",
+      `<c:catalog xmlns:c="urn:example:catalog" version="1"><d:item xmlns:d="urn:example:catalog" sku="a">A</d:item></c:catalog>`,
+    ],
+  ])("matches elements by namespace using %s", async (_label, xml) => {
+    const parseCatalog = (await generateModel(CATALOG)).generated.fn("parseCatalog");
+    expect(parseCatalog(xml, adapter)).toMatchObject({
+      version: "1",
+      items: [{ sku: "a", name: "A" }],
+    });
+  });
+
+  it("ignores elements with the same local name in another namespace", async () => {
+    const parseCatalog = (await generateModel(CATALOG)).generated.fn("parseCatalog");
+    expect(
+      parseCatalog(
+        `<c:catalog xmlns:c="urn:example:catalog" xmlns:o="urn:other" version="1"><o:item sku="x">X</o:item><item sku="y">Y</item></c:catalog>`,
+        adapter,
+      ),
+    ).toMatchObject({ items: [] });
+  });
+
+  it("rejects a root element in the wrong namespace", async () => {
+    const parseCatalog = (await generateModel(CATALOG)).generated.fn("parseCatalog");
+    expect(() => parseCatalog(`<catalog version="1"/>`, adapter)).toThrow(
+      "/: expected root <{urn:example:catalog}catalog>, got <catalog>",
+    );
+  });
+
+  it("declares the namespace on the root when building", async () => {
+    const buildCatalog = (await generateModel(CATALOG)).generated.fn("buildCatalog");
+    expect(buildCatalog({ version: "1", items: [{ sku: "a", name: "A" }] }, adapter)).toBe(
+      `<c:catalog xmlns:c="urn:example:catalog" version="1"><c:item sku="a">A</c:item></c:catalog>`,
+    );
+  });
+
+  it("type-checks under strict compiler options", async () => {
+    const { project } = await generateModel(CATALOG);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+  });
+});
+
+describe("@xmlAnyAttribute", () => {
+  it("collects attributes that no property declares, including namespace declarations", async () => {
+    const parseCatalog = (await generateModel(CATALOG)).generated.fn("parseCatalog");
+    expect(
+      parseCatalog(
+        `<c:catalog xmlns:c="urn:example:catalog" xmlns:t="urn:t" version="1" t:note="hi"/>`,
+        adapter,
+      ),
+    ).toEqual({
+      version: "1",
+      items: [],
+      extra: { "xmlns:c": "urn:example:catalog", "xmlns:t": "urn:t", "t:note": "hi" },
+    });
+  });
+
+  it("writes them after the declared attributes", async () => {
+    const buildCatalog = (await generateModel(CATALOG)).generated.fn("buildCatalog");
+    expect(
+      buildCatalog(
+        { version: "1", items: [], extra: { "t:note": "hi", "xmlns:t": "urn:t" } },
+        adapter,
+      ),
+    ).toBe(`<c:catalog xmlns:c="urn:example:catalog" version="1" t:note="hi" xmlns:t="urn:t"/>`);
+  });
+});
+
+const DOCUMENT = `
+import type { XmlNode } from "@xmlez/adapter";
+
+/** @xmlRoot doc */
+export interface Doc {
+  blocks: (Para | Heading)[];
+}
+
+/** @xmlRoot single */
+export interface Single {
+  only?: Para | Heading;
+}
+
+export interface Para {
+  /** @xmlKind */
+  kind: "p";
+  /** @xmlAny */
+  content: XmlNode[];
+}
+
+export interface Heading {
+  /** @xmlKind */
+  kind: "h";
+  /** @xmlAttribute */
+  level: number | "auto";
+  /** @xmlText */
+  text: string;
+}
+`;
+
+const DOC_XML = `<doc><h level="1">Title</h><p>Hello <b>bold</b> text</p><h level="auto">Next</h></doc>`;
+
+const DOC_VALUE = {
+  blocks: [
+    { kind: "h", level: 1, text: "Title" },
+    {
+      kind: "p",
+      content: [{ "#text": "Hello " }, { b: [{ "#text": "bold" }] }, { "#text": " text" }],
+    },
+    { kind: "h", level: "auto", text: "Next" },
+  ],
+};
+
+describe("union children with @xmlKind", () => {
+  it("reads children of several types in document order", async () => {
+    const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");
+    expect(parseDoc(DOC_XML, adapter)).toEqual(DOC_VALUE);
+  });
+
+  it("writes them back in order", async () => {
+    const buildDoc = (await generateModel(DOCUMENT)).generated.fn("buildDoc");
+    expect(buildDoc(DOC_VALUE, adapter)).toBe(DOC_XML);
+  });
+
+  it("reads an optional single union child", async () => {
+    const parseSingle = (await generateModel(DOCUMENT)).generated.fn("parseSingle");
+    expect(parseSingle(`<single><h level="2">T</h></single>`, adapter)).toEqual({
+      only: { kind: "h", level: 2, text: "T" },
+    });
+    expect(parseSingle(`<single/>`, adapter)).toEqual({});
+    expect(() => parseSingle(`<single><p/><h level="1">T</h></single>`, adapter)).toThrow(
+      "/single: expected at most one of <p>, <h>, found 2",
+    );
+  });
+
+  it("type-checks under strict compiler options", async () => {
+    const { project } = await generateModel(DOCUMENT);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+  });
+});
+
+describe("number or literal unions", () => {
+  it("accepts the literals or a number and rejects anything else", async () => {
+    const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");
+    expect(() => parseDoc(`<doc><h level="high">T</h></doc>`, adapter)).toThrow(
+      `/doc/h[0]/@level: expected a number or one of "auto", got "high"`,
+    );
+  });
+});
+
+describe("@xmlAny", () => {
+  it("collects only the children that no other property reads", async () => {
+    const { generated } = await generateModel(`
+      import type { XmlNode } from "@xmlez/adapter";
+      /** @xmlRoot */
+      export interface Box {
+        label: string;
+        /** @xmlAny */
+        rest?: XmlNode[];
+      }
+    `);
+    const parseBox = generated.fn("parseBox");
+    expect(parseBox(`<Box><x/><label>L</label>tail</Box>`, adapter)).toEqual({
+      label: "L",
+      rest: [{ x: [] }, { "#text": "tail" }],
+    });
+    expect(parseBox(`<Box><label>L</label></Box>`, adapter)).toEqual({ label: "L" });
+  });
+});
+
+describe("diagnostics for the new tags", () => {
+  const types = `
+    import type { XmlNode } from "@xmlez/adapter";
+    export interface A {
+      /** @xmlKind */
+      kind: "a";
+    }
+    export interface B {
+      /** @xmlKind */
+      kind: "b";
+    }
+    export interface A2 {
+      /** @xmlKind */
+      kind: "a";
+    }
+    export interface NoKind { x: string; }
+    export interface OtherKind {
+      /** @xmlKind */
+      type: "o";
+    }
+  `;
+
+  it.each([
+    ["items: (A | NoKind)[];", "Every member of a union must have an @xmlKind property"],
+    ["items: (A | A2)[];", `Union members share the @xmlKind "a"`],
+    ["items: (A | OtherKind)[];", "Union members must use the same @xmlKind property"],
+    [
+      "/** @xmlElement x */ items: (A | B)[];",
+      "Element names of union members come from @xmlKind; remove the name from @xmlElement",
+    ],
+    ["/** @xmlKind */ kind: string;", "@xmlKind requires a single string literal type"],
+    ["/** @xmlAny */ rest: string[];", "@xmlAny requires an XmlNode[] type"],
+    [
+      "/** @xmlAnyAttribute */ rest: Record<string, number>;",
+      "@xmlAnyAttribute requires a Record<string, string> type",
+    ],
+    ["a: A; items: (A | B)[];", `Duplicate element name "a"`],
+  ])("reports %s", async (members, message) => {
+    const messages = await diagnose(
+      `${types}\n/** @xmlRoot */\nexport interface Root {\n${members.replaceAll("; ", ";\n")}\n}`,
+    );
+    expect(messages).toContain(message);
+  });
+
+  it.each([
+    ["@xmlNamespace urn:x", "@xmlNamespace requires a namespace URI and a prefix"],
+    ["@xmlNamespace urn:x 1bad", `Invalid namespace prefix "1bad"`],
+  ])("reports %s", async (tag, message) => {
+    expect(
+      await diagnose(`/**\n * @xmlRoot\n * ${tag}\n */\nexport interface Root { a: string }`),
+    ).toContain(message);
+  });
+
+  it("reports prefixed names in a namespaced type", async () => {
+    expect(
+      await diagnose(
+        `/**\n * @xmlRoot\n * @xmlNamespace urn:x x\n */\nexport interface Root {\n  /** @xmlElement p:a */\n  a: string;\n}`,
+      ),
+    ).toContain(`Prefixed name "p:a" cannot be used in a type with @xmlNamespace`);
+  });
+
+  it("reports one prefix bound to two namespaces", async () => {
+    expect(
+      await diagnose(`
+        /**
+         * @xmlRoot
+         * @xmlNamespace urn:one x
+         */
+        export interface Root {
+          child: Child;
+        }
+        /** @xmlNamespace urn:two x */
+        export interface Child { a: string }
+      `),
+    ).toContain(`Prefix "x" is bound to both "urn:one" and "urn:two"`);
+  });
+});

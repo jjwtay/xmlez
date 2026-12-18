@@ -1,5 +1,14 @@
-import type { Node, SourceFile } from "typescript/ast";
-import { isInterfaceDeclaration, isTypeAliasDeclaration } from "typescript/ast/is";
+import type { Node, SourceFile, TypeNode } from "typescript/ast";
+import {
+  isArrayTypeNode,
+  isInterfaceDeclaration,
+  isParenthesizedTypeNode,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+  isTypeOperatorNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from "typescript/ast/is";
 import {
   SymbolFlags,
   TypeFlags,
@@ -15,9 +24,17 @@ import {
 } from "typescript/sync";
 
 import type { XmlDocsDiagnostic } from "../types.js";
-import type { DocumentModel, FieldModel, ScalarType, TypeModel, ValueType } from "./model.js";
+import type {
+  ChoiceField,
+  DocumentModel,
+  FieldModel,
+  Namespace,
+  ScalarType,
+  TypeModel,
+  ValueType,
+} from "./model.js";
 
-const TYPE_TAGS: ReadonlySet<string> = new Set(["xmlRoot"]);
+const TYPE_TAGS: ReadonlySet<string> = new Set(["xmlRoot", "xmlNamespace"]);
 const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlAttribute",
   "xmlElement",
@@ -25,12 +42,25 @@ const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlList",
   "xmlItem",
   "xmlIgnore",
+  "xmlKind",
+  "xmlAny",
+  "xmlAnyAttribute",
 ]);
-const KIND_TAGS: readonly string[] = ["xmlAttribute", "xmlElement", "xmlText", "xmlList"];
+/** Tags that decide how a property maps to XML; at most one per property. */
+const KIND_TAGS: readonly string[] = [
+  "xmlAttribute",
+  "xmlElement",
+  "xmlText",
+  "xmlList",
+  "xmlKind",
+  "xmlAny",
+  "xmlAnyAttribute",
+];
 const SCALAR_REQUIREMENT = "requires a string, number, boolean or string literal union value";
 
 /** XML names are restricted to an ASCII subset of the XML `QName` production. */
 const XML_NAME = /^[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?$/;
+const NCNAME = /^[A-Za-z_][\w.-]*$/;
 
 type DeclarationNode = Node & { readonly typeParameters?: readonly Node[] | undefined };
 
@@ -47,6 +77,10 @@ function isStringLiteral(type: Type): type is StringLiteralType {
   return (type.flags & TypeFlags.StringLiteral) !== 0;
 }
 
+function isObject(type: Type): boolean {
+  return (type.flags & TypeFlags.Object) !== 0;
+}
+
 function scalarOf(type: Type): ScalarType | undefined {
   if ((type.flags & TypeFlags.String) !== 0) {
     return { kind: "string" };
@@ -58,15 +92,50 @@ function scalarOf(type: Type): ScalarType | undefined {
     return { kind: "boolean" };
   }
   if (isStringLiteral(type)) {
-    return { kind: "enum", values: [type.value] };
+    return { kind: "enum", values: [type.value], allowNumber: false };
   }
   if (isUnion(type)) {
     const members = type.getTypes();
-    if (members.every(isStringLiteral)) {
-      return { kind: "enum", values: members.map((member) => member.value) };
+    const literals = members.filter(isStringLiteral);
+    const numbers = members.filter((member) => (member.flags & TypeFlags.Number) !== 0);
+    if (literals.length > 0 && literals.length + numbers.length === members.length) {
+      return {
+        kind: "enum",
+        values: literals.map((member) => member.value),
+        allowNumber: numbers.length > 0,
+      };
     }
   }
   return undefined;
+}
+
+/** Element names a field reads, used to detect duplicates. */
+function elementNamesOf(field: FieldModel): readonly string[] {
+  switch (field.kind) {
+    case "element":
+    case "list":
+      return [field.xmlName];
+    case "choice":
+      return field.members.map((member) => member.xmlName);
+    default:
+      return [];
+  }
+}
+
+/** Tags that may appear on at most one property of a type. */
+function singletonTagOf(field: FieldModel): string | undefined {
+  switch (field.kind) {
+    case "text":
+      return "@xmlText";
+    case "kind":
+      return "@xmlKind";
+    case "any":
+      return "@xmlAny";
+    case "anyAttribute":
+      return "@xmlAnyAttribute";
+    default:
+      return undefined;
+  }
 }
 
 function tagText(tag: JSDocTagInfo | undefined): string {
@@ -178,12 +247,124 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     if (scalar !== undefined) {
       return scalar;
     }
-    if ((type.flags & TypeFlags.Object) !== 0) {
+    if (isObject(type)) {
       const name = requireNamedType(type, node);
       return name === undefined ? undefined : { kind: "object", name };
     }
     report(node, `Unsupported type '${checker.typeToString(type)}'`);
     return undefined;
+  };
+
+  /** The `@xmlKind` property of an object type, if it has one. */
+  const kindOf = (
+    type: Type,
+  ): { readonly property: string; readonly value: string } | undefined => {
+    for (const property of checker.getPropertiesOfType(type)) {
+      if (xmlTags(property).some((tag) => tag.name === "xmlKind")) {
+        const propertyType = checker.getTypeOfSymbol(property);
+        return isStringLiteral(propertyType)
+          ? { property: property.name, value: propertyType.value }
+          : undefined;
+      }
+    }
+    return undefined;
+  };
+
+  const isXmlNodeArray = (type: Type): boolean =>
+    arrayElementOf(type)?.getAliasSymbol()?.name === "XmlNode";
+
+  const isStringRecord = (type: Type): boolean => {
+    if (!isObject(type) || checker.getPropertiesOfType(type).length > 0) {
+      return false;
+    }
+    const infos = checker.getIndexInfosOfType(type);
+    return (
+      infos.length === 1 &&
+      infos.every(
+        (info) =>
+          (info.keyType.flags & TypeFlags.String) !== 0 &&
+          (info.valueType.flags & TypeFlags.String) !== 0,
+      )
+    );
+  };
+
+  /**
+   * The member type nodes of the union a property is declared with, in source
+   * order (the checker orders union members by its own type ids). Follows
+   * parentheses, `readonly`, arrays and type aliases.
+   */
+  const unionMemberNodes = (typeNode: TypeNode | undefined, depth = 0): readonly TypeNode[] => {
+    if (typeNode === undefined || depth > 8) {
+      return [];
+    }
+    if (isParenthesizedTypeNode(typeNode) || isTypeOperatorNode(typeNode)) {
+      return unionMemberNodes(typeNode.type, depth + 1);
+    }
+    if (isArrayTypeNode(typeNode)) {
+      return unionMemberNodes(typeNode.elementType, depth + 1);
+    }
+    if (isUnionTypeNode(typeNode)) {
+      return typeNode.types;
+    }
+    if (isTypeReferenceNode(typeNode)) {
+      const [argument] = typeNode.typeArguments ?? [];
+      if (argument !== undefined) {
+        return unionMemberNodes(argument, depth + 1);
+      }
+      let symbol = checker.getSymbolAtLocation(typeNode.typeName);
+      if (symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0) {
+        symbol = checker.getAliasedSymbol(symbol);
+      }
+      const declaration = symbol === undefined ? undefined : declarationOf(symbol);
+      if (declaration !== undefined && isTypeAliasDeclaration(declaration)) {
+        return unionMemberNodes(declaration.type, depth + 1);
+      }
+    }
+    return [];
+  };
+
+  const inSourceOrder = (members: readonly Type[], property: Node): readonly Type[] => {
+    const typeNode = isPropertySignatureDeclaration(property) ? property.type : undefined;
+    const order = unionMemberNodes(typeNode).map((node) => checker.getTypeFromTypeNode(node).id);
+    const position = (type: Type): number => {
+      const index = order.indexOf(type.id);
+      return index === -1 ? order.length : index;
+    };
+    return members.toSorted((a, b) => position(a) - position(b));
+  };
+
+  const choiceOf = (
+    members: readonly Type[],
+    base: { readonly property: string; readonly optional: boolean },
+    repeated: boolean,
+    node: Node,
+  ): ChoiceField | undefined => {
+    const resolved: { typeName: string; xmlName: string }[] = [];
+    let discriminant: string | undefined;
+    for (const member of members) {
+      const kind = kindOf(member);
+      if (kind === undefined) {
+        report(node, "Every member of a union must have an @xmlKind property");
+        return undefined;
+      }
+      if (discriminant !== undefined && discriminant !== kind.property) {
+        report(node, "Union members must use the same @xmlKind property");
+        return undefined;
+      }
+      discriminant = kind.property;
+      if (resolved.some((entry) => entry.xmlName === kind.value)) {
+        report(node, `Union members share the @xmlKind "${kind.value}"`);
+        return undefined;
+      }
+      const typeName = requireNamedType(member, node);
+      if (typeName === undefined) {
+        return undefined;
+      }
+      resolved.push({ typeName, xmlName: kind.value });
+    }
+    return discriminant === undefined
+      ? undefined
+      : { ...base, kind: "choice", repeated, discriminant, members: resolved };
   };
 
   const fieldOf = (property: TsSymbol, fallback: Node): FieldModel | undefined => {
@@ -217,18 +398,41 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const xmlName = tagText(kindTag) || property.name;
     const base = { property: property.name, optional };
 
-    if (kind === "xmlAttribute" || kind === "xmlText") {
-      const scalar = arrayElementOf(type) === undefined ? scalarOf(type) : undefined;
-      if (scalar === undefined) {
-        report(node, `@${kind} ${SCALAR_REQUIREMENT}`);
-        return undefined;
+    switch (kind) {
+      case "xmlKind":
+        if (!isStringLiteral(type)) {
+          report(node, "@xmlKind requires a single string literal type");
+          return undefined;
+        }
+        return { ...base, kind: "kind", value: type.value };
+      case "xmlAny":
+        if (!isXmlNodeArray(type)) {
+          report(node, "@xmlAny requires an XmlNode[] type");
+          return undefined;
+        }
+        return { ...base, kind: "any" };
+      case "xmlAnyAttribute":
+        if (!isStringRecord(type)) {
+          report(node, "@xmlAnyAttribute requires a Record<string, string> type");
+          return undefined;
+        }
+        return { ...base, kind: "anyAttribute" };
+      case "xmlAttribute":
+      case "xmlText": {
+        const scalar = arrayElementOf(type) === undefined ? scalarOf(type) : undefined;
+        if (scalar === undefined) {
+          report(node, `@${kind} ${SCALAR_REQUIREMENT}`);
+          return undefined;
+        }
+        if (kind === "xmlText") {
+          return { ...base, kind: "text", type: scalar };
+        }
+        return validName(xmlName, node)
+          ? { ...base, kind: "attribute", xmlName, type: scalar }
+          : undefined;
       }
-      if (kind === "xmlText") {
-        return { ...base, kind: "text", type: scalar };
-      }
-      return validName(xmlName, node)
-        ? { ...base, kind: "attribute", xmlName, type: scalar }
-        : undefined;
+      default:
+        break;
     }
     const element = arrayElementOf(type);
     if (kind === "xmlList") {
@@ -245,48 +449,92 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         ? undefined
         : { ...base, kind: "list", xmlName, itemName, type: valueType };
     }
+    const single = element ?? type;
+    if (isUnion(single) && single.getTypes().every(isObject)) {
+      if (tagText(kindTag) !== "") {
+        report(
+          node,
+          "Element names of union members come from @xmlKind; remove the name from @xmlElement",
+        );
+        return undefined;
+      }
+      return choiceOf(inSourceOrder(single.getTypes(), node), base, element !== undefined, node);
+    }
     if (!validName(xmlName, node)) {
       return undefined;
     }
-    const valueType = valueTypeOf(element ?? type, node);
+    const valueType = valueTypeOf(single, node);
     return valueType === undefined
       ? undefined
       : { ...base, kind: "element", xmlName, type: valueType, repeated: element !== undefined };
+  };
+
+  const namespaceOf = (symbol: TsSymbol, node: Node): Namespace | undefined => {
+    const tag = xmlTags(symbol).find((candidate) => candidate.name === "xmlNamespace");
+    if (tag === undefined) {
+      return undefined;
+    }
+    const parts = tagText(tag).split(/\s+/);
+    const [uri, prefix] = parts;
+    if (parts.length !== 2 || uri === undefined || prefix === undefined) {
+      report(node, "@xmlNamespace requires a namespace URI and a prefix");
+      return undefined;
+    }
+    if (!NCNAME.test(prefix)) {
+      report(node, `Invalid namespace prefix "${prefix}"`);
+      return undefined;
+    }
+    return { uri, prefix };
   };
 
   const describe = (name: string, symbol: TsSymbol, node: Node): TypeModel => {
     const fields: FieldModel[] = [];
     const attributeNames = new Set<string>();
     const elementNames = new Set<string>();
-    let hasText = false;
+    const singletons = new Set<string>();
+    const namespace = namespaceOf(symbol, node);
     for (const property of checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))) {
       const field = fieldOf(property, node);
       if (field === undefined) {
         continue;
       }
       const at = declarationOf(property) ?? node;
-      if (field.kind === "text") {
-        if (hasText) {
-          report(at, "Only one @xmlText property is allowed per type");
+      const singleton = singletonTagOf(field);
+      if (singleton !== undefined) {
+        if (singletons.has(singleton)) {
+          report(at, `Only one ${singleton} property is allowed per type`);
           continue;
         }
-        hasText = true;
-      } else if (field.kind === "attribute") {
+        singletons.add(singleton);
+      }
+      if (field.kind === "attribute") {
         if (attributeNames.has(field.xmlName)) {
           report(at, `Duplicate attribute name "${field.xmlName}"`);
           continue;
         }
         attributeNames.add(field.xmlName);
-      } else {
-        if (elementNames.has(field.xmlName)) {
-          report(at, `Duplicate element name "${field.xmlName}"`);
+      }
+      const names = elementNamesOf(field);
+      const duplicate = names.find((element) => elementNames.has(element));
+      if (duplicate !== undefined) {
+        report(at, `Duplicate element name "${duplicate}"`);
+        continue;
+      }
+      for (const element of names) {
+        elementNames.add(element);
+      }
+      if (namespace !== undefined) {
+        const prefixed = [...names, ...(field.kind === "list" ? [field.itemName] : [])].find(
+          (element) => element.includes(":"),
+        );
+        if (prefixed !== undefined) {
+          report(at, `Prefixed name "${prefixed}" cannot be used in a type with @xmlNamespace`);
           continue;
         }
-        elementNames.add(field.xmlName);
       }
       fields.push(field);
     }
-    return { name, fileName: node.getSourceFile().fileName, fields };
+    return { name, fileName: node.getSourceFile().fileName, namespace, fields };
   };
 
   for (const file of files) {
@@ -337,6 +585,33 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const entry = queue[index];
     if (entry !== undefined) {
       types.set(entry.name, describe(entry.name, entry.symbol, entry.node));
+    }
+  }
+
+  // A prefix is declared once on the root, so it must mean the same namespace everywhere.
+  const prefixes = new Map<string, string>();
+  for (const type of types.values()) {
+    if (type.namespace === undefined) {
+      continue;
+    }
+    const { prefix, uri } = type.namespace;
+    const bound = prefixes.get(prefix);
+    if (bound !== undefined && bound !== uri) {
+      const node = declarations.get(type.name);
+      if (node !== undefined) {
+        report(node, `Prefix "${prefix}" is bound to both "${bound}" and "${uri}"`);
+      }
+    }
+    prefixes.set(prefix, bound ?? uri);
+  }
+  for (const [typeName, rootName] of roots) {
+    const node = declarations.get(typeName);
+    if (
+      types.get(typeName)?.namespace !== undefined &&
+      rootName.includes(":") &&
+      node !== undefined
+    ) {
+      report(node, `Prefixed name "${rootName}" cannot be used in a type with @xmlNamespace`);
     }
   }
 
