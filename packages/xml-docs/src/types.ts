@@ -32,9 +32,14 @@ export interface GenerateFromProgramOptions extends EmitOptions {
 }
 
 export interface GenerateOptions extends EmitOptions {
-  /** Files to scan for `@xmlRoot` types; they are also the program's root files. */
-  readonly files: readonly string[];
-  /** Merged over strict NodeNext defaults. */
+  /**
+   * Files to scan for `@xmlRoot` types; they are also root files of the program.
+   * Defaults to the files of {@link project}. At least one of the two is required.
+   */
+  readonly files?: readonly string[];
+  /** A tsconfig.json whose compiler options and files are used. */
+  readonly project?: string;
+  /** Merged over the tsconfig's options, or over strict NodeNext defaults without one. */
   readonly compilerOptions?: RawCompilerOptions;
   /** Working directory of the TypeScript API process. */
   readonly cwd?: string;

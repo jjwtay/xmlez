@@ -3,6 +3,7 @@ import {
   API,
   ModuleKind,
   ModuleResolutionKind,
+  flattenDiagnosticMessage,
   type Program,
   type RawCompilerOptions,
 } from "typescript/sync";
@@ -32,17 +33,39 @@ export function generateFromProgram(
 }
 
 /**
- * Generates parse/build functions for the `@xmlRoot` types in `files`, using a
- * TypeScript API process that is started and closed by this call.
+ * Generates parse/build functions for the `@xmlRoot` types in `files` (or in a
+ * tsconfig's files), using a TypeScript API process started and closed here.
  */
 export function generate(options: GenerateOptions): GenerateResult {
+  if (options.files === undefined && options.project === undefined) {
+    throw new TypeError("generate() requires files or a project");
+  }
   const api = new API({ cwd: options.cwd });
   try {
-    const program = api.createProgram(options.files, {
-      ...DEFAULT_COMPILER_OPTIONS,
+    let compilerOptions: RawCompilerOptions = DEFAULT_COMPILER_OPTIONS;
+    let projectFiles: readonly string[] = [];
+    if (options.project !== undefined) {
+      const config = api.parseConfigFile(options.project);
+      if (config.errors.length > 0) {
+        return {
+          code: "",
+          diagnostics: config.errors.map((error) => ({
+            file: error.fileName ?? options.project ?? "",
+            line: (error.startPosition?.line ?? 0) + 1,
+            column: (error.startPosition?.character ?? 0) + 1,
+            message: flattenDiagnosticMessage(error, "\n"),
+          })),
+        };
+      }
+      compilerOptions = config.options;
+      projectFiles = config.fileNames;
+    }
+    const files = options.files ?? projectFiles;
+    const program = api.createProgram([...new Set([...projectFiles, ...files])], {
+      ...compilerOptions,
       ...options.compilerOptions,
     });
-    return generateFromProgram(program, options);
+    return generateFromProgram(program, { ...options, files });
   } finally {
     api.close();
   }

@@ -355,6 +355,52 @@ describe("generate", () => {
     expect(fromDisk.code).toBe(result.code);
   });
 
+  it("uses a tsconfig's compiler options and scans all of its files", async () => {
+    const { project, result } = await libraryProject();
+    await project.write(
+      "tsconfig.json",
+      JSON.stringify({ compilerOptions: { strict: true }, files: ["library.ts"] }),
+    );
+    const fromProject = generate({
+      project: project.file("tsconfig.json"),
+      outFile: project.file("library.xml.ts"),
+    });
+    expect(fromProject.diagnostics).toEqual([]);
+    expect(fromProject.code).toBe(result.code);
+  });
+
+  it("scans only the given files when a tsconfig is also given", async () => {
+    const project = await createTestProject({
+      "library.ts": LIBRARY_SOURCE,
+      "other.ts": `/** @xmlRoot */ export interface Other { a: string }`,
+      "tsconfig.json": JSON.stringify({ files: ["library.ts", "other.ts"] }),
+    });
+    const { code } = generate({
+      project: project.file("tsconfig.json"),
+      files: [project.file("other.ts")],
+      outFile: project.file("out.xml.ts"),
+    });
+    expect(code).toContain("parseOther");
+    expect(code).not.toContain("parseLibrary");
+  });
+
+  it("reports tsconfig errors as diagnostics", async () => {
+    const project = await createTestProject({
+      "library.ts": LIBRARY_SOURCE,
+      "tsconfig.json": JSON.stringify({ compilerOptions: { notAnOption: true } }),
+    });
+    const result = generate({
+      project: project.file("tsconfig.json"),
+      outFile: project.file("library.xml.ts"),
+    });
+    expect(result.code).toBe("");
+    expect(result.diagnostics.map((d) => d.message).join("\n")).toMatch(/notAnOption/);
+  });
+
+  it("requires files or a tsconfig", () => {
+    expect(() => generate({ outFile: "out.ts" })).toThrow(/files or a project/);
+  });
+
   it("only scans the given files for roots", async () => {
     const project = await createTestProject({
       "library.ts": LIBRARY_SOURCE,
