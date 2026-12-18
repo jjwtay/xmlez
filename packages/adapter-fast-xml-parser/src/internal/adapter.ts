@@ -16,7 +16,9 @@ import {
   type XmlElement,
   type XmlNode,
 } from "@xmlez/adapter";
-import { XMLBuilder, XMLParser, XMLValidator } from "fast-xml-parser";
+import XMLBuilder from "fast-xml-builder";
+import { XMLParser } from "fast-xml-parser";
+import { SyntaxValidator } from "fast-xml-validator";
 
 const CDATA_KEY = "#cdata";
 
@@ -98,6 +100,28 @@ function escapeNode(node: XmlNode): XmlNode {
   return createElement(getTagName(node), attributes, getChildren(node).map(escapeNode));
 }
 
+/** fast-xml-validator throws errors carrying `line` and `col`. */
+function positionOf(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return "";
+  }
+  const line: unknown = Reflect.get(error, "line");
+  const col: unknown = Reflect.get(error, "col");
+  return typeof line === "number" && typeof col === "number"
+    ? ` (line ${line}, column ${col})`
+    : "";
+}
+
+/** Checks well-formedness, which XMLParser itself does not. */
+function validate(xml: string): void {
+  try {
+    SyntaxValidator.validate(xml);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new XmlParseError(`${message}${positionOf(error)}`, { cause: error });
+  }
+}
+
 /** Creates an {@link XmlAdapter} backed by fast-xml-parser. */
 export function createFastXmlParserAdapter(): XmlAdapter {
   const parser = new XMLParser({
@@ -122,11 +146,7 @@ export function createFastXmlParserAdapter(): XmlAdapter {
 
   return {
     parse(xml: string): XmlDocument {
-      const validation = XMLValidator.validate(xml);
-      if (validation !== true) {
-        const { msg, line, col } = validation.err;
-        throw new XmlParseError(`${msg} (line ${line}, column ${col})`);
-      }
+      validate(xml);
       const roots = normalizeChildren(asRawNodes(parser.parse(xml))).filter(
         (node): node is XmlElement => !isXmlText(node),
       );

@@ -57,6 +57,20 @@ describe("fastXmlParserAdapter", () => {
     expect(() => fastXmlParserAdapter.parse("<a></b>")).toThrow(/closing tag/i);
   });
 
+  it("reports the validator's position and keeps its error as the cause", () => {
+    let caught: unknown;
+    try {
+      fastXmlParserAdapter.parse("<a></b>");
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(XmlParseError);
+    expect(caught).toMatchObject({
+      message: expect.stringContaining("(line 1, column 4)"),
+      cause: expect.objectContaining({ code: "InvalidTag", line: 1, col: 4 }),
+    });
+  });
+
   it("creates independent adapters", () => {
     expect(createFastXmlParserAdapter()).not.toBe(fastXmlParserAdapter);
   });
