@@ -99,3 +99,4 @@ Before considering any task complete, verify that all of the following pass clea
 3. Type-checking (`tsc --noEmit` / `npm run typecheck`) passes with 0 type errors across all packages.
 4. `npm test` passes with 100% of new and existing tests green.
 5. `npm run build` succeeds cleanly for every package under `packages/*`.
+6. All `README.md` files (the root `README.md` and each `packages/*/README.md`) are updated to reflect any changes to packages, public APIs, CLI options, behavior, or examples.
