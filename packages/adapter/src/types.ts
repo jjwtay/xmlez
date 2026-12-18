@@ -1,0 +1,52 @@
+/**
+ * The XML tree is fast-xml-parser's `preserveOrder` output with its default
+ * attribute prefix (`@_`): exactly what `new XMLParser({ preserveOrder: true,
+ * ignoreAttributes: false })` returns, and what `XMLBuilder` accepts.
+ *
+ * ```ts
+ * [{ book: [{ "#text": "hi" }, { title: [] }], ":@": { "@_id": "1" } }]
+ * ```
+ */
+
+/** Attribute values keyed by `@_` + qualified name, in document order. */
+export type XmlAttributes = Readonly<Record<`@_${string}`, string>>;
+
+/** A text node. CDATA sections are reported as text. */
+export interface XmlText {
+  readonly "#text": string;
+}
+
+/**
+ * An element: a single key (the qualified tag name, as written in the source)
+ * mapped to its children, plus `":@"` holding its attributes when it has any.
+ * Namespace declarations are ordinary `@_xmlns*` attributes.
+ */
+export interface XmlElement {
+  readonly [tagName: string]: readonly XmlNode[] | XmlAttributes | undefined;
+  readonly ":@"?: XmlAttributes;
+}
+
+export type XmlNode = XmlElement | XmlText;
+
+/** A parsed document: its single root element. */
+export type XmlDocument = readonly [XmlElement];
+
+/**
+ * Converts between XML text and {@link XmlDocument}.
+ *
+ * Contract (verified by {@link conformanceCases}):
+ * - `parse` returns the document element in a one-element array. The XML
+ *   declaration, doctype, comments and processing instructions are dropped.
+ * - Entity and character references are decoded; CDATA becomes text; adjacent
+ *   text is merged into one node; text is never empty; whitespace is preserved;
+ *   `":@"` is present only when the element has attributes.
+ * - Malformed input, or input without exactly one root element, throws
+ *   {@link XmlParseError}.
+ * - `serialize` escapes text and attribute values so that
+ *   `parse(serialize(document))` deep-equals `document` (for trees without
+ *   empty or adjacent text nodes). It does not emit an XML declaration.
+ */
+export interface XmlAdapter {
+  parse(xml: string): XmlDocument;
+  serialize(document: XmlDocument): string;
+}

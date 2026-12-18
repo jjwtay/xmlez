@@ -1,6 +1,7 @@
 {
   "name": "xmlez",
   "version": "0.0.0",
+  "description": "Core xmlez library.",
   "files": [
     "dist"
   ],
@@ -10,12 +11,13 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@xmlez/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
   }
 }

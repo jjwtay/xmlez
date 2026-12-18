@@ -1,0 +1,123 @@
+import { describe, expect, expectTypeOf, it } from "vitest";
+
+import {
+  ATTRIBUTES_KEY,
+  ATTRIBUTE_PREFIX,
+  TEXT_KEY,
+  XmlParseError,
+  conformanceCases,
+  createElement,
+  createText,
+  getAttributes,
+  getChildren,
+  getTagName,
+  isXmlText,
+  type ConformanceCase,
+  type XmlAdapter,
+  type XmlAttributes,
+  type XmlDocument,
+  type XmlElement,
+  type XmlNode,
+  type XmlText,
+} from "@xmlez/adapter";
+
+describe("fast-xml-parser preserveOrder shape", () => {
+  it("uses fast-xml-parser's default keys", () => {
+    expect([ATTRIBUTES_KEY, ATTRIBUTE_PREFIX, TEXT_KEY]).toEqual([":@", "@_", "#text"]);
+  });
+
+  it("creates elements as { [tag]: children }", () => {
+    expect(createElement("a")).toEqual({ a: [] });
+  });
+
+  it("creates elements with prefixed attributes under ':@'", () => {
+    expect(createElement("a", { id: "1", "xml:lang": "en" }, [createText("hi")])).toEqual({
+      a: [{ "#text": "hi" }],
+      ":@": { "@_id": "1", "@_xml:lang": "en" },
+    });
+  });
+
+  it("omits ':@' when there are no attributes", () => {
+    expect(Object.keys(createElement("a", {}))).toEqual(["a"]);
+  });
+
+  it("creates text nodes as { '#text': value }", () => {
+    expect(createText("x")).toEqual({ "#text": "x" });
+  });
+});
+
+describe("accessors", () => {
+  const element = createElement("p:a", { id: "1" }, [createText("t"), createElement("b")]);
+
+  it("reads the tag name", () => {
+    expect(getTagName(element)).toBe("p:a");
+  });
+
+  it("reads the children", () => {
+    expect(getChildren(element)).toEqual([{ "#text": "t" }, { b: [] }]);
+  });
+
+  it("reads attributes without the prefix", () => {
+    expect(getAttributes(element)).toEqual({ id: "1" });
+    expect(getAttributes(createElement("a"))).toEqual({});
+  });
+
+  it("tells text from elements", () => {
+    expect(isXmlText(createText(""))).toBe(true);
+    expect(isXmlText(element)).toBe(false);
+  });
+
+  it("rejects objects without a tag name", () => {
+    expect(() => getTagName({ ":@": {} })).toThrow(/no tag name/);
+  });
+
+  it("returns no children for a malformed element", () => {
+    expect(getChildren({ ":@": {} })).toEqual([]);
+  });
+});
+
+describe("XmlParseError", () => {
+  it("is an Error with a stable name", () => {
+    const error = new XmlParseError("bad xml");
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe("XmlParseError");
+    expect(error.message).toBe("bad xml");
+  });
+
+  it("keeps the underlying cause", () => {
+    const cause = new Error("inner");
+    expect(new XmlParseError("bad xml", { cause }).cause).toBe(cause);
+  });
+});
+
+describe("conformanceCases", () => {
+  it("has uniquely named cases", () => {
+    const names = conformanceCases.map((c) => c.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.length).toBeGreaterThan(0);
+  });
+});
+
+describe("types", () => {
+  it("models nodes as fast-xml-parser ordered nodes", () => {
+    expectTypeOf<XmlNode>().toEqualTypeOf<XmlElement | XmlText>();
+    expectTypeOf<XmlText>().toEqualTypeOf<{ readonly "#text": string }>();
+    expectTypeOf<XmlElement[":@"]>().toEqualTypeOf<XmlAttributes | undefined>();
+    expectTypeOf<XmlAttributes>().toEqualTypeOf<Readonly<Record<`@_${string}`, string>>>();
+    expectTypeOf<XmlDocument>().toEqualTypeOf<readonly [XmlElement]>();
+  });
+
+  it("accepts literal fast-xml-parser output", () => {
+    const document: XmlDocument = [{ a: [{ "#text": "x" }, { b: [] }], ":@": { "@_id": "1" } }];
+    expectTypeOf(document).toEqualTypeOf<XmlDocument>();
+  });
+
+  it("describes adapters as parse/serialize pairs over documents", () => {
+    expectTypeOf<XmlAdapter["parse"]>().toEqualTypeOf<(xml: string) => XmlDocument>();
+    expectTypeOf<XmlAdapter["serialize"]>().toEqualTypeOf<(document: XmlDocument) => string>();
+  });
+
+  it("models conformance cases as a discriminated union", () => {
+    expectTypeOf<ConformanceCase["kind"]>().toEqualTypeOf<"parse" | "reject" | "roundtrip">();
+  });
+});

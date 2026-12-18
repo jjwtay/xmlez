@@ -7,17 +7,19 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "tsc -b tsconfig.build.json",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
+    "clean": "tsc -b tsconfig.build.json --clean"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@xmldom/xmldom": "^0.9.12",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "typescript": "^7.1.2",

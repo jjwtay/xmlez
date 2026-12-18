@@ -1,0 +1,31 @@
+/**
+ * Public API entry point for @xmlez/adapter. Re-exports only.
+ */
+export type {
+  XmlAdapter,
+  XmlAttributes,
+  XmlDocument,
+  XmlElement,
+  XmlNode,
+  XmlText,
+} from "./types.js";
+export {
+  ATTRIBUTES_KEY,
+  ATTRIBUTE_PREFIX,
+  TEXT_KEY,
+  createElement,
+  createText,
+  getAttributes,
+  getChildren,
+  getTagName,
+  isXmlText,
+} from "./internal/nodes.js";
+export { escapeXmlAttribute, escapeXmlText, serializeXml } from "./internal/serialize.js";
+export { XmlParseError } from "./internal/errors.js";
+export {
+  conformanceCases,
+  type ConformanceCase,
+  type ParseConformanceCase,
+  type RejectConformanceCase,
+  type RoundtripConformanceCase,
+} from "./internal/conformance.js";

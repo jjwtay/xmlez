@@ -1,0 +1,20 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/xmlez/tsconfig.build.json"
+    },
+    {
+      "path": "packages/adapter/tsconfig.build.json"
+    },
+    {
+      "path": "packages/adapter-fast-xml-parser/tsconfig.build.json"
+    },
+    {
+      "path": "packages/adapter-domparser/tsconfig.build.json"
+    },
+    {
+      "path": "packages/xml-docs/tsconfig.build.json"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+import { XmlParseError, conformanceCases, createElement, type XmlAdapter } from "@xmlez/adapter";
+import { describe, expect, expectTypeOf, it } from "vitest";
+
+import { createFastXmlParserAdapter, fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+import { XMLParser } from "fast-xml-parser";
+
+describe("fastXmlParserAdapter conformance", () => {
+  for (const testCase of conformanceCases) {
+    it(`${testCase.kind}: ${testCase.name}`, () => {
+      switch (testCase.kind) {
+        case "parse":
+          expect(fastXmlParserAdapter.parse(testCase.xml)).toEqual(testCase.expected);
+          break;
+        case "reject":
+          expect(() => fastXmlParserAdapter.parse(testCase.xml)).toThrow(XmlParseError);
+          break;
+        case "roundtrip":
+          expect(
+            fastXmlParserAdapter.parse(fastXmlParserAdapter.serialize(testCase.document)),
+          ).toEqual(testCase.document);
+          break;
+      }
+    });
+  }
+});
+
+describe("fastXmlParserAdapter", () => {
+  it("serializes empty elements as self-closing tags", () => {
+    expect(fastXmlParserAdapter.serialize([createElement("a", { b: "1" })])).toBe(`<a b="1"/>`);
+  });
+
+  it("returns exactly what fast-xml-parser's XMLParser returns", () => {
+    const xml = `<?xml version="1.0"?>\n<r xmlns:p="urn:p" a="1 &amp; 2"> x <p:b c="&#65;"/>\t</r>`;
+    const parser = new XMLParser({
+      preserveOrder: true,
+      ignoreAttributes: false,
+      parseTagValue: false,
+      parseAttributeValue: false,
+      trimValues: false,
+      ignoreDeclaration: true,
+      htmlEntities: true,
+    });
+    expect(fastXmlParserAdapter.parse(xml)).toEqual(parser.parse(xml));
+  });
+
+  it("serializes XMLParser output directly", () => {
+    const parsed: unknown = new XMLParser({ preserveOrder: true, ignoreAttributes: false }).parse(
+      `<a k="v"><b>t</b></a>`,
+    );
+    expect(parsed).toEqual([{ a: [{ b: [{ "#text": "t" }] }], ":@": { "@_k": "v" } }]);
+    expect(
+      fastXmlParserAdapter.serialize([{ a: [{ b: [{ "#text": "t" }] }], ":@": { "@_k": "v" } }]),
+    ).toBe(`<a k="v"><b>t</b></a>`);
+  });
+
+  it("includes the parser's message in XmlParseError", () => {
+    expect(() => fastXmlParserAdapter.parse("<a></b>")).toThrow(/closing tag/i);
+  });
+
+  it("creates independent adapters", () => {
+    expect(createFastXmlParserAdapter()).not.toBe(fastXmlParserAdapter);
+  });
+
+  it("is an XmlAdapter", () => {
+    expectTypeOf(fastXmlParserAdapter).toEqualTypeOf<XmlAdapter>();
+    expectTypeOf(createFastXmlParserAdapter).returns.toEqualTypeOf<XmlAdapter>();
+  });
+});

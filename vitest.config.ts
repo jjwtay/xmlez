@@ -1,6 +1,16 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    // Resolve workspace packages to their TypeScript sources so tests never
+    // depend on a prior build. Mirrors the "@xmlez/source" export condition.
+    conditions: ["@xmlez/source"],
+  },
+  ssr: {
+    resolve: {
+      conditions: ["@xmlez/source"],
+    },
+  },
   test: {
     include: ["packages/*/tests/**/*.test.ts"],
     typecheck: {
