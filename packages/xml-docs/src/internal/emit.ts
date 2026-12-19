@@ -260,6 +260,29 @@ const HELPERS: readonly { readonly name: string; readonly code: string }[] = [
 }`,
   },
   {
+    name: "mixed",
+    code: `function mixed<T>(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  readers: Readonly<Record<string, Read<T>>>,
+): (string | T)[] {
+  const names = Object.keys(readers);
+  let index = 0;
+  return getChildren(element).flatMap((node): (string | T)[] => {
+    if (isXmlText(node)) {
+      return [node["#text"]];
+    }
+    const childScope = scopeOf(node, scope);
+    const name = names.find((candidate) => matches(node, childScope, candidate));
+    const read = name === undefined ? undefined : readers[name];
+    return name === undefined || read === undefined
+      ? []
+      : [read(node, path + "/" + localName(name) + "[" + index++ + "]", childScope)];
+  });
+}`,
+  },
+  {
     name: "rawChildren",
     code: `function rawChildren(
   element: XmlElement,
@@ -416,7 +439,9 @@ function emitRead(type: TypeModel, context: EmitContext): string {
   const declaredAttributes = type.fields.flatMap((field) =>
     field.kind === "attribute" ? [field.xmlName] : [],
   );
-  const hasText = type.fields.some((field) => field.kind === "text");
+  const hasText = type.fields.some(
+    (field) => field.kind === "text" || (field.kind === "choice" && field.text),
+  );
 
   type.fields.forEach((field, index) => {
     const variable = `v${index}`;
@@ -465,8 +490,14 @@ function emitRead(type: TypeModel, context: EmitContext): string {
         }
         break;
       case "choice": {
-        const union = field.members.map((member) => context.typeRef(member.typeName)).join(" | ");
-        if (field.repeated) {
+        const union = [
+          ...(field.text ? ["string"] : []),
+          ...field.members.map((member) => context.typeRef(member.typeName)),
+        ].join(" | ");
+        if (field.text) {
+          expression = `mixed<${union}>(element, path, scope, ${choiceReaders(field)})`;
+          present = `${variable}.length === 0`;
+        } else if (field.repeated) {
           expression = `choice<${union}>(element, path, scope, ${choiceReaders(field)})`;
           present = `${variable}.length === 0`;
         } else {
@@ -524,6 +555,9 @@ function emitFieldWrite(field: FieldModel, value: string): string | undefined {
     case "list":
       return `children.push(createElement(${JSON.stringify(writeName(field.namespace, field.xmlName))}, {}, ${value}.map((item) => ${elementWriter(field.type, "item", writeName(field.namespace, field.itemName))})));`;
     case "choice":
+      if (field.text) {
+        return `for (const item of ${value}) {\n    if (typeof item === "string") {\n      children.push(...textNodes(item));\n      continue;\n    }\n${emitChoiceWrite(field)}\n  }`;
+      }
       return field.repeated
         ? `for (const item of ${value}) {\n${emitChoiceWrite(field)}\n  }`
         : `{\n    const item = ${value};\n${emitChoiceWrite(field)}\n  }`;

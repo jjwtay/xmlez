@@ -35,6 +35,8 @@ const TAG_ORDER: readonly PropTag[] = [
 interface UnionMember {
   readonly type: string;
   readonly namespace: string | undefined;
+  /** The member's element name. */
+  readonly xmlName: string;
 }
 
 interface Prop {
@@ -49,6 +51,8 @@ interface Prop {
   readonly namespace?: string | undefined;
   /** For a union of elements. */
   members?: UnionMember[];
+  /** For mixed content: text items are strings. */
+  readonly text?: boolean;
   readonly doc?: string | undefined;
 }
 
@@ -147,7 +151,12 @@ function times(outer: Occurs, inner: Occurs): Occurs {
 
 function typeExpression(prop: Prop): string {
   const single =
-    prop.members === undefined ? prop.type : prop.members.map((member) => member.type).join(" | ");
+    prop.members === undefined
+      ? prop.type
+      : [
+          ...(prop.text === true ? ["string"] : []),
+          ...prop.members.map((member) => member.type),
+        ].join(" | ");
   if (prop.tag === "anyAttribute") {
     return "Readonly<Record<string, string>>";
   }
@@ -208,6 +217,8 @@ class Generator {
   private readonly typeNames = new Map<string, string>();
   private readonly built = new Map<string, Decl>();
   private readonly anonymous = new Map<object, ObjectDecl>();
+  /** Wrapper declarations of local elements in ordered unions, by element node. */
+  private readonly wrappers = new Map<object, string>();
   private readonly order = new Map<object, number>();
   private readonly prefixes = new Map<string, string>();
   private readonly simpleInfos = new Map<string, SimpleInfo>();
@@ -597,10 +608,18 @@ class Generator {
     const mixed =
       node.mixed === true || (content?.kind === "complexContent" && content.mixed === true);
     const particle = content === undefined ? node.particle : content.derivation.particle;
-    if (mixed && particle !== undefined) {
+    // Mixed content becomes one ordered list of text and elements, unless the
+    // type extends another, whose own properties it could not merge with.
+    const extendsType =
+      content?.kind === "complexContent" &&
+      content.derivation.kind === "extension" &&
+      this.set.resolveQName(content.derivation.base, context.document) !==
+        `{${XSD_NAMESPACE}}anyType`;
+    const orderedMixed = mixed && particle !== undefined && !extendsType;
+    if (mixed && particle !== undefined && extendsType) {
       this.warn(
         context,
-        "mixed content is not supported; text between child elements is not modelled",
+        "mixed content in an extension is not supported; text between child elements is not modelled",
       );
     }
     if (content === undefined) {
@@ -638,7 +657,20 @@ class Generator {
     if (mixed && particle === undefined) {
       props.push({ ...this.textProp("string"), optional: true });
     }
-    if (particle !== undefined) {
+    if (orderedMixed) {
+      const members = this.allMembers(particle, context, props, new Set());
+      if (members.length > 0) {
+        this.addProp(props, {
+          name: "content",
+          tag: "element",
+          type: "",
+          members,
+          text: true,
+          optional: true,
+          array: true,
+        });
+      }
+    } else if (particle !== undefined) {
       this.particle(particle, { min: 1, max: 1 }, context, props, new Set());
     }
     return base === undefined ? { props } : { extends: base, props };
@@ -797,13 +829,29 @@ class Generator {
         }
         break;
       case "choice": {
-        if (
-          occurs.max > 1 &&
-          particle.particles.length > 1 &&
-          !this.warnedChoices.has(context.label)
-        ) {
-          this.warnedChoices.add(context.label);
-          this.warn(context, "the order of elements in a repeated choice is not kept");
+        if (occurs.max > 1 && particle.particles.length > 1) {
+          const members = this.choiceMembers(particle, context, groups);
+          if (members !== undefined && !this.conflicts(members, props)) {
+            if (members.length > 0) {
+              this.addProp(props, {
+                name: "items",
+                tag: "element",
+                type: "",
+                members,
+                optional: occurs.min === 0,
+                array: true,
+              });
+            }
+            break;
+          }
+          if (!this.warnedChoices.has(context.label)) {
+            this.warnedChoices.add(context.label);
+            const withSequence = particle.particles.some((child) => child.kind === "sequence");
+            this.warn(
+              context,
+              `the order of elements in a repeated choice${withSequence ? " with a sequence" : ""} is not kept`,
+            );
+          }
         }
         for (const child of particle.particles) {
           this.particle(child, { min: 0, max: occurs.max }, context, props, groups);
@@ -904,13 +952,179 @@ class Generator {
       name: propertyName(local),
       tag: "element",
       type: "",
-      members: members.map((member) => ({
-        type: this.ensureElement(member),
-        namespace: splitClarkName(member).namespace,
-      })),
+      members: members.map((member) => {
+        const name = splitClarkName(member);
+        return { type: this.ensureElement(member), namespace: name.namespace, xmlName: name.local };
+      }),
       ...shape,
       doc,
     });
+  }
+
+  /**
+   * The members of an ordered union for a choice whose branches are all
+   * elements (or choices of elements); `undefined` when a branch is not.
+   */
+  private choiceMembers(
+    particle: TypeDefParticle | GroupParticle | NestedParticle | AllParticle,
+    context: Context,
+    groups: ReadonlySet<string>,
+  ): UnionMember[] | undefined {
+    switch (particle.kind) {
+      case "element":
+        return this.elementMembers(particle, context);
+      case "choice": {
+        const members: UnionMember[] = [];
+        for (const child of particle.particles) {
+          const inner = this.choiceMembers(child, context, groups);
+          if (inner === undefined) {
+            return undefined;
+          }
+          members.push(...inner.filter((member) => !this.hasMember(members, member)));
+        }
+        return members;
+      }
+      case "group": {
+        const key =
+          particle.ref === undefined
+            ? undefined
+            : this.set.resolveQName(particle.ref, context.document);
+        const group = key === undefined ? undefined : this.set.groups.get(key);
+        if (key === undefined || group?.node.particle === undefined || groups.has(key)) {
+          return undefined;
+        }
+        return this.choiceMembers(
+          group.node.particle,
+          { ...context, document: group.document },
+          new Set([...groups, key]),
+        );
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  /** The members for every element anywhere in a content model (mixed content). */
+  private allMembers(
+    particle: TypeDefParticle | GroupParticle | NestedParticle | AllParticle,
+    context: Context,
+    props: Prop[],
+    groups: ReadonlySet<string>,
+  ): UnionMember[] {
+    switch (particle.kind) {
+      case "element":
+        return this.elementMembers(particle, context);
+      case "sequence":
+      case "choice":
+      case "all": {
+        const members: UnionMember[] = [];
+        for (const child of particle.particles) {
+          for (const member of this.allMembers(child, context, props, groups)) {
+            if (!this.hasMember(members, member)) {
+              members.push(member);
+            }
+          }
+        }
+        return members;
+      }
+      case "group": {
+        const key =
+          particle.ref === undefined
+            ? undefined
+            : this.set.resolveQName(particle.ref, context.document);
+        const group = key === undefined ? undefined : this.set.groups.get(key);
+        if (key === undefined || group === undefined) {
+          this.warn(context, `group "${particle.ref ?? ""}" could not be resolved and is omitted`);
+          return [];
+        }
+        return group.node.particle === undefined || groups.has(key)
+          ? []
+          : this.allMembers(
+              group.node.particle,
+              { ...context, document: group.document },
+              props,
+              new Set([...groups, key]),
+            );
+      }
+      case "any":
+        this.particle(particle, { min: 0, max: Number.POSITIVE_INFINITY }, context, props, groups);
+        return [];
+    }
+  }
+
+  /** Union members for one element particle: a local element's wrapper, or a global element and its substitutes. */
+  private elementMembers(node: Element, context: Context): UnionMember[] {
+    if (node.ref === undefined) {
+      const local = node.name ?? "";
+      const form = node.form ?? context.document.schema.elementFormDefault;
+      const namespace = form === "qualified" ? context.document.targetNamespace : undefined;
+      return [{ type: this.ensureWrapper(node, namespace, context), namespace, xmlName: local }];
+    }
+    const key = this.set.resolveQName(node.ref, context.document);
+    if (key === undefined || !this.set.elements.has(key)) {
+      this.warn(context, `element "${node.ref}" could not be resolved and is omitted`);
+      return [];
+    }
+    return [key, ...(this.set.substitutionGroups.get(key) ?? [])]
+      .filter((member) => this.set.elements.get(member)?.node.abstract !== true)
+      .map((member) => {
+        const { namespace, local } = splitClarkName(member);
+        return { type: this.ensureElement(member), namespace, xmlName: local };
+      });
+  }
+
+  private hasMember(members: readonly UnionMember[], member: UnionMember): boolean {
+    return members.some(
+      (other) => other.xmlName === member.xmlName && other.namespace === member.namespace,
+    );
+  }
+
+  /** Whether any member's element is already read by another property. */
+  private conflicts(members: readonly UnionMember[], props: readonly Prop[]): boolean {
+    return props.some(
+      (prop) =>
+        prop.tag === "element" &&
+        (prop.members === undefined
+          ? members.some(
+              (member) => member.xmlName === prop.xmlName && member.namespace === prop.namespace,
+            )
+          : prop.members.some((member) => this.hasMember(members, member))),
+    );
+  }
+
+  /** A declaration for a local element in an ordered union: its content plus `kind`. */
+  private ensureWrapper(node: Element, namespace: string | undefined, context: Context): string {
+    const existing = this.wrappers.get(node);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const local = node.name ?? "";
+    const name = this.reserve(`${context.owner}${pascalCase(local)}`, "Element");
+    this.wrappers.set(node, name);
+    const decl = this.addDecl<ObjectDecl>({
+      seq: this.decls.length,
+      form: "object",
+      name,
+      order: context.order,
+      doc: documentationOf(node.annotation),
+      props: [
+        { name: "kind", tag: "kind", type: JSON.stringify(local), optional: false, array: false },
+      ],
+    });
+    if (namespace !== undefined) {
+      decl.namespace = namespace;
+      this.prefixFor(namespace, context.document);
+    }
+    const content = this.elementContent(node, {
+      ...context,
+      label: `${context.label} > element "${local}"`,
+      owner: name,
+    });
+    if (content.extends !== undefined) {
+      decl.extends = content.extends;
+    }
+    decl.props.push(...content.props);
+    return name;
   }
 
   private textProp(type: string): Prop {

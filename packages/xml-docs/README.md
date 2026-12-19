@@ -146,6 +146,27 @@ export interface Doc {
 
 A non-array union property reads at most one of the members' elements.
 
+### Mixed content
+
+Add `string` to an array union to read text and elements together, in
+document order, as in HTML-like content:
+
+```ts
+export interface Bold {
+  /** @xmlKind */
+  kind: "b";
+  /** @xmlText */
+  text: string;
+}
+
+/** @xmlRoot p */
+export interface Para {
+  content?: (string | Bold)[]; // <p>Hello <b>bold</b>!</p> → ["Hello ", { kind: "b", text: "bold" }, "!"]
+}
+```
+
+A type reads its text either with `@xmlText` or with such a union, not both.
+
 ## Namespaces
 
 `@xmlNamespace uri prefix` on a type puts its root element and the elements
@@ -244,4 +265,4 @@ Both generators return `{ code, diagnostics }`. When there are diagnostics,
   are limited to ASCII.
 - Generic types and anonymous object types are not supported. Unions must be
   string literals, `number` with string literals, or object types (interfaces
-  or intersections) with `@xmlKind`.
+  or intersections) with `@xmlKind`, optionally with `string` in an array.

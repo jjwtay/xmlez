@@ -389,6 +389,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     members: readonly Type[],
     base: { readonly property: string; readonly optional: boolean },
     repeated: boolean,
+    text: boolean,
     namespace: Namespace | undefined,
     node: Node,
   ): ChoiceField | undefined => {
@@ -424,7 +425,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     }
     return discriminant === undefined
       ? undefined
-      : { ...base, kind: "choice", repeated, discriminant, members: resolved };
+      : { ...base, kind: "choice", repeated, text, discriminant, members: resolved };
   };
 
   const fieldOf = (
@@ -528,7 +529,14 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         : { ...base, kind: "list", xmlName, itemName, namespace, type: valueType };
     }
     const single = element ?? type;
-    if (isUnion(single) && single.getTypes().every(isObject)) {
+    const union = isUnion(single) ? single.getTypes() : [];
+    const objects = union.filter(isObject);
+    const strings = union.filter((member) => (member.flags & TypeFlags.String) !== 0);
+    if (
+      objects.length > 0 &&
+      strings.length <= 1 &&
+      objects.length + strings.length === union.length
+    ) {
       if (tagText(kindTag) !== "") {
         report(
           node,
@@ -536,10 +544,15 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         );
         return undefined;
       }
+      if (strings.length === 1 && element === undefined) {
+        report(node, "A union with string reads mixed content and must be an array");
+        return undefined;
+      }
       return choiceOf(
-        inSourceOrder(single.getTypes(), node),
+        inSourceOrder(objects, node),
         base,
         element !== undefined,
+        strings.length === 1,
         namespace,
         node,
       );
@@ -565,6 +578,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const attributeNames = new Set<string>();
     const elementNames = new Set<string>();
     const singletons = new Set<string>();
+    let textReader: "xmlText" | "mixed" | undefined;
     const tag = xmlTags(symbol).find((candidate) => candidate.name === "xmlNamespace");
     const namespace =
       tag === undefined ? undefined : (parseNamespace(tag, node, false) ?? undefined);
@@ -574,6 +588,17 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         continue;
       }
       const at = declarationOf(property) ?? node;
+      const mixed = field.kind === "choice" && field.text;
+      if (field.kind === "text" || mixed) {
+        if (textReader !== undefined && (textReader === "mixed" || mixed)) {
+          report(
+            at,
+            "Only one property may read text: use @xmlText or a union with string, not both",
+          );
+          continue;
+        }
+        textReader ??= mixed ? "mixed" : "xmlText";
+      }
       const singleton = singletonTagOf(field);
       if (singleton !== undefined) {
         if (singletons.has(singleton)) {

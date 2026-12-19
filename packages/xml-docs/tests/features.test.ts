@@ -371,6 +371,82 @@ export interface Entry {
   });
 });
 
+const MIXED_CONTENT = `
+export interface Bold {
+  /** @xmlKind */
+  kind: "b";
+  /** @xmlText */
+  text: string;
+}
+
+export interface Link {
+  /** @xmlKind */
+  kind: "a";
+  /** @xmlAttribute */
+  href: string;
+  /** @xmlText */
+  text: string;
+}
+
+/** @xmlRoot p */
+export interface Para {
+  /** @xmlAttribute */
+  id?: string;
+  content?: (string | Bold | Link)[];
+}
+`;
+
+const PARA_XML = `<p id="1">Hello <b>bold</b> and <a href="x">link</a>.</p>`;
+
+describe("mixed content", () => {
+  it("reads text and elements in document order", async () => {
+    const { project, generated } = await generateModel(MIXED_CONTENT);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    expect(generated.fn("parsePara")(PARA_XML, adapter)).toEqual({
+      id: "1",
+      content: [
+        "Hello ",
+        { kind: "b", text: "bold" },
+        " and ",
+        { kind: "a", href: "x", text: "link" },
+        ".",
+      ],
+    });
+    expect(generated.fn("parsePara")(`<p/>`, adapter)).toEqual({});
+  });
+
+  it("writes them back in order", async () => {
+    const { generated } = await generateModel(MIXED_CONTENT);
+    const para = generated.fn("parsePara")(PARA_XML, adapter);
+    expect(generated.fn("buildPara")(para, adapter)).toBe(PARA_XML);
+  });
+
+  it("must be an array and the only reader of text", async () => {
+    expect(
+      await diagnose(`
+export interface B {
+  /** @xmlKind */
+  kind: "b";
+}
+
+/** @xmlRoot a */
+export interface A {
+  single: string | B;
+}
+
+/** @xmlRoot c */
+export interface C {
+  /** @xmlText */
+  text: string;
+  content: (string | B)[];
+}`),
+    ).toEqual([
+      "A union with string reads mixed content and must be an array",
+      "Only one property may read text: use @xmlText or a union with string, not both",
+    ]);
+  });
+});
+
 describe("number or literal unions", () => {
   it("accepts the literals or a number and rejects anything else", async () => {
     const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");

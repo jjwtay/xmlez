@@ -49,6 +49,8 @@ export interface ChoiceField extends FieldBase {
   readonly repeated: boolean;
   /** The `@xmlKind` property shared by all members. */
   readonly discriminant: string;
+  /** Mixed content: text nodes are items too, as strings (`(string | A | B)[]`). */
+  readonly text: boolean;
   readonly members: readonly ChoiceMember[];
 }
 

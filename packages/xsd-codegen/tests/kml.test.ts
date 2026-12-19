@@ -47,7 +47,7 @@ async function generateKml(): Promise<CodegenResult> {
 }
 
 describe("the OGC KML 2.2 schema", () => {
-  it("only reports the unavailable import, its element and repeated choices", async () => {
+  it("only reports the unavailable import and its element", async () => {
     const { diagnostics } = await generateKml();
     expect(diagnostics.slice(0, 1)).toEqual([
       {
@@ -60,10 +60,6 @@ describe("the OGC KML 2.2 schema", () => {
     expect(rest).toEqual(
       new Set([
         'complexType "AbstractFeatureType": element "xal:AddressDetails" could not be resolved and is omitted',
-        // <Update> is a repeated choice of <Create>, <Delete> and <Change>.
-        'complexType "UpdateType": the order of elements in a repeated choice is not kept',
-        // An Atom person is a repeated choice of <name>, <uri> and <email>.
-        'complexType "atomPersonConstruct": the order of elements in a repeated choice is not kept',
       ]),
     );
   });
@@ -112,7 +108,8 @@ export interface Kml extends KmlType {`);
       AbstractFeatureGroup: {
         kind: "Document",
         name: "Trip",
-        author: { name: ["Ada"] },
+        // An Atom person is a repeated choice of <name>, <uri> and <email>.
+        author: { items: [{ kind: "name", value: "Ada" }] },
         AbstractFeatureGroup: [
           {
             kind: "Placemark",

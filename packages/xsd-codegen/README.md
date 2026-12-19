@@ -123,7 +123,7 @@ location:
 
 ```text
 $ npx xsd-codegen schemas/order.xsd --out src/order.ts
-schemas/order.xsd: warning: complexType "Note": mixed content is not supported; text between child elements is not modelled
+schemas/order.xsd: warning: complexType "Note": the order of elements in a repeated choice with a sequence is not kept
 Found 1 warning.
 Wrote src/order.ts
 $ npx xml-docs src/order.ts --out src/order.xml.ts
@@ -163,6 +163,9 @@ derived type is written as `type Ebook = Book & { … }`.
 | `minOccurs="0"`                               | an optional property                                                      |
 | `maxOccurs` above 1                           | a `readonly` array                                                        |
 | `choice`                                      | optional properties for each branch                                       |
+| repeated `choice` of elements                 | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`       |
+| mixed content                                 | an ordered `content` array of text and elements, `(string \| Bold)[]`     |
+| local element in an ordered array             | a wrapper type with `kind`, e.g. `DocPara extends Para`                   |
 | `group` and `attributeGroup` references       | their contents, inline                                                    |
 | reference to a substitution group head        | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`  |
 | `simpleContent`                               | a `value` property (`@xmlText`) beside the attributes                     |
@@ -184,8 +187,11 @@ generation continues:
 
 - references that cannot be resolved (for example to a schema that failed to
   load): elements and attributes are omitted, types become `AnyType`;
-- mixed content: the text between child elements is not modelled;
-- repeated choices: the relative order of the elements is not kept;
+- mixed content in a type that extends another: the text between child
+  elements is not modelled;
+- repeated choices with a sequence or `any` among their branches (or whose
+  elements are also read elsewhere in the type): the relative order of the
+  elements is not kept;
 
 Not reported: abstract elements without members (extension points) are
 omitted, list types are kept as strings, `xsi:type` is not supported, and
@@ -195,9 +201,25 @@ Namespaces follow the schema: qualified and unqualified local elements
 (`elementFormDefault`, `form`) and references to elements from imported
 schemas each get their own namespace, so documents mixing namespaces parse.
 
+Element order is kept where XSD makes it meaningful: a repeated choice of
+elements becomes one ordered array, and mixed content becomes an array of text
+and elements:
+
+```ts
+export interface Doc {
+  readonly title: string;
+  readonly items: readonly (DocPara | Figure)[]; // <para>, <figure>, <para>, …
+}
+
+export interface Para {
+  readonly content?: readonly (string | ParaB | ParaA)[]; // "Hi ", <b>, ", see ", <a>, "."
+}
+```
+
 ## Tested with
 
 The [OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd),
 with the Atom schema it imports, generates without errors, and the xml-docs
 parser generated from the result reads KML documents, `<atom:author>`
-included.
+included. With xAL (which KML also imports) available too, the whole set
+generates without a single warning.
