@@ -1,7 +1,15 @@
 import path from "node:path";
 
 import type { EmitOptions } from "../types.js";
-import type { DocumentModel, FieldModel, ScalarType, TypeModel, ValueType } from "./model.js";
+import type {
+  DocumentModel,
+  FieldModel,
+  Namespace,
+  ScalarType,
+  TypeModel,
+  ValueType,
+} from "./model.js";
+import { namespacesOf } from "./model.js";
 
 /**
  * Runtime helpers, emitted in this order when (transitively) referenced.
@@ -337,14 +345,14 @@ function access(object: string, property: string): string {
     : `${object}[${JSON.stringify(property)}]`;
 }
 
-/** The name a reader of `type` matches: a Clark name when the type has a namespace. */
-function readName(type: TypeModel, local: string): string {
-  return type.namespace === undefined ? local : `{${type.namespace.uri}}${local}`;
+/** The name a reader matches: a Clark name for an element in a namespace. */
+function readName(namespace: Namespace | undefined, local: string): string {
+  return namespace === undefined ? local : `{${namespace.uri}}${local}`;
 }
 
-/** The qualified name a writer of `type` emits. */
-function writeName(type: TypeModel, local: string): string {
-  return type.namespace === undefined ? local : `${type.namespace.prefix}:${local}`;
+/** The qualified name a writer emits. */
+function writeName(namespace: Namespace | undefined, local: string): string {
+  return namespace === undefined ? local : `${namespace.prefix}:${local}`;
 }
 
 function scalarReader(type: ScalarType): string {
@@ -383,9 +391,10 @@ interface EmitContext {
   readonly typeRef: (typeName: string) => string;
 }
 
-function choiceReaders(type: TypeModel, field: FieldModel & { kind: "choice" }): string {
+function choiceReaders(field: FieldModel & { kind: "choice" }): string {
   const entries = field.members.map(
-    (member) => `${JSON.stringify(readName(type, member.xmlName))}: read${member.typeName}`,
+    (member) =>
+      `${JSON.stringify(readName(member.namespace, member.xmlName))}: read${member.typeName}`,
   );
   return `{ ${entries.join(", ")} }`;
 }
@@ -397,9 +406,9 @@ function emitRead(type: TypeModel, context: EmitContext): string {
     switch (field.kind) {
       case "element":
       case "list":
-        return [readName(type, field.xmlName)];
+        return [readName(field.namespace, field.xmlName)];
       case "choice":
-        return field.members.map((member) => readName(type, member.xmlName));
+        return field.members.map((member) => readName(member.namespace, member.xmlName));
       default:
         return [];
     }
@@ -437,7 +446,7 @@ function emitRead(type: TypeModel, context: EmitContext): string {
         present = `${variable}.length === 0`;
         break;
       case "element": {
-        const name = JSON.stringify(readName(type, field.xmlName));
+        const name = JSON.stringify(readName(field.namespace, field.xmlName));
         if (field.repeated) {
           expression = `many(element, path, scope, ${name}, ${elementReader(field.type)})`;
           present = `${variable}.length === 0`;
@@ -450,7 +459,7 @@ function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       }
       case "list":
-        expression = `one(element, path, scope, ${JSON.stringify(readName(type, field.xmlName))}, (list, listPath, listScope) => many(list, listPath, listScope, ${JSON.stringify(readName(type, field.itemName))}, ${elementReader(field.type)}))`;
+        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${elementReader(field.type)}))`;
         if (!field.optional) {
           expression = `${expression} ?? []`;
         }
@@ -458,10 +467,10 @@ function emitRead(type: TypeModel, context: EmitContext): string {
       case "choice": {
         const union = field.members.map((member) => context.typeRef(member.typeName)).join(" | ");
         if (field.repeated) {
-          expression = `choice<${union}>(element, path, scope, ${choiceReaders(type, field)})`;
+          expression = `choice<${union}>(element, path, scope, ${choiceReaders(field)})`;
           present = `${variable}.length === 0`;
         } else {
-          expression = `oneOf<${union}>(element, path, scope, ${choiceReaders(type, field)})`;
+          expression = `oneOf<${union}>(element, path, scope, ${choiceReaders(field)})`;
           if (!field.optional) {
             expression = `required(${expression}, path)`;
           }
@@ -484,17 +493,17 @@ function emitRead(type: TypeModel, context: EmitContext): string {
   ].join("\n");
 }
 
-function emitChoiceWrite(type: TypeModel, field: FieldModel & { kind: "choice" }): string {
+function emitChoiceWrite(field: FieldModel & { kind: "choice" }): string {
   const cases = field.members.flatMap((member) => [
     `      case ${JSON.stringify(member.xmlName)}:`,
-    `        children.push(write${member.typeName}(item, ${JSON.stringify(writeName(type, member.xmlName))}));`,
+    `        children.push(write${member.typeName}(item, ${JSON.stringify(writeName(member.namespace, member.xmlName))}));`,
     "        break;",
   ]);
   return [`    switch (${access("item", field.discriminant)}) {`, ...cases, "    }"].join("\n");
 }
 
 /** Statements writing one field; `value` is an expression of the field's value. */
-function emitFieldWrite(type: TypeModel, field: FieldModel, value: string): string | undefined {
+function emitFieldWrite(field: FieldModel, value: string): string | undefined {
   switch (field.kind) {
     case "kind":
       return undefined;
@@ -507,17 +516,17 @@ function emitFieldWrite(type: TypeModel, field: FieldModel, value: string): stri
     case "any":
       return `children.push(...${value});`;
     case "element": {
-      const name = writeName(type, field.xmlName);
+      const name = writeName(field.namespace, field.xmlName);
       return field.repeated
         ? `for (const item of ${value}) {\n    children.push(${elementWriter(field.type, "item", name)});\n  }`
         : `children.push(${elementWriter(field.type, value, name)});`;
     }
     case "list":
-      return `children.push(createElement(${JSON.stringify(writeName(type, field.xmlName))}, {}, ${value}.map((item) => ${elementWriter(field.type, "item", writeName(type, field.itemName))})));`;
+      return `children.push(createElement(${JSON.stringify(writeName(field.namespace, field.xmlName))}, {}, ${value}.map((item) => ${elementWriter(field.type, "item", writeName(field.namespace, field.itemName))})));`;
     case "choice":
       return field.repeated
-        ? `for (const item of ${value}) {\n${emitChoiceWrite(type, field)}\n  }`
-        : `{\n    const item = ${value};\n${emitChoiceWrite(type, field)}\n  }`;
+        ? `for (const item of ${value}) {\n${emitChoiceWrite(field)}\n  }`
+        : `{\n    const item = ${value};\n${emitChoiceWrite(field)}\n  }`;
   }
 }
 
@@ -535,7 +544,7 @@ function emitWrite(type: TypeModel, context: EmitContext): string {
   ];
   const lines = ordered.flatMap((field) => {
     const value = access("value", field.property);
-    const statement = emitFieldWrite(type, field, value);
+    const statement = emitFieldWrite(field, value);
     if (statement === undefined) {
       return [];
     }
@@ -561,18 +570,18 @@ function emitRoot(
   declarations: Readonly<Record<string, string>>,
 ): string {
   const typeRef = context.typeRef(type.name);
-  const written = `write${type.name}(value, ${JSON.stringify(writeName(type, rootName))})`;
+  const written = `write${type.name}(value, ${JSON.stringify(writeName(type.namespace, rootName))})`;
   const element =
     Object.keys(declarations).length === 0
       ? written
       : `declareNamespaces(${written}, ${JSON.stringify(declarations)})`;
   return [
-    `/** Parses a \`<${writeName(type, rootName)}>\` document. */`,
+    `/** Parses a \`<${writeName(type.namespace, rootName)}>\` document. */`,
     `export function parse${type.name}(xml: string, adapter: XmlAdapter): ${typeRef} {`,
-    `  return rootOf(adapter.parse(xml), ${JSON.stringify(readName(type, rootName))}, read${type.name});`,
+    `  return rootOf(adapter.parse(xml), ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name});`,
     "}",
     "",
-    `/** Builds a \`<${writeName(type, rootName)}>\` document. */`,
+    `/** Builds a \`<${writeName(type.namespace, rootName)}>\` document. */`,
     `export function build${type.name}(value: ${typeRef}, adapter: XmlAdapter): string {`,
     `  return adapter.serialize([${element}]);`,
     "}",
@@ -619,10 +628,12 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
     },
   };
   const declarations: Record<string, string> = {};
-  for (const type of types) {
-    if (type.namespace !== undefined) {
-      declarations[`xmlns:${type.namespace.prefix}`] = type.namespace.uri;
-    }
+  // Types' own namespaces first, so that a root's comes before its children's.
+  for (const namespace of [
+    ...types.flatMap((type) => (type.namespace === undefined ? [] : [type.namespace])),
+    ...types.flatMap(namespacesOf),
+  ]) {
+    declarations[`xmlns:${namespace.prefix}`] ??= namespace.uri;
   }
 
   const body = [

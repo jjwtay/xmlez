@@ -1,0 +1,176 @@
+import { readFile } from "node:fs/promises";
+
+import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+import { XSD_NAMESPACE } from "@xmlez/xsd";
+import { describe, expect, it } from "vitest";
+
+import { generateTypesFromXsd, runCli, type CliIo } from "@xmlez/xsd-codegen";
+
+import { createTestProject, type TestProject } from "./helpers.js";
+
+const NOTE_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+  <xs:include schemaLocation="parts/types.xsd"/>
+  <xs:element name="note" type="Note"/>
+</xs:schema>`;
+
+const TYPES_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+  <xs:complexType name="Note">
+    <xs:sequence><xs:element name="body" type="xs:string"/></xs:sequence>
+    <xs:attribute name="id" type="xs:string" use="required"/>
+  </xs:complexType>
+</xs:schema>`;
+
+const BROKEN_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+  <xs:element name="a" type="Missing"/>
+</xs:schema>`;
+
+interface Run {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+async function run(
+  project: TestProject,
+  args: readonly string[],
+  readUrl?: CliIo["readUrl"],
+): Promise<Run> {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const code = await runCli(args, {
+    cwd: project.dir,
+    stdout: (line) => stdout.push(line),
+    stderr: (line) => stderr.push(line),
+    ...(readUrl === undefined ? {} : { readUrl }),
+  });
+  return { code, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
+}
+
+async function noteProject(): Promise<TestProject> {
+  return createTestProject({
+    "schemas/note.xsd": NOTE_XSD,
+    "schemas/parts/types.xsd": TYPES_XSD,
+    "broken.xsd": BROKEN_XSD,
+  });
+}
+
+async function expectedCode(project: TestProject, style: "interface" | "type" = "interface") {
+  const { code } = await generateTypesFromXsd(project.file("schemas/note.xsd"), {
+    adapter: fastXmlParserAdapter,
+    load: (location) => readFile(location, "utf8"),
+    style,
+  });
+  return code;
+}
+
+describe("xsd-codegen", () => {
+  it("writes the module, following includes relative to the schema", async () => {
+    const project = await noteProject();
+    const result = await run(project, ["schemas/note.xsd", "--out", "src/note.ts"]);
+    expect(result).toEqual({ code: 0, stdout: "Wrote src/note.ts", stderr: "" });
+    const written = await readFile(project.file("src/note.ts"), "utf8");
+    expect(written).toBe(await expectedCode(project));
+    expect(written).toContain("export interface Note extends NoteType {");
+  });
+
+  it("writes type aliases with --style type", async () => {
+    const project = await noteProject();
+    expect(
+      (await run(project, ["schemas/note.xsd", "-o", "note.ts", "--style", "type"])).code,
+    ).toBe(0);
+    expect(await readFile(project.file("note.ts"), "utf8")).toBe(
+      await expectedCode(project, "type"),
+    );
+  });
+
+  it("prints warnings and still succeeds, unless --strict", async () => {
+    const project = await noteProject();
+    const warning =
+      'broken.xsd: warning: element "a": type "Missing" could not be resolved; using AnyType';
+    expect(await run(project, ["broken.xsd", "-o", "broken.ts"])).toEqual({
+      code: 0,
+      stdout: "Wrote broken.ts",
+      stderr: `${warning}\nFound 1 warning.`,
+    });
+    expect(await run(project, ["broken.xsd", "-o", "strict.ts", "--strict"])).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: `${warning}\nFound 1 warning.`,
+    });
+    await expect(readFile(project.file("strict.ts"), "utf8")).rejects.toThrow();
+  });
+
+  it("fetches schemas from http(s) locations", async () => {
+    const project = await noteProject();
+    const fetched: string[] = [];
+    const readUrl = async (url: string): Promise<string> => {
+      fetched.push(url);
+      return url.endsWith("/note.xsd") ? NOTE_XSD : TYPES_XSD;
+    };
+    const result = await run(
+      project,
+      ["https://example.com/schemas/note.xsd", "-o", "note.ts"],
+      readUrl,
+    );
+    expect(result.code).toBe(0);
+    expect(fetched).toEqual([
+      "https://example.com/schemas/note.xsd",
+      "https://example.com/schemas/parts/types.xsd",
+    ]);
+    expect(await readFile(project.file("note.ts"), "utf8")).toBe(await expectedCode(project));
+  });
+
+  describe("--check", () => {
+    it("succeeds when the output is up to date", async () => {
+      const project = await noteProject();
+      await project.write("note.ts", await expectedCode(project));
+      expect(await run(project, ["schemas/note.xsd", "-o", "note.ts", "--check"])).toEqual({
+        code: 0,
+        stdout: "note.ts is up to date",
+        stderr: "",
+      });
+    });
+
+    it("fails without writing when the output is stale or missing", async () => {
+      const project = await noteProject();
+      await project.write("note.ts", "// old\n");
+      expect(await run(project, ["schemas/note.xsd", "-o", "note.ts", "--check"])).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: "note.ts is out of date. Run xsd-codegen without --check to update it.",
+      });
+      expect(await readFile(project.file("note.ts"), "utf8")).toBe("// old\n");
+      expect((await run(project, ["schemas/note.xsd", "-o", "missing.ts", "--check"])).code).toBe(
+        1,
+      );
+    });
+  });
+
+  it("fails when the schema cannot be loaded", async () => {
+    const project = await noteProject();
+    const result = await run(project, ["nope.xsd", "-o", "nope.ts"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/^xsd-codegen: Could not load ".*nope\.xsd": /);
+  });
+
+  it.each([
+    [[], "--out is required"],
+    [["-o", "x.ts"], "Pass one schema file or URL"],
+    [["a.xsd", "b.xsd", "-o", "x.ts"], "Pass one schema file or URL"],
+    [["a.xsd", "-o", "x.ts", "--style", "class"], "--style must be interface or type, got 'class'"],
+    [["--nope"], "Unknown option '--nope'"],
+  ])("rejects %j", async (args, message) => {
+    const result = await run(await noteProject(), args);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`xsd-codegen: ${message}`);
+    expect(result.stderr).toContain("Run xsd-codegen --help for usage.");
+  });
+
+  it("prints help and version", async () => {
+    const project = await noteProject();
+    const help = await run(project, ["--help"]);
+    expect(help.code).toBe(0);
+    expect(help.stdout).toMatch(/^Usage: xsd-codegen \[options\] <schema>/);
+    expect(await run(project, ["-v"])).toEqual({ code: 0, stdout: "0.0.0", stderr: "" });
+  });
+});

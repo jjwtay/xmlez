@@ -7,12 +7,15 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "types": []
+    "types": ["node"]
   },
   "include": ["src/**/*.ts"],
   "references": [
     {
       "path": "../adapter/tsconfig.build.json"
+    },
+    {
+      "path": "../adapter-fast-xml-parser/tsconfig.build.json"
     },
     {
       "path": "../xsd/tsconfig.build.json"

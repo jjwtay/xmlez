@@ -248,6 +248,129 @@ describe("intersection types", () => {
   });
 });
 
+const MIXED_NAMESPACES = `
+import type { XmlNode } from "@xmlez/adapter";
+
+/** Declares unqualified children, as XSD does with elementFormDefault="unqualified". */
+export interface LibraryType {
+  book?: Book[];
+}
+
+export interface Book {
+  title: string;
+  /** @xmlNamespace http://www.w3.org/2005/Atom atom */
+  author?: Person;
+}
+
+/** @xmlNamespace http://www.w3.org/2005/Atom atom */
+export interface Person {
+  name: string;
+}
+
+/**
+ * @xmlRoot library
+ * @xmlNamespace urn:lib lib
+ */
+export interface Library extends LibraryType {
+  /** @xmlAttribute */
+  name?: string;
+  /** @xmlNamespace */
+  note?: string;
+  catalog?: string;
+  items?: (Entry | Plain)[];
+}
+
+/** @xmlNamespace urn:lib lib */
+export interface Entry {
+  /** @xmlKind */
+  kind: "entry";
+  /** @xmlText */
+  text: string;
+}
+
+export interface Plain {
+  /** @xmlKind */
+  kind: "plain";
+  /** @xmlAny */
+  content?: XmlNode[];
+}
+`;
+
+const MIXED_XML =
+  `<lib:library xmlns:lib="urn:lib" xmlns:atom="http://www.w3.org/2005/Atom">` +
+  `<lib:catalog>c</lib:catalog>` +
+  `<note>n</note>` +
+  `<lib:entry>e</lib:entry>` +
+  `<lib:plain/>` +
+  `<book><title>Dune</title><atom:author><atom:name>Herbert</atom:name></atom:author></book>` +
+  `</lib:library>`;
+
+describe("namespaces per element", () => {
+  it("reads each element in the namespace of the type that declares it, or its own", async () => {
+    const { project, generated } = await generateModel(MIXED_NAMESPACES);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const library = generated.fn("parseLibrary")(MIXED_XML, adapter);
+    expect(library).toEqual({
+      catalog: "c",
+      note: "n",
+      // Plain has no @xmlNamespace, so its element takes the field's: <lib:plain>.
+      items: [{ kind: "entry", text: "e" }, { kind: "plain" }],
+      book: [{ title: "Dune", author: { name: "Herbert" } }],
+    });
+  });
+
+  it("does not match an element in another namespace", async () => {
+    const { generated } = await generateModel(MIXED_NAMESPACES);
+    const library = generated.fn("parseLibrary")(
+      `<lib:library xmlns:lib="urn:lib"><lib:book><title>T</title></lib:book><lib:note>n</lib:note><plain/></lib:library>`,
+      adapter,
+    );
+    expect(library).toEqual({});
+  });
+
+  it("writes each element with its namespace's prefix and declares them all on the root", async () => {
+    const { generated } = await generateModel(MIXED_NAMESPACES);
+    const xml = generated.fn("buildLibrary")(
+      {
+        name: "City",
+        note: "n",
+        items: [{ kind: "entry", text: "e" }],
+        book: [{ title: "Dune", author: { name: "Herbert" } }],
+      },
+      adapter,
+    );
+    expect(xml).toBe(
+      `<lib:library xmlns:lib="urn:lib" xmlns:atom="http://www.w3.org/2005/Atom" name="City">` +
+        `<note>n</note>` +
+        `<lib:entry>e</lib:entry>` +
+        `<book><title>Dune</title><atom:author><atom:name>Herbert</atom:name></atom:author></book>` +
+        `</lib:library>`,
+    );
+  });
+
+  it("allows the same local name in different namespaces", async () => {
+    const { generated } = await generateModel(`
+/**
+ * @xmlRoot entry
+ * @xmlNamespace urn:lib lib
+ */
+export interface Entry {
+  title: string;
+  /**
+   * @xmlElement title
+   * @xmlNamespace http://www.w3.org/2005/Atom atom
+   */
+  atomTitle: string;
+}`);
+    expect(
+      generated.fn("parseEntry")(
+        `<entry xmlns="urn:lib" xmlns:a="http://www.w3.org/2005/Atom"><a:title>A</a:title><title>L</title></entry>`,
+        adapter,
+      ),
+    ).toEqual({ title: "L", atomTitle: "A" });
+  });
+});
+
 describe("number or literal unions", () => {
   it("accepts the literals or a number and rejects anything else", async () => {
     const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");
@@ -335,7 +458,45 @@ describe("diagnostics for the new tags", () => {
       await diagnose(
         `/**\n * @xmlRoot\n * @xmlNamespace urn:x x\n */\nexport interface Root {\n  /** @xmlElement p:a */\n  a: string;\n}`,
       ),
-    ).toContain(`Prefixed name "p:a" cannot be used in a type with @xmlNamespace`);
+    ).toContain(`Prefixed name "p:a" cannot be used in a namespace`);
+  });
+
+  it("reports invalid @xmlNamespace tags on properties", async () => {
+    expect(
+      await diagnose(`
+/** @xmlRoot a */
+export interface A {
+  /** @xmlNamespace urn:only */
+  b: string;
+  /**
+   * @xmlAttribute
+   * @xmlNamespace urn:x x
+   */
+  c: string;
+  /** @xmlNamespace urn:y y */
+  "y:d": string;
+  /** @xmlNamespace urn:z a */
+  e: string;
+}`),
+    ).toEqual([
+      "@xmlNamespace requires a namespace URI and a prefix",
+      "@xmlNamespace applies to elements only",
+      'Prefixed name "y:d" cannot be used in a namespace',
+    ]);
+  });
+
+  it("reports a prefix bound by a type and a property to different namespaces", async () => {
+    expect(
+      await diagnose(`
+/**
+ * @xmlRoot a
+ * @xmlNamespace urn:one p
+ */
+export interface A {
+  /** @xmlNamespace urn:two p */
+  b: string;
+}`),
+    ).toEqual(['Prefix "p" is bound to both "urn:one" and "urn:two"']);
   });
 
   it("reports one prefix bound to two namespaces", async () => {

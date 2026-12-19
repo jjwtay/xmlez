@@ -16,7 +16,7 @@ npm install @xmlez/adapter @xmlez/adapter-fast-xml-parser
 ## Example
 
 ```ts
-// generate.ts
+// generate.ts: the same as the CLI, from code
 import { writeFile, readFile } from "node:fs/promises";
 
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
@@ -102,6 +102,38 @@ export type Format = "hardcover" | "paperback";
 and xml-docs gives you `parseLibrary(xml, adapter)` and
 `buildLibrary(value, adapter)`.
 
+## CLI
+
+```text
+xsd-codegen [options] <schema>
+
+  -o, --out <file>       TypeScript module to write (required)
+      --style <style>    interface or type (default: interface)
+      --check            Exit with 1 if the output is out of date instead of
+                         writing it
+      --strict           Exit with 1 and write nothing when there are warnings
+  -h, --help             Show this help
+  -v, --version          Show the version
+```
+
+The schema and everything it includes or imports are read from files, or
+fetched when their location is an http(s) URL (including imports that an
+on-disk schema makes by URL). Warnings go to stderr with their schema's
+location:
+
+```text
+$ npx xsd-codegen schemas/order.xsd --out src/order.ts
+schemas/order.xsd: warning: complexType "Note": mixed content is not supported; text between child elements is not modelled
+Found 1 warning.
+Wrote src/order.ts
+$ npx xml-docs src/order.ts --out src/order.xml.ts
+Wrote src/order.xml.ts
+```
+
+Exit codes: `0` success, `1` an unreadable schema, warnings with `--strict`
+or out-of-date output, `2` usage error. Relative paths are resolved against
+the working directory; `npx` and npm scripts run from the package root.
+
 ## API
 
 - `generateTypesFromXsd(location, options)` loads the schema with
@@ -109,6 +141,7 @@ and xml-docs gives you `parseLibrary(xml, adapter)` and
   and generates. It returns `{ code, diagnostics }`, with the loader's
   diagnostics first.
 - `generateTypes(set, options?)` generates from a `SchemaSet` you loaded.
+- `runCli(args, io)` runs the command line and resolves to its exit code.
 
 Options: `style` is `"interface"` (default) or `"type"`. With `"type"`, a
 derived type is written as `type Ebook = Book & { … }`.
@@ -136,6 +169,7 @@ derived type is written as `type Ebook = Book & { … }`.
 | `any` / `anyAttribute`                        | `content: XmlNode[]` (`@xmlAny`) / `otherAttributes` (`@xmlAnyAttribute`) |
 | `anyType`, or an element without a type       | `AnyType`, which keeps all content and attributes                         |
 | `xs:documentation`                            | JSDoc comments                                                            |
+| element namespaces                            | `@xmlNamespace` on each type, and on properties whose element differs     |
 
 XML names that are not identifiers are camel-cased (`first-name` →
 `firstName`), and properties that would clash are renamed (an element `id`
@@ -152,17 +186,18 @@ generation continues:
   load): elements and attributes are omitted, types become `AnyType`;
 - mixed content: the text between child elements is not modelled;
 - repeated choices: the relative order of the elements is not kept;
-- elements in another namespace than their parent's: omitted, because
-  xml-docs reads one namespace per type;
-- unqualified local elements (`elementFormDefault="unqualified"`, the XSD
-  default) under a root element in a namespace: xml-docs cannot read them yet.
 
 Not reported: abstract elements without members (extension points) are
 omitted, list types are kept as strings, `xsi:type` is not supported, and
 `default`, `fixed`, `nillable` and facets other than enumerations are ignored.
 
+Namespaces follow the schema: qualified and unqualified local elements
+(`elementFormDefault`, `form`) and references to elements from imported
+schemas each get their own namespace, so documents mixing namespaces parse.
+
 ## Tested with
 
-The [OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd)
-generates without errors, and the xml-docs parser generated from the result
-reads KML documents.
+The [OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd),
+with the Atom schema it imports, generates without errors, and the xml-docs
+parser generated from the result reads KML documents, `<atom:author>`
+included.

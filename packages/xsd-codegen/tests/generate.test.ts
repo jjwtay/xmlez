@@ -176,6 +176,21 @@ const SHAPES_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:s="urn:s"
   </xs:attributeGroup>
 </xs:schema>`;
 
+const UNQUALIFIED_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:t="urn:t" targetNamespace="urn:t">
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:sequence><xs:element name="child" type="xs:string"/></xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="named" type="t:Named"/>
+  <xs:complexType name="Named">
+    <xs:sequence>
+      <xs:element name="local" type="xs:string"/>
+      <xs:element ref="t:root" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+</xs:schema>`;
+
 const SHAPES_XML = `<drawing xmlns="urn:s" xmlns:x="urn:x" version="1.5" x:by="me"><square side="2"/><circle id="c1" r="1"/><note>hi</note><x:extra>e</x:extra></drawing>`;
 
 async function schemaSet(xml: string): Promise<SchemaSet> {
@@ -325,7 +340,7 @@ export interface Drawing {
 }`);
   });
 
-  it("omits elements from another namespace than their parent's", async () => {
+  it("tags elements in another namespace than their type's", async () => {
     const set = await loadSchemaSet("main.xsd", {
       adapter: fastXmlParserAdapter,
       load: (location) =>
@@ -340,35 +355,51 @@ export interface Drawing {
           : `<xs:schema xmlns:xs="${XSD_NAMESPACE}" targetNamespace="urn:o"><xs:element name="foreign" type="xs:string"/></xs:schema>`,
     });
     const { diagnostics, code } = generateTypes(set);
-    expect(diagnostics).toEqual([
-      {
-        severity: "warning",
-        location: "main.xsd",
-        message:
-          'complexType "A": element "{urn:o}foreign" is in another namespace than its parent and is omitted (xml-docs reads one namespace per type)',
-      },
-    ]);
+    expect(diagnostics).toEqual([]);
     expect(code).toContain(`/** @xmlNamespace urn:t ns1 */
 export interface A {
   readonly own: string;
+  /** @xmlNamespace urn:o o */
+  readonly foreign: string;
 }`);
   });
 
-  it("warns about unqualified local elements under a namespaced root", async () => {
+  it("keeps unqualified local elements out of the target namespace", async () => {
+    const { diagnostics, code } = generateTypes(await schemaSet(UNQUALIFIED_XSD));
+    expect(diagnostics).toEqual([]);
+    expect(code).toContain(`/**
+ * @xmlRoot root
+ * @xmlNamespace urn:t t
+ */
+export interface Root {
+  /** @xmlKind */
+  readonly kind: "root";
+  /** @xmlNamespace */
+  readonly child: string;
+}`);
+    expect(code).toContain(`export interface NamedType {
+  readonly local: string;
+  /** @xmlNamespace urn:t t */
+  readonly root?: Root;
+}`);
+  });
+
+  it("names anonymous types by their path in diagnostics", async () => {
     const { diagnostics } = generateTypes(
-      await schemaSet(`<xs:schema xmlns:xs="${XSD_NAMESPACE}" targetNamespace="urn:t">
-        <xs:element name="root"><xs:complexType><xs:sequence>
-          <xs:element name="child" type="xs:string"/>
-        </xs:sequence></xs:complexType></xs:element>
+      await schemaSet(`<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+        <xs:element name="top">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="a"><xs:complexType mixed="true"><xs:sequence><xs:element name="x"/></xs:sequence></xs:complexType></xs:element>
+              <xs:element name="b"><xs:complexType mixed="true"><xs:sequence><xs:element name="y"/></xs:sequence></xs:complexType></xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
       </xs:schema>`),
     );
-    expect(diagnostics).toEqual([
-      {
-        severity: "warning",
-        location: "main.xsd",
-        message:
-          'element "root": its child elements are not in its namespace "urn:t" (elementFormDefault="unqualified"), which xml-docs cannot read',
-      },
+    expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      'element "top" > element "a": mixed content is not supported; text between child elements is not modelled',
+      'element "top" > element "b": mixed content is not supported; text between child elements is not modelled',
     ]);
   });
 
@@ -501,6 +532,19 @@ describe.each(["interface", "type"] as const)("generated %s models with xml-docs
       ...expected,
       otherAttributes: { ...expected.otherAttributes, "xmlns:s": "urn:s" },
     });
+  });
+
+  it("parse unqualified local elements under a namespaced root", async () => {
+    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(UNQUALIFIED_XSD, {
+      style,
+    });
+    expect(result.diagnostics).toEqual([]);
+    expect(parserDiagnostics).toEqual([]);
+    expect(typeErrors).toEqual([]);
+    const xml = `<t:named xmlns:t="urn:t"><local>l</local><t:root><child>c</child></t:root></t:named>`;
+    const named = module.fn("parseNamed")(xml, fastXmlParserAdapter);
+    expect(named).toEqual({ kind: "named", local: "l", root: { kind: "root", child: "c" } });
+    expect(module.fn("buildNamed")(named, fastXmlParserAdapter)).toBe(xml);
   });
 });
 

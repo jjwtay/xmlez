@@ -62,8 +62,6 @@ interface ObjectDecl {
   namespace?: string | undefined;
   extends?: string;
   props: Prop[];
-  /** The namespace of the elements this type reads, own or inherited; `null` when it reads none. */
-  childNamespace?: string | undefined | null;
 }
 
 interface AliasDecl {
@@ -147,10 +145,6 @@ function times(outer: Occurs, inner: Occurs): Occurs {
   return { min: outer.min * inner.min, max: outer.max * inner.max };
 }
 
-function clarkOrLocal(namespace: string | undefined, local: string): string {
-  return namespace === undefined ? local : `{${namespace}}${local}`;
-}
-
 function typeExpression(prop: Prop): string {
   const single =
     prop.members === undefined ? prop.type : prop.members.map((member) => member.type).join(" | ");
@@ -163,7 +157,31 @@ function typeExpression(prop: Prop): string {
   return single.includes(" | ") ? `readonly (${single})[]` : `readonly ${single}[]`;
 }
 
-function propTags(prop: Prop): string[] {
+/**
+ * The JSDoc tags of a property. `namespaces` maps namespace URIs to prefixes;
+ * `typeNamespace` is the namespace of the declaring type, which xml-docs gives
+ * to its elements unless a property says otherwise.
+ */
+function propTags(
+  prop: Prop,
+  typeNamespace: string | undefined,
+  namespaces: ReadonlyMap<string, string>,
+): string[] {
+  const namespaceTag = (namespace: string | undefined): string =>
+    namespace === undefined
+      ? "@xmlNamespace"
+      : `@xmlNamespace ${namespace} ${namespaces.get(namespace) ?? ""}`;
+  if (prop.tag === "element" && prop.members === undefined && prop.namespace !== typeNamespace) {
+    return [...propTags(prop, prop.namespace, namespaces), namespaceTag(prop.namespace)];
+  }
+  // Union members take their own type's namespace; members without one take the field's.
+  if (
+    prop.members !== undefined &&
+    typeNamespace !== undefined &&
+    prop.members.some((member) => member.namespace === undefined)
+  ) {
+    return [namespaceTag(undefined)];
+  }
   switch (prop.tag) {
     case "kind":
       return ["@xmlKind"];
@@ -309,7 +327,6 @@ class Generator {
               array: false,
             },
           ],
-          childNamespace: null,
         }),
       );
     }
@@ -385,76 +402,31 @@ class Generator {
     if (body.extends !== undefined) {
       decl.extends = body.extends;
     }
-    const own = this.elementNamespaces(decl.props);
-    if (own.length === 0) {
-      decl.childNamespace = this.childNamespaceOf(decl.extends);
-    } else {
-      const chosen = this.chooseNamespace(own);
-      this.dropForeign(decl.props, chosen, context);
-      decl.childNamespace = chosen;
-    }
-    if (decl.childNamespace !== null && decl.childNamespace !== undefined) {
-      decl.namespace = decl.childNamespace;
-      this.prefixFor(decl.namespace, context.document);
+    // xml-docs puts elements in the namespace of the type that declares them;
+    // the most common one becomes the type's, the others are tagged.
+    const namespace = this.mostCommon(
+      decl.props
+        .filter((prop) => prop.tag === "element" && prop.members === undefined)
+        .map((prop) => prop.namespace),
+    );
+    if (namespace !== undefined) {
+      decl.namespace = namespace;
+      this.prefixFor(namespace, context.document);
     }
   }
 
-  private childNamespaceOf(name: string | undefined): string | undefined | null {
-    if (name === undefined) {
-      return null;
-    }
-    const decl = this.decls.find((candidate) => candidate.name === name);
-    return decl?.form === "object" ? (decl.childNamespace ?? null) : null;
-  }
-
-  private elementNamespaces(props: readonly Prop[]): (string | undefined)[] {
-    return props
-      .filter((prop) => prop.tag === "element")
-      .flatMap((prop) => prop.members?.map((member) => member.namespace) ?? [prop.namespace]);
-  }
-
-  /** The most common namespace; the first one wins a tie. */
-  private chooseNamespace(namespaces: readonly (string | undefined)[]): string | undefined {
-    let best = namespaces[0];
+  /** The most common value; the first one wins a tie. */
+  private mostCommon(values: readonly (string | undefined)[]): string | undefined {
+    let best = values[0];
     let bestCount = 0;
-    for (const namespace of namespaces) {
-      const count = namespaces.filter((other) => other === namespace).length;
+    for (const value of values) {
+      const count = values.filter((other) => other === value).length;
       if (count > bestCount) {
-        best = namespace;
+        best = value;
         bestCount = count;
       }
     }
     return best;
-  }
-
-  private dropForeign(props: Prop[], namespace: string | undefined, context: Context): void {
-    const omitted = (what: string): void =>
-      this.warn(
-        context,
-        `element "${what}" is in another namespace than its parent and is omitted (xml-docs reads one namespace per type)`,
-      );
-    for (let index = props.length - 1; index >= 0; index--) {
-      const prop = props[index];
-      if (prop === undefined || prop.tag !== "element") {
-        continue;
-      }
-      if (prop.members === undefined) {
-        if (prop.namespace !== namespace) {
-          omitted(clarkOrLocal(prop.namespace, prop.xmlName ?? prop.name));
-          props.splice(index, 1);
-        }
-        continue;
-      }
-      const kept = prop.members.filter((member) => member.namespace === namespace);
-      for (const member of prop.members.filter((candidate) => candidate.namespace !== namespace)) {
-        omitted(clarkOrLocal(member.namespace, member.type));
-      }
-      if (kept.length === 0) {
-        props.splice(index, 1);
-      } else {
-        prop.members = kept;
-      }
-    }
   }
 
   // --- elements -------------------------------------------------------------
@@ -472,10 +444,14 @@ class Generator {
     }
     if (node.type !== undefined) {
       const key = this.set.resolveQName(node.type, document);
-      return (
-        key === `{${XSD_NAMESPACE}}anyType` ||
-        this.set.types.get(key ?? "")?.node.kind === "complexType"
-      );
+      if (key === undefined || key === `{${XSD_NAMESPACE}}anyType`) {
+        // An unresolved type becomes AnyType, with a warning.
+        return true;
+      }
+      const type = this.set.types.get(key);
+      return type === undefined
+        ? splitClarkName(key).namespace !== XSD_NAMESPACE
+        : type.node.kind === "complexType";
     }
     const head = this.headOf(node, document);
     return head === undefined ? true : this.isComplexElement(head.node, head.document, depth + 1);
@@ -526,17 +502,6 @@ class Generator {
       decl.extends = content.extends;
     }
     decl.props.push(...content.props);
-    const own = this.elementNamespaces(content.props);
-    const children =
-      own.length === 0 ? this.childNamespaceOf(decl.extends) : this.chooseNamespace(own);
-    if (children !== null && children !== namespace) {
-      this.warn(
-        context,
-        children === undefined
-          ? `its child elements are not in its namespace "${namespace ?? ""}" (elementFormDefault="unqualified"), which xml-docs cannot read`
-          : `its child elements are in namespace "${children}", not in its own, which xml-docs cannot read`,
-      );
-    }
     return name;
   }
 
@@ -592,7 +557,8 @@ class Generator {
   /** The TypeScript type of a local or referenced element's value. */
   private elementValueType(node: Element, context: Context, hint: string): string {
     if (node.typeDefinition?.kind === "complexType") {
-      return this.ensureAnonymous(node.typeDefinition, hint, context);
+      const label = `${context.label} > element "${node.name ?? ""}"`;
+      return this.ensureAnonymous(node.typeDefinition, hint, { ...context, label });
     }
     if (node.typeDefinition?.kind === "simpleType") {
       return expressionOf(this.simpleInfoOfNode(node.typeDefinition, context));
@@ -887,11 +853,15 @@ class Generator {
     if (node.ref === undefined) {
       const local = node.name ?? "";
       const form = node.form ?? context.document.schema.elementFormDefault;
+      const namespace = form === "qualified" ? context.document.targetNamespace : undefined;
+      if (namespace !== undefined) {
+        this.prefixFor(namespace, context.document);
+      }
       this.addProp(props, {
         name: propertyName(local),
         tag: "element",
         xmlName: local,
-        namespace: form === "qualified" ? context.document.targetNamespace : undefined,
+        namespace,
         type: this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
         ...shape,
         doc,
@@ -910,6 +880,9 @@ class Generator {
     const { namespace, local } = splitClarkName(key);
     if (members.length === 0) {
       return;
+    }
+    if (namespace !== undefined) {
+      this.prefixFor(namespace, context.document);
     }
     if (members.length === 1 && members[0] === key) {
       const globalContext = { ...context, document: global.document };
@@ -1091,7 +1064,7 @@ class Generator {
       (a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag),
     );
     const lines = props.flatMap((prop) => [
-      ...jsDoc("  ", prop.doc, propTags(prop)),
+      ...jsDoc("  ", prop.doc, propTags(prop, decl.namespace, this.prefixes)),
       `  readonly ${prop.name}${prop.optional ? "?" : ""}: ${typeExpression(prop)};`,
     ]);
     const body = lines.length === 0 ? "{}" : `{\n${lines.join("\n")}\n}`;

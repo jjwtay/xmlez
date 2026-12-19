@@ -2,6 +2,9 @@
   "name": "@xmlez/xsd-codegen",
   "version": "0.0.0",
   "description": "Generate TypeScript interfaces or types, annotated for @xmlez/xml-docs, from XML Schema.",
+  "bin": {
+    "xsd-codegen": "./dist/bin.js"
+  },
   "files": [
     "dist"
   ],
@@ -22,6 +25,7 @@
   },
   "dependencies": {
     "@xmlez/adapter": "0.0.0",
+    "@xmlez/adapter-fast-xml-parser": "0.0.0",
     "@xmlez/xsd": "0.0.0"
   },
   "devDependencies": {

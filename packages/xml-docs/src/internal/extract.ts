@@ -25,8 +25,10 @@ import {
 } from "typescript/sync";
 
 import type { XmlDocsDiagnostic } from "../types.js";
+import { clark, elementNamesOf, namespacesOf } from "./model.js";
 import type {
   ChoiceField,
+  ChoiceMember,
   DocumentModel,
   FieldModel,
   Namespace,
@@ -46,6 +48,7 @@ const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlKind",
   "xmlAny",
   "xmlAnyAttribute",
+  "xmlNamespace",
 ]);
 /** Tags that decide how a property maps to XML; at most one per property. */
 const KIND_TAGS: readonly string[] = [
@@ -112,19 +115,6 @@ function scalarOf(type: Type): ScalarType | undefined {
     }
   }
   return undefined;
-}
-
-/** Element names a field reads, used to detect duplicates. */
-function elementNamesOf(field: FieldModel): readonly string[] {
-  switch (field.kind) {
-    case "element":
-    case "list":
-      return [field.xmlName];
-    case "choice":
-      return field.members.map((member) => member.xmlName);
-    default:
-      return [];
-  }
 }
 
 /** Tags that may appear on at most one property of a type. */
@@ -237,6 +227,63 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     return symbol.name;
   };
 
+  /**
+   * Parses an `@xmlNamespace uri prefix` tag. On a property, a tag without
+   * text means "no namespace". Returns `null` for an invalid tag.
+   */
+  const parseNamespace = (
+    tag: JSDocTagInfo,
+    node: Node,
+    onProperty: boolean,
+  ): Namespace | undefined | null => {
+    const text = tagText(tag);
+    if (text === "" && onProperty) {
+      return undefined;
+    }
+    const parts = text.split(/\s+/);
+    const [uri, prefix] = parts;
+    if (parts.length !== 2 || uri === undefined || prefix === undefined) {
+      report(node, "@xmlNamespace requires a namespace URI and a prefix");
+      return null;
+    }
+    if (!NCNAME.test(prefix)) {
+      report(node, `Invalid namespace prefix "${prefix}"`);
+      return null;
+    }
+    return { uri, prefix };
+  };
+
+  /** A type's own `@xmlNamespace`, without diagnostics (they are reported when the type is described). */
+  const typeNamespaces = new Map<TsSymbol, Namespace | undefined>();
+  const typeNamespaceOf = (symbol: TsSymbol): Namespace | undefined => {
+    if (!typeNamespaces.has(symbol)) {
+      const tag = xmlTags(symbol).find((candidate) => candidate.name === "xmlNamespace");
+      const parts = tagText(tag).split(/\s+/);
+      const [uri, prefix] = parts;
+      typeNamespaces.set(
+        symbol,
+        parts.length === 2 && uri !== undefined && prefix !== undefined && NCNAME.test(prefix)
+          ? { uri, prefix }
+          : undefined,
+      );
+    }
+    return typeNamespaces.get(symbol);
+  };
+
+  /** The interface or type alias whose body declares `node`. */
+  const declaringTypeOf = (node: Node): TsSymbol | undefined => {
+    for (
+      let current: Node | undefined = node.parent;
+      current !== undefined;
+      current = current.parent
+    ) {
+      if (isInterfaceDeclaration(current) || isTypeAliasDeclaration(current)) {
+        return checker.getSymbolAtLocation(current.name);
+      }
+    }
+    return undefined;
+  };
+
   /** `Array<T>` and `ReadonlyArray<T>` are type references. */
   const isArray = (type: Type): type is TypeReference => checker.isArrayType(type);
 
@@ -342,9 +389,10 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     members: readonly Type[],
     base: { readonly property: string; readonly optional: boolean },
     repeated: boolean,
+    namespace: Namespace | undefined,
     node: Node,
   ): ChoiceField | undefined => {
-    const resolved: { typeName: string; xmlName: string }[] = [];
+    const resolved: ChoiceMember[] = [];
     let discriminant: string | undefined;
     for (const member of members) {
       const kind = kindOf(member);
@@ -357,7 +405,14 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         return undefined;
       }
       discriminant = kind.property;
-      if (resolved.some((entry) => entry.xmlName === kind.value)) {
+      const memberSymbol = member.getAliasSymbol() ?? member.getSymbol();
+      const memberNamespace =
+        (memberSymbol === undefined ? undefined : typeNamespaceOf(memberSymbol)) ?? namespace;
+      if (
+        resolved.some(
+          (entry) => entry.xmlName === kind.value && entry.namespace?.uri === memberNamespace?.uri,
+        )
+      ) {
         report(node, `Union members share the @xmlKind "${kind.value}"`);
         return undefined;
       }
@@ -365,14 +420,18 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       if (typeName === undefined) {
         return undefined;
       }
-      resolved.push({ typeName, xmlName: kind.value });
+      resolved.push({ typeName, xmlName: kind.value, namespace: memberNamespace });
     }
     return discriminant === undefined
       ? undefined
       : { ...base, kind: "choice", repeated, discriminant, members: resolved };
   };
 
-  const fieldOf = (property: TsSymbol, fallback: Node): FieldModel | undefined => {
+  const fieldOf = (
+    property: TsSymbol,
+    fallback: Node,
+    readingNamespace: Namespace | undefined,
+  ): FieldModel | undefined => {
     const node: Node = declarationOf(property) ?? fallback;
     const tags = xmlTags(property);
     const unknown = tags.find((tag) => !PROPERTY_TAGS.has(tag.name));
@@ -402,6 +461,20 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const type = isUnion(declared) ? checker.getNonNullableType(declared) : declared;
     const xmlName = tagText(kindTag) || property.name;
     const base = { property: property.name, optional };
+    const namespaceTag = tags.find((tag) => tag.name === "xmlNamespace");
+    if (namespaceTag !== undefined && kind !== "xmlElement" && kind !== "xmlList") {
+      report(node, "@xmlNamespace applies to elements only");
+      return undefined;
+    }
+    const declaring = declarationOf(property) === undefined ? undefined : declaringTypeOf(node);
+    let namespace = declaring === undefined ? readingNamespace : typeNamespaceOf(declaring);
+    if (namespaceTag !== undefined) {
+      const parsed = parseNamespace(namespaceTag, node, true);
+      if (parsed === null) {
+        return undefined;
+      }
+      namespace = parsed;
+    }
 
     switch (kind) {
       case "xmlKind":
@@ -452,7 +525,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       const valueType = valueTypeOf(element, node);
       return valueType === undefined
         ? undefined
-        : { ...base, kind: "list", xmlName, itemName, type: valueType };
+        : { ...base, kind: "list", xmlName, itemName, namespace, type: valueType };
     }
     const single = element ?? type;
     if (isUnion(single) && single.getTypes().every(isObject)) {
@@ -463,7 +536,13 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         );
         return undefined;
       }
-      return choiceOf(inSourceOrder(single.getTypes(), node), base, element !== undefined, node);
+      return choiceOf(
+        inSourceOrder(single.getTypes(), node),
+        base,
+        element !== undefined,
+        namespace,
+        node,
+      );
     }
     if (!validName(xmlName, node)) {
       return undefined;
@@ -471,25 +550,14 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const valueType = valueTypeOf(single, node);
     return valueType === undefined
       ? undefined
-      : { ...base, kind: "element", xmlName, type: valueType, repeated: element !== undefined };
-  };
-
-  const namespaceOf = (symbol: TsSymbol, node: Node): Namespace | undefined => {
-    const tag = xmlTags(symbol).find((candidate) => candidate.name === "xmlNamespace");
-    if (tag === undefined) {
-      return undefined;
-    }
-    const parts = tagText(tag).split(/\s+/);
-    const [uri, prefix] = parts;
-    if (parts.length !== 2 || uri === undefined || prefix === undefined) {
-      report(node, "@xmlNamespace requires a namespace URI and a prefix");
-      return undefined;
-    }
-    if (!NCNAME.test(prefix)) {
-      report(node, `Invalid namespace prefix "${prefix}"`);
-      return undefined;
-    }
-    return { uri, prefix };
+      : {
+          ...base,
+          kind: "element",
+          xmlName,
+          namespace,
+          type: valueType,
+          repeated: element !== undefined,
+        };
   };
 
   const describe = (name: string, symbol: TsSymbol, node: Node): TypeModel => {
@@ -497,9 +565,11 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const attributeNames = new Set<string>();
     const elementNames = new Set<string>();
     const singletons = new Set<string>();
-    const namespace = namespaceOf(symbol, node);
+    const tag = xmlTags(symbol).find((candidate) => candidate.name === "xmlNamespace");
+    const namespace =
+      tag === undefined ? undefined : (parseNamespace(tag, node, false) ?? undefined);
     for (const property of checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))) {
-      const field = fieldOf(property, node);
+      const field = fieldOf(property, node, namespace);
       if (field === undefined) {
         continue;
       }
@@ -520,22 +590,21 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         attributeNames.add(field.xmlName);
       }
       const names = elementNamesOf(field);
-      const duplicate = names.find((element) => elementNames.has(element));
+      const duplicate = names.find((element) => elementNames.has(clark(element)));
       if (duplicate !== undefined) {
-        report(at, `Duplicate element name "${duplicate}"`);
+        report(at, `Duplicate element name "${duplicate.local}"`);
         continue;
       }
       for (const element of names) {
-        elementNames.add(element);
+        elementNames.add(clark(element));
       }
-      if (namespace !== undefined) {
-        const prefixed = [...names, ...(field.kind === "list" ? [field.itemName] : [])].find(
-          (element) => element.includes(":"),
-        );
-        if (prefixed !== undefined) {
-          report(at, `Prefixed name "${prefixed}" cannot be used in a type with @xmlNamespace`);
-          continue;
-        }
+      const prefixed = [
+        ...names,
+        ...(field.kind === "list" ? [{ local: field.itemName, namespace: field.namespace }] : []),
+      ].find((element) => element.namespace !== undefined && element.local.includes(":"));
+      if (prefixed !== undefined) {
+        report(at, `Prefixed name "${prefixed.local}" cannot be used in a namespace`);
+        continue;
       }
       fields.push(field);
     }
@@ -596,18 +665,17 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
   // A prefix is declared once on the root, so it must mean the same namespace everywhere.
   const prefixes = new Map<string, string>();
   for (const type of types.values()) {
-    if (type.namespace === undefined) {
-      continue;
-    }
-    const { prefix, uri } = type.namespace;
-    const bound = prefixes.get(prefix);
-    if (bound !== undefined && bound !== uri) {
-      const node = declarations.get(type.name);
-      if (node !== undefined) {
-        report(node, `Prefix "${prefix}" is bound to both "${bound}" and "${uri}"`);
+    for (const namespace of namespacesOf(type)) {
+      const { prefix, uri } = namespace;
+      const bound = prefixes.get(prefix);
+      if (bound !== undefined && bound !== uri) {
+        const node = declarations.get(type.name);
+        if (node !== undefined) {
+          report(node, `Prefix "${prefix}" is bound to both "${bound}" and "${uri}"`);
+        }
       }
+      prefixes.set(prefix, bound ?? uri);
     }
-    prefixes.set(prefix, bound ?? uri);
   }
   for (const [typeName, rootName] of roots) {
     const node = declarations.get(typeName);
@@ -616,7 +684,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       rootName.includes(":") &&
       node !== undefined
     ) {
-      report(node, `Prefixed name "${rootName}" cannot be used in a type with @xmlNamespace`);
+      report(node, `Prefixed name "${rootName}" cannot be used in a namespace`);
     }
   }
 

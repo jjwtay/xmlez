@@ -27,6 +27,8 @@ export interface TextField extends FieldBase {
 export interface ElementField extends FieldBase {
   readonly kind: "element";
   readonly xmlName: string;
+  /** The element's namespace. */
+  readonly namespace: Namespace | undefined;
   readonly type: ValueType;
   readonly repeated: boolean;
 }
@@ -35,6 +37,8 @@ export interface ElementField extends FieldBase {
 export interface ListField extends FieldBase {
   readonly kind: "list";
   readonly xmlName: string;
+  /** The namespace of the wrapper and item elements. */
+  readonly namespace: Namespace | undefined;
   readonly itemName: string;
   readonly type: ValueType;
 }
@@ -45,7 +49,13 @@ export interface ChoiceField extends FieldBase {
   readonly repeated: boolean;
   /** The `@xmlKind` property shared by all members. */
   readonly discriminant: string;
-  readonly members: readonly { readonly typeName: string; readonly xmlName: string }[];
+  readonly members: readonly ChoiceMember[];
+}
+
+export interface ChoiceMember {
+  readonly typeName: string;
+  readonly xmlName: string;
+  readonly namespace: Namespace | undefined;
 }
 
 /** A constant discriminant; its value is also the element name in unions. */
@@ -82,7 +92,10 @@ export interface Namespace {
 export interface TypeModel {
   readonly name: string;
   readonly fileName: string;
-  /** Namespace of the element names this type's fields (and its root) write. */
+  /**
+   * The type's `@xmlNamespace`: the namespace of its root element, of the
+   * elements it declares, and of its element in unions.
+   */
   readonly namespace: Namespace | undefined;
   readonly fields: readonly FieldModel[];
 }
@@ -91,4 +104,38 @@ export interface DocumentModel {
   readonly types: readonly TypeModel[];
   /** Root type name → root element name. */
   readonly roots: ReadonlyMap<string, string>;
+}
+
+export interface QualifiedName {
+  readonly local: string;
+  readonly namespace: Namespace | undefined;
+}
+
+/** Element names a field reads, used to detect duplicates. */
+export function elementNamesOf(field: FieldModel): readonly QualifiedName[] {
+  switch (field.kind) {
+    case "element":
+    case "list":
+      return [{ local: field.xmlName, namespace: field.namespace }];
+    case "choice":
+      return field.members.map((member) => ({
+        local: member.xmlName,
+        namespace: member.namespace,
+      }));
+    default:
+      return [];
+  }
+}
+
+export function clark({ local, namespace }: QualifiedName): string {
+  return namespace === undefined ? local : `{${namespace.uri}}${local}`;
+}
+
+/** Every namespace a type writes: its own and its elements'. */
+export function namespacesOf(type: TypeModel): readonly Namespace[] {
+  const all = [
+    type.namespace,
+    ...type.fields.flatMap((field) => elementNamesOf(field).map((name) => name.namespace)),
+  ];
+  return all.filter((namespace) => namespace !== undefined);
 }
