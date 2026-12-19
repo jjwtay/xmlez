@@ -631,7 +631,9 @@ function emitRead(type: TypeModel, context: EmitContext): string {
         : `    ${key(field.property)}: ${variable},`,
     );
   });
-  const body = [...lines, "  return {", ...entries, "  };"].join("\n");
+  const body = type.isClass
+    ? [...lines, `  return new ${context.typeRef(type.name)}({`, ...entries, "  });"].join("\n")
+    : [...lines, "  return {", ...entries, "  };"].join("\n");
   return [
     `function read${type.name}(${parameters(body)}): ${context.typeRef(type.name)} {`,
     body,
@@ -834,9 +836,10 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
   ];
   const imports = [
     `import { ${adapterImports.join(", ")} } from ${JSON.stringify(adapterModule)};`,
+    // Files with classes are imported as values, since readers construct them.
     ...files.map(
       (file) =>
-        `import type * as ${importNames.get(file) ?? ""} from ${JSON.stringify(moduleSpecifier(options.outFile, file, extension))};`,
+        `import ${types.some((type) => type.fileName === file && type.isClass) ? "" : "type "}* as ${importNames.get(file) ?? ""} from ${JSON.stringify(moduleSpecifier(options.outFile, file, extension))};`,
     ),
   ];
 

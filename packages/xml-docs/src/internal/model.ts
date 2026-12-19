@@ -133,6 +133,8 @@ export interface TypeModel {
    */
   readonly namespace: Namespace | undefined;
   readonly fields: readonly FieldModel[];
+  /** A class: readers construct it with `new Type(fields)`. */
+  readonly isClass: boolean;
 }
 
 export interface DocumentModel {

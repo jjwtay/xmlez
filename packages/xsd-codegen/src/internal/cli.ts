@@ -28,7 +28,7 @@ fetched when their location is an http(s) URL.
 
 Options:
   -o, --out <file>       TypeScript module to write (required)
-      --style <style>    interface or type (default: interface)
+      --style <style>    interface, type or class (default: interface)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -40,7 +40,7 @@ out-of-date output, 2 usage error.
 
 Then generate a parser with: xml-docs <out> --out <parser>`;
 
-const STYLES: ReadonlySet<string> = new Set(["interface", "type"]);
+const STYLES: ReadonlySet<string> = new Set(["interface", "type", "class"]);
 
 function isStyle(value: string): value is CodegenStyle {
   return STYLES.has(value);
@@ -132,7 +132,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
   }
   const style = values.style ?? "interface";
   if (!isStyle(style)) {
-    throw new UsageError(`--style must be interface or type, got '${style}'`);
+    throw new UsageError(`--style must be interface, type or class, got '${style}'`);
   }
 
   const readUrl = io.readUrl ?? fetchText;

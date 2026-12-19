@@ -1,12 +1,13 @@
 import type { SchemaDiagnostic } from "@xmlez/xsd";
 
 /** How declarations are written. */
-export type CodegenStyle = "interface" | "type";
+export type CodegenStyle = "interface" | "type" | "class";
 
 export interface CodegenOptions {
   /**
    * `"interface"` (the default) writes `interface X extends Base { … }`;
-   * `"type"` writes `type X = Base & { … }`.
+   * `"type"` writes `type X = Base & { … }`; `"class"` writes
+   * `class X extends Base { … }`, constructed with `new X(fields)`.
    */
   readonly style?: CodegenStyle;
 }

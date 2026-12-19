@@ -458,6 +458,41 @@ describe("generateTypes", () => {
     expect(result.code).toBe(LIBRARY_INTERFACES);
   });
 
+  it("writes classes with style: class, bases first", async () => {
+    const { code } = generateTypes(await schemaSet(LIBRARY_XSD), { style: "class" });
+    expect(code).toContain(`/**
+ * @xmlRoot library
+ * @xmlNamespace urn:lib lib
+ */
+export class Library extends LibraryType {
+  /** @xmlKind */
+  declare readonly kind: "library";
+
+  constructor(init: Library) {
+    super(init);
+  }
+}`);
+    expect(code).toContain(`/**
+ * A collection of books.
+ *
+ * @xmlNamespace urn:lib lib
+ */
+export class LibraryType {
+  /** @xmlAttribute */
+  declare readonly name: string;
+  declare readonly book?: readonly (BookDefault | EbookTyped)[];
+
+  constructor(init: LibraryType) {
+    Object.assign(this, init);
+  }
+}`);
+    // A class must be declared before the classes that extend it.
+    const position = (name: string): number => code.indexOf(`export class ${name} `);
+    expect(position("LibraryType")).toBeLessThan(position("Library"));
+    expect(position("Book")).toBeLessThan(position("Ebook"));
+    expect(position("Ebook")).toBeLessThan(position("EbookTyped"));
+  });
+
   it("writes type aliases with style: type", async () => {
     const { code } = generateTypes(await schemaSet(LIBRARY_XSD), { style: "type" });
     expect(code).toContain(`/**
@@ -777,153 +812,160 @@ export interface Root {
   });
 });
 
-describe.each(["interface", "type"] as const)("generated %s models with xml-docs", (style) => {
-  it("parse and build documents", async () => {
-    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(LIBRARY_XSD, {
-      style,
+describe.each(["interface", "type", "class"] as const)(
+  "generated %s models with xml-docs",
+  (style) => {
+    it("parse and build documents", async () => {
+      const { result, parserDiagnostics, typeErrors, module } = await endToEnd(LIBRARY_XSD, {
+        style,
+      });
+      expect(result.diagnostics).toEqual([]);
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+
+      const library = module.fn("parseLibrary")(LIBRARY_XML, fastXmlParserAdapter);
+      expect(library).toEqual({
+        kind: "library",
+        name: "City",
+        book: [
+          {
+            isbn: "9780441013593",
+            format: "paperback",
+            title: "Dune",
+            pages: 412,
+            author: [{ role: "writer", value: "Frank Herbert" }],
+          },
+        ],
+      });
+      const xml = module.fn("buildLibrary")(library, fastXmlParserAdapter);
+      expect(module.fn("parseLibrary")(xml, fastXmlParserAdapter)).toEqual(library);
     });
-    expect(result.diagnostics).toEqual([]);
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
 
-    const library = module.fn("parseLibrary")(LIBRARY_XML, fastXmlParserAdapter);
-    expect(library).toEqual({
-      kind: "library",
-      name: "City",
-      book: [
-        {
-          isbn: "9780441013593",
-          format: "paperback",
-          title: "Dune",
-          pages: 412,
-          author: [{ role: "writer", value: "Frank Herbert" }],
-        },
-      ],
+    it("parse substitution groups, choices and wildcards", async () => {
+      const { result, parserDiagnostics, typeErrors, module } = await endToEnd(SHAPES_XSD, {
+        style,
+      });
+      expect(result.diagnostics).toEqual([]);
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+
+      const expected = {
+        kind: "drawing",
+        version: 1.5,
+        shape: [
+          { kind: "square", side: 2 },
+          { kind: "circle", id: "c1", r: 1 },
+        ],
+        note: "hi",
+        content: [{ "x:extra": [{ "#text": "e" }] }],
+        otherAttributes: { xmlns: "urn:s", "xmlns:x": "urn:x", "x:by": "me" },
+      };
+      const drawing = module.fn("parseDrawing")(SHAPES_XML, fastXmlParserAdapter);
+      expect(drawing).toEqual(expected);
+      // The builder writes the s prefix and declares it; the catch-all keeps that declaration.
+      const xml = module.fn("buildDrawing")(drawing, fastXmlParserAdapter);
+      expect(module.fn("parseDrawing")(xml, fastXmlParserAdapter)).toEqual({
+        ...expected,
+        otherAttributes: { ...expected.otherAttributes, "xmlns:s": "urn:s" },
+      });
     });
-    const xml = module.fn("buildLibrary")(library, fastXmlParserAdapter);
-    expect(module.fn("parseLibrary")(xml, fastXmlParserAdapter)).toEqual(library);
-  });
 
-  it("parse substitution groups, choices and wildcards", async () => {
-    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(SHAPES_XSD, { style });
-    expect(result.diagnostics).toEqual([]);
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
-
-    const expected = {
-      kind: "drawing",
-      version: 1.5,
-      shape: [
-        { kind: "square", side: 2 },
-        { kind: "circle", id: "c1", r: 1 },
-      ],
-      note: "hi",
-      content: [{ "x:extra": [{ "#text": "e" }] }],
-      otherAttributes: { xmlns: "urn:s", "xmlns:x": "urn:x", "x:by": "me" },
-    };
-    const drawing = module.fn("parseDrawing")(SHAPES_XML, fastXmlParserAdapter);
-    expect(drawing).toEqual(expected);
-    // The builder writes the s prefix and declares it; the catch-all keeps that declaration.
-    const xml = module.fn("buildDrawing")(drawing, fastXmlParserAdapter);
-    expect(module.fn("parseDrawing")(xml, fastXmlParserAdapter)).toEqual({
-      ...expected,
-      otherAttributes: { ...expected.otherAttributes, "xmlns:s": "urn:s" },
+    it("parse unqualified local elements under a namespaced root", async () => {
+      const { result, parserDiagnostics, typeErrors, module } = await endToEnd(UNQUALIFIED_XSD, {
+        style,
+      });
+      expect(result.diagnostics).toEqual([]);
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+      const xml = `<t:named xmlns:t="urn:t"><local>l</local><t:root><child>c</child></t:root></t:named>`;
+      const named = module.fn("parseNamed")(xml, fastXmlParserAdapter);
+      expect(named).toEqual({ kind: "named", local: "l", root: { kind: "root", child: "c" } });
+      expect(module.fn("buildNamed")(named, fastXmlParserAdapter)).toBe(xml);
     });
-  });
 
-  it("parse unqualified local elements under a namespaced root", async () => {
-    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(UNQUALIFIED_XSD, {
-      style,
+    it("parse repeated choices and mixed content in document order", async () => {
+      const { result, parserDiagnostics, typeErrors, module } = await endToEnd(DOC_XSD, { style });
+      expect(result.diagnostics).toEqual([]);
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+      const doc = module.fn("parseDoc")(DOC_XML, fastXmlParserAdapter);
+      expect(doc).toEqual({
+        kind: "doc",
+        title: "T",
+        items: [
+          {
+            kind: "para",
+            id: "p1",
+            content: [
+              "Hi ",
+              { kind: "b", value: "there" },
+              ", see ",
+              { kind: "a", href: "u", value: "this" },
+              ".",
+            ],
+          },
+          { kind: "figure", src: "f.png" },
+          { kind: "para", content: ["Bye"] },
+        ],
+      });
+      const xml = module.fn("buildDoc")(doc, fastXmlParserAdapter);
+      expect(module.fn("parseDoc")(xml, fastXmlParserAdapter)).toEqual(doc);
     });
-    expect(result.diagnostics).toEqual([]);
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
-    const xml = `<t:named xmlns:t="urn:t"><local>l</local><t:root><child>c</child></t:root></t:named>`;
-    const named = module.fn("parseNamed")(xml, fastXmlParserAdapter);
-    expect(named).toEqual({ kind: "named", local: "l", root: { kind: "root", child: "c" } });
-    expect(module.fn("buildNamed")(named, fastXmlParserAdapter)).toBe(xml);
-  });
 
-  it("parse repeated choices and mixed content in document order", async () => {
-    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(DOC_XSD, { style });
-    expect(result.diagnostics).toEqual([]);
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
-    const doc = module.fn("parseDoc")(DOC_XML, fastXmlParserAdapter);
-    expect(doc).toEqual({
-      kind: "doc",
-      title: "T",
-      items: [
-        {
-          kind: "para",
-          id: "p1",
-          content: [
-            "Hi ",
-            { kind: "b", value: "there" },
-            ", see ",
-            { kind: "a", href: "u", value: "this" },
-            ".",
-          ],
-        },
-        { kind: "figure", src: "f.png" },
-        { kind: "para", content: ["Bye"] },
-      ],
+    it("parse list values into arrays", async () => {
+      const { result, parserDiagnostics, typeErrors, module } = await endToEnd(LISTS_XSD, {
+        style,
+      });
+      expect(result.diagnostics).toEqual([]);
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+      const xml = `<path xmlns="urn:l" rounded="tl br" refs="a b"><points>1 2.5 3</points><origin>0 0</origin><label lang="en">big blue</label></path>`;
+      const path = module.fn("parsePath")(xml, fastXmlParserAdapter);
+      expect(path).toEqual({
+        kind: "path",
+        rounded: ["tl", "br"],
+        refs: ["a", "b"],
+        points: [1, 2.5, 3],
+        origin: [0, 0],
+        label: { lang: "en", value: ["big", "blue"] },
+      });
+      const built = module.fn("buildPath")(path, fastXmlParserAdapter);
+      expect(built).toContain(`rounded="tl br" refs="a b"`);
+      expect(built).toContain(`<l:points>1 2.5 3</l:points>`);
+      expect(module.fn("parsePath")(built, fastXmlParserAdapter)).toEqual(path);
     });
-    const xml = module.fn("buildDoc")(doc, fastXmlParserAdapter);
-    expect(module.fn("parseDoc")(xml, fastXmlParserAdapter)).toEqual(doc);
-  });
 
-  it("parse list values into arrays", async () => {
-    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(LISTS_XSD, { style });
-    expect(result.diagnostics).toEqual([]);
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
-    const xml = `<path xmlns="urn:l" rounded="tl br" refs="a b"><points>1 2.5 3</points><origin>0 0</origin><label lang="en">big blue</label></path>`;
-    const path = module.fn("parsePath")(xml, fastXmlParserAdapter);
-    expect(path).toEqual({
-      kind: "path",
-      rounded: ["tl", "br"],
-      refs: ["a", "b"],
-      points: [1, 2.5, 3],
-      origin: [0, 0],
-      label: { lang: "en", value: ["big", "blue"] },
+    it("parse qualified attributes whatever their prefix", async () => {
+      const { parserDiagnostics, typeErrors, module } = await endToEnd(NOTE_XSD, { style });
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+      const note = module.fn("parseNote")(
+        `<n:note xmlns:n="urn:t" n:lang="en" id="1"/>`,
+        fastXmlParserAdapter,
+      );
+      expect(note).toEqual({ kind: "note", lang: "en", id: "1" });
+      expect(module.fn("buildNote")(note, fastXmlParserAdapter)).toBe(
+        `<t:note xmlns:t="urn:t" t:lang="en" id="1"/>`,
+      );
     });
-    const built = module.fn("buildPath")(path, fastXmlParserAdapter);
-    expect(built).toContain(`rounded="tl br" refs="a b"`);
-    expect(built).toContain(`<l:points>1 2.5 3</l:points>`);
-    expect(module.fn("parsePath")(built, fastXmlParserAdapter)).toEqual(path);
-  });
 
-  it("parse qualified attributes whatever their prefix", async () => {
-    const { parserDiagnostics, typeErrors, module } = await endToEnd(NOTE_XSD, { style });
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
-    const note = module.fn("parseNote")(
-      `<n:note xmlns:n="urn:t" n:lang="en" id="1"/>`,
-      fastXmlParserAdapter,
-    );
-    expect(note).toEqual({ kind: "note", lang: "en", id: "1" });
-    expect(module.fn("buildNote")(note, fastXmlParserAdapter)).toBe(
-      `<t:note xmlns:t="urn:t" t:lang="en" id="1"/>`,
-    );
-  });
-
-  it("parse and write xsi:type", async () => {
-    const { parserDiagnostics, typeErrors, module } = await endToEnd(DRAWING_XSD, { style });
-    expect(parserDiagnostics).toEqual([]);
-    expect(typeErrors).toEqual([]);
-    const xml = `<d:drawing xmlns:d="urn:s" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><d:shape id="a"/><d:shape i:type="d:Circle"><d:radius>2</d:radius></d:shape><d:main i:type="d:Square"><d:side>1</d:side></d:main></d:drawing>`;
-    const drawing = module.fn("parseDrawing")(xml, fastXmlParserAdapter);
-    expect(drawing).toEqual({
-      kind: "drawing",
-      shape: [{ id: "a" }, { xsiType: "Circle", radius: 2 }],
-      main: { xsiType: "Square", side: 1 },
+    it("parse and write xsi:type", async () => {
+      const { parserDiagnostics, typeErrors, module } = await endToEnd(DRAWING_XSD, { style });
+      expect(parserDiagnostics).toEqual([]);
+      expect(typeErrors).toEqual([]);
+      const xml = `<d:drawing xmlns:d="urn:s" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><d:shape id="a"/><d:shape i:type="d:Circle"><d:radius>2</d:radius></d:shape><d:main i:type="d:Square"><d:side>1</d:side></d:main></d:drawing>`;
+      const drawing = module.fn("parseDrawing")(xml, fastXmlParserAdapter);
+      expect(drawing).toEqual({
+        kind: "drawing",
+        shape: [{ id: "a" }, { xsiType: "Circle", radius: 2 }],
+        main: { xsiType: "Square", side: 1 },
+      });
+      const built = module.fn("buildDrawing")(drawing, fastXmlParserAdapter);
+      expect(built).toContain(`<s:shape xsi:type="s:Circle">`);
+      expect(module.fn("parseDrawing")(built, fastXmlParserAdapter)).toEqual(drawing);
     });
-    const built = module.fn("buildDrawing")(drawing, fastXmlParserAdapter);
-    expect(built).toContain(`<s:shape xsi:type="s:Circle">`);
-    expect(module.fn("parseDrawing")(built, fastXmlParserAdapter)).toEqual(drawing);
-  });
-});
+  },
+);
 
 describe("README example", () => {
   it("generates the documented module", async () => {

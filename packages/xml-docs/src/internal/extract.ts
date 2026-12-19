@@ -1,8 +1,11 @@
 import type { Node, SourceFile, TypeNode } from "typescript/ast";
+import { getCombinedModifierFlags, ModifierFlags } from "typescript/ast";
 import {
   isArrayTypeNode,
+  isClassDeclaration,
   isInterfaceDeclaration,
   isParenthesizedTypeNode,
+  isPropertyDeclaration,
   isPropertySignatureDeclaration,
   isTypeAliasDeclaration,
   isTypeOperatorNode,
@@ -227,8 +230,19 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       report(node, `Type '${symbol.name}' must be declared in a source file of the program`);
       return undefined;
     }
-    if (!isInterfaceDeclaration(declaration) && !isTypeAliasDeclaration(declaration)) {
+    if (
+      !isInterfaceDeclaration(declaration) &&
+      !isTypeAliasDeclaration(declaration) &&
+      !isClassDeclaration(declaration)
+    ) {
       report(node, `Unsupported type '${checker.typeToString(type)}'`);
+      return undefined;
+    }
+    if (
+      isClassDeclaration(declaration) &&
+      (getCombinedModifierFlags(declaration) & ModifierFlags.Abstract) !== 0
+    ) {
+      report(node, `Class '${symbol.name}' is abstract and cannot be constructed`);
       return undefined;
     }
     if (!exportedNames(sourceFile).has(symbol.name)) {
@@ -298,6 +312,9 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     ) {
       if (isInterfaceDeclaration(current) || isTypeAliasDeclaration(current)) {
         return checker.getSymbolAtLocation(current.name);
+      }
+      if (isClassDeclaration(current)) {
+        return current.name === undefined ? undefined : checker.getSymbolAtLocation(current.name);
       }
     }
     return undefined;
@@ -395,7 +412,10 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
   };
 
   const inSourceOrder = (members: readonly Type[], property: Node): readonly Type[] => {
-    const typeNode = isPropertySignatureDeclaration(property) ? property.type : undefined;
+    const typeNode =
+      isPropertySignatureDeclaration(property) || isPropertyDeclaration(property)
+        ? property.type
+        : undefined;
     const order = unionMemberNodes(typeNode).map((node) => checker.getTypeFromTypeNode(node).id);
     const position = (type: Type): number => {
       const index = order.indexOf(type.id);
@@ -750,6 +770,41 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         };
   };
 
+  /** How many types `symbol`'s properties are declared in, itself included. */
+  const ancestry = new Map<TsSymbol, number>();
+  const ancestryOf = (symbol: TsSymbol): number => {
+    let count = ancestry.get(symbol);
+    if (count === undefined) {
+      const declaring = new Set(
+        checker
+          .getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))
+          .map((property) => ownerOf(property)),
+      );
+      declaring.add(symbol);
+      count = declaring.size;
+      ancestry.set(symbol, count);
+    }
+    return count;
+  };
+
+  const ownerOf = (property: TsSymbol): TsSymbol | undefined => {
+    const declaration = declarationOf(property);
+    return declaration === undefined ? undefined : declaringTypeOf(declaration);
+  };
+
+  /**
+   * A type's properties with inherited ones first, the most distant ancestor's
+   * first, as XSD extensions put the base type's content before their own.
+   */
+  const inheritedFirst = (symbol: TsSymbol): readonly TsSymbol[] => {
+    const properties = checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol));
+    const rank = (property: TsSymbol): number => {
+      const owner = ownerOf(property);
+      return owner === undefined || owner === symbol ? Number.MAX_SAFE_INTEGER : ancestryOf(owner);
+    };
+    return properties.toSorted((a, b) => rank(a) - rank(b));
+  };
+
   const describe = (name: string, symbol: TsSymbol, node: Node): TypeModel => {
     const fields: FieldModel[] = [];
     const attributeNames = new Set<string>();
@@ -759,7 +814,11 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const tag = xmlTags(symbol).find((candidate) => candidate.name === "xmlNamespace");
     const namespace =
       tag === undefined ? undefined : (parseNamespace(tag, node, false) ?? undefined);
-    for (const property of checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))) {
+    for (const property of inheritedFirst(symbol)) {
+      // A class's methods and accessors are behaviour, not content.
+      if ((property.flags & (SymbolFlags.Method | SymbolFlags.Accessor)) !== 0) {
+        continue;
+      }
       const field = fieldOf(property, node, namespace);
       if (field === undefined) {
         continue;
@@ -818,7 +877,13 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       }
       fields.push(field);
     }
-    return { name, fileName: node.getSourceFile().fileName, namespace, fields };
+    return {
+      name,
+      fileName: node.getSourceFile().fileName,
+      namespace,
+      fields,
+      isClass: isClassDeclaration(node),
+    };
   };
 
   for (const file of files) {
@@ -828,10 +893,18 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       continue;
     }
     for (const statement of sourceFile.statements) {
-      if (!isInterfaceDeclaration(statement) && !isTypeAliasDeclaration(statement)) {
+      if (
+        !isInterfaceDeclaration(statement) &&
+        !isTypeAliasDeclaration(statement) &&
+        !(isClassDeclaration(statement) && statement.name !== undefined)
+      ) {
         continue;
       }
-      const symbol = checker.getSymbolAtLocation(statement.name);
+      const name = statement.name;
+      if (name === undefined) {
+        continue;
+      }
+      const symbol = checker.getSymbolAtLocation(name);
       if (symbol === undefined) {
         continue;
       }

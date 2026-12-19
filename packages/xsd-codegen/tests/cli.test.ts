@@ -4,7 +4,7 @@ import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { XSD_NAMESPACE } from "@xmlez/xsd";
 import { describe, expect, it } from "vitest";
 
-import { generateTypesFromXsd, runCli, type CliIo } from "@xmlez/xsd-codegen";
+import { generateTypesFromXsd, runCli, type CliIo, type CodegenStyle } from "@xmlez/xsd-codegen";
 
 import { createTestProject, type TestProject } from "./helpers.js";
 
@@ -54,7 +54,7 @@ async function noteProject(): Promise<TestProject> {
   });
 }
 
-async function expectedCode(project: TestProject, style: "interface" | "type" = "interface") {
+async function expectedCode(project: TestProject, style: CodegenStyle = "interface") {
   const { code } = await generateTypesFromXsd(project.file("schemas/note.xsd"), {
     adapter: fastXmlParserAdapter,
     load: (location) => readFile(location, "utf8"),
@@ -80,6 +80,16 @@ describe("xsd-codegen", () => {
     ).toBe(0);
     expect(await readFile(project.file("note.ts"), "utf8")).toBe(
       await expectedCode(project, "type"),
+    );
+  });
+
+  it("writes classes with --style class", async () => {
+    const project = await noteProject();
+    expect(
+      (await run(project, ["schemas/note.xsd", "-o", "note.ts", "--style", "class"])).code,
+    ).toBe(0);
+    expect(await readFile(project.file("note.ts"), "utf8")).toBe(
+      await expectedCode(project, "class"),
     );
   });
 
@@ -157,7 +167,10 @@ describe("xsd-codegen", () => {
     [[], "--out is required"],
     [["-o", "x.ts"], "Pass one schema file or URL"],
     [["a.xsd", "b.xsd", "-o", "x.ts"], "Pass one schema file or URL"],
-    [["a.xsd", "-o", "x.ts", "--style", "class"], "--style must be interface or type, got 'class'"],
+    [
+      ["a.xsd", "-o", "x.ts", "--style", "struct"],
+      "--style must be interface, type or class, got 'struct'",
+    ],
     [["--nope"], "Unknown option '--nope'"],
   ])("rejects %j", async (args, message) => {
     const result = await run(await noteProject(), args);

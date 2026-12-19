@@ -2,7 +2,7 @@
 
 Generate typed XML parsers and builders from your TypeScript types.
 
-Annotate interfaces with `@xml*` JSDoc tags, run `xml-docs`, and get a
+Annotate interfaces, type aliases or classes with `@xml*` JSDoc tags, run `xml-docs`, and get a
 TypeScript module with a `parseX` and a `buildX` function for every root type.
 The types are read with the TypeScript compiler API, so the generated code
 always matches your declarations. Generated code does its XML work through any
@@ -91,7 +91,7 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 
 | Tag                        | On                                | Meaning                                                                                                                                                                            |
 | -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@xmlRoot [name]`          | interface / type alias            | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                                                                                             |
+| `@xmlRoot [name]`          | interface / type alias / class    | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                                                                                             |
 | `@xmlAttribute [name]`     | property                          | An attribute. Scalar values, or an array of them as a space-separated list.                                                                                                        |
 | `@xmlElement [name]`       | property                          | A child element; on an array, a repeated element. This is the default for untagged properties.                                                                                     |
 | `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                                                        |
@@ -99,7 +99,7 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                 |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                        |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                               |
-| `@xmlNamespace uri prefix` | interface / type alias / property | Puts element names (or, on an attribute, its name) in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces). |
+| `@xmlNamespace uri prefix` | type / property                   | Puts element names (or, on an attribute, its name) in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces). |
 | `@xmlKind`                 | property                          | A string literal naming the element, used to tell union members apart (see below).                                                                                                 |
 | `@xmlType [uri prefix]`    | property                          | A string literal naming the type for `xsi:type`, used to tell union members apart (see below). Without a namespace, the declaring type's.                                          |
 | `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes.                                                                                               |
@@ -227,6 +227,41 @@ export interface Para {
 
 A type reads its text either with `@xmlText` or with such a union, not both.
 
+### Classes
+
+Exported classes work like interfaces, and readers return instances: they
+call the constructor with an object of the fields, so give each class a
+constructor that takes one. Methods and accessors are not read or written,
+and abstract classes cannot be read.
+
+```ts
+/** @xmlRoot item */
+export class Item {
+  /** @xmlAttribute */
+  declare readonly id: string;
+  declare readonly label?: string;
+
+  constructor(init: Omit<Item, "describe">) {
+    Object.assign(this, init);
+  }
+
+  describe(): string {
+    return this.label ?? this.id;
+  }
+}
+```
+
+`parseItem(xml, adapter)` returns an `Item`, so `describe()` works on the
+result. A model file that declares classes is imported as a value, not just
+as types.
+
+### Inheritance
+
+A type that extends another (with `extends` or an intersection) reads and
+writes the inherited attributes and elements first, the most distant
+ancestor's first, then its own, as an XSD extension puts its base type's
+content first.
+
 ## Namespaces
 
 `@xmlNamespace uri prefix` on a type puts its root element and the elements
@@ -333,9 +368,9 @@ Both generators return `{ code, diagnostics }`. When there are diagnostics,
   JSDoc comment to a member that starts on the same line as the previous one.
 - An element without a namespace matches its name literally, so a prefixed
   name such as `p:item` is a plain name there; an element in a namespace cannot
-  have a prefixed name. Attributes are matched by name as written. XML names
-  are limited to ASCII.
-- Generic types and anonymous object types are not supported. Unions must be
-  string literals, `number` with string literals, or object types (interfaces
-  or intersections) with `@xmlKind`, optionally with `string` in an array, or
+  have a prefixed name. Attributes without `@xmlNamespace` are matched by name
+  as written. XML names are limited to ASCII.
+- Generic types, abstract classes and anonymous object types are not
+  supported. Unions must be string literals, `number` with string literals, or
+  object types (interfaces, classes or intersections) with `@xmlKind`, optionally with `string` in an array, or
   object types with `@xmlType`.

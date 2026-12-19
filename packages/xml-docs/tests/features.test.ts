@@ -341,9 +341,10 @@ describe("namespaces per element", () => {
     );
     expect(xml).toBe(
       `<lib:library xmlns:lib="urn:lib" xmlns:atom="http://www.w3.org/2005/Atom" name="City">` +
+        // <book> comes from LibraryType, which Library extends: inherited content first.
+        `<book><title>Dune</title><atom:author><atom:name>Herbert</atom:name></atom:author></book>` +
         `<note>n</note>` +
         `<lib:entry>e</lib:entry>` +
-        `<book><title>Dune</title><atom:author><atom:name>Herbert</atom:name></atom:author></book>` +
         `</lib:library>`,
     );
   });
@@ -727,6 +728,107 @@ export interface R {
       "Every member of a union must have an @xmlKind property",
       "@xmlType requires a single string literal type",
     ]);
+  });
+});
+
+const CLASSES = `
+export class Item {
+  /** @xmlAttribute */
+  declare readonly id: string;
+  declare readonly label?: string;
+
+  constructor(init: Omit<Item, "describe">) {
+    Object.assign(this, init);
+  }
+
+  describe(): string {
+    return this.label ?? this.id;
+  }
+}
+
+export class Tagged extends Item {
+  /** @xmlAttribute */
+  declare readonly tag: string;
+
+  constructor(init: Omit<Tagged, "describe">) {
+    super(init);
+  }
+}
+
+/** @xmlRoot list */
+export class List {
+  declare readonly item: readonly Item[];
+  declare readonly tagged?: Tagged;
+
+  constructor(init: List) {
+    Object.assign(this, init);
+  }
+}
+`;
+
+describe("inheritance", () => {
+  it("writes inherited attributes and elements before the type's own", async () => {
+    const { generated } = await generateModel(`
+export interface Grand {
+  /** @xmlAttribute */
+  g: string;
+  first: string;
+}
+
+export interface Base extends Grand {
+  /** @xmlAttribute */
+  id: string;
+  a: string;
+}
+
+/** @xmlRoot d */
+export interface Derived extends Base {
+  /** @xmlAttribute */
+  tag: string;
+  b: string;
+}`);
+    expect(
+      generated.fn("buildDerived")(
+        { g: "0", id: "1", tag: "t", first: "f", a: "x", b: "y" },
+        adapter,
+      ),
+    ).toBe(`<d g="0" id="1" tag="t"><first>f</first><a>x</a><b>y</b></d>`);
+  });
+});
+
+describe("classes", () => {
+  it("are read as instances, constructed with their fields", async () => {
+    const { project, generated } = await generateModel(CLASSES);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const xml = `<list><item id="1"><label>One</label></item><item id="2"/><tagged id="3" tag="t"/></list>`;
+    const list: unknown = generated.fn("parseList")(xml, adapter);
+    expect(list).toEqual({
+      item: [{ id: "1", label: "One" }, { id: "2" }],
+      tagged: { id: "3", tag: "t" },
+    });
+    const classes = await project.load("model.ts");
+    expect(list).toBeInstanceOf(classes.fn("List"));
+    expect(list).toHaveProperty(["tagged"], expect.any(classes.fn("Tagged")));
+    expect(list).toHaveProperty(["item", 0, "describe"], expect.any(Function));
+    expect(generated.fn("buildList")(list, adapter)).toBe(xml);
+  });
+
+  it("must not be abstract", async () => {
+    expect(
+      await diagnose(`
+export abstract class A {
+  declare readonly b: string;
+}
+
+/** @xmlRoot r */
+export class R {
+  declare readonly a: A;
+
+  constructor(init: R) {
+    Object.assign(this, init);
+  }
+}`),
+    ).toEqual(["Class 'A' is abstract and cannot be constructed"]);
   });
 });
 

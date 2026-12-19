@@ -1464,7 +1464,8 @@ class Generator {
   // --- printing -------------------------------------------------------------
 
   private print(): string {
-    const decls = this.decls.toSorted((a, b) => a.order - b.order || a.seq - b.seq);
+    const sorted = this.decls.toSorted((a, b) => a.order - b.order || a.seq - b.seq);
+    const decls = this.style === "class" ? basesFirst(sorted) : sorted;
     const blocks = decls.map((decl) =>
       decl.form === "alias" ? this.printAlias(decl) : this.printObject(decl),
     );
@@ -1490,10 +1491,26 @@ class Generator {
     const props = decl.props.toSorted(
       (a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag),
     );
+    const modifiers = this.style === "class" ? "declare readonly" : "readonly";
     const lines = props.flatMap((prop) => [
       ...jsDoc("  ", prop.doc, propTags(prop, decl.namespace, this.prefixes)),
-      `  readonly ${prop.name}${prop.optional ? "?" : ""}: ${typeExpression(prop)};`,
+      `  ${modifiers} ${prop.name}${prop.optional ? "?" : ""}: ${typeExpression(prop)};`,
     ]);
+    if (this.style === "class") {
+      const constructor = [
+        `  constructor(init: ${decl.name}) {`,
+        decl.extends === undefined ? "    Object.assign(this, init);" : "    super(init);",
+        "  }",
+      ];
+      const members = lines.length === 0 ? constructor : [...lines, "", ...constructor];
+      const extendsClause = decl.extends === undefined ? "" : ` extends ${decl.extends}`;
+      return [
+        ...jsDoc("", decl.doc, tags),
+        `export class ${decl.name}${extendsClause} {`,
+        ...members,
+        "}",
+      ].join("\n");
+    }
     const body = lines.length === 0 ? "{}" : `{\n${lines.join("\n")}\n}`;
     const head =
       this.style === "interface"
@@ -1501,6 +1518,32 @@ class Generator {
         : `export type ${decl.name} = ${decl.extends === undefined ? "" : `${decl.extends} & `}${body};`;
     return [...jsDoc("", decl.doc, tags), head].join("\n");
   }
+}
+
+/**
+ * Declarations in the given order, except that a class comes after the class
+ * it extends: classes cannot be used before they are declared.
+ */
+function basesFirst(decls: readonly Decl[]): Decl[] {
+  const byName = new Map(decls.map((decl) => [decl.name, decl]));
+  const done = new Set<Decl>();
+  const result: Decl[] = [];
+  const visit = (decl: Decl): void => {
+    if (done.has(decl)) {
+      return;
+    }
+    done.add(decl);
+    const base =
+      decl.form === "object" && decl.extends !== undefined ? byName.get(decl.extends) : undefined;
+    if (base !== undefined) {
+      visit(base);
+    }
+    result.push(decl);
+  };
+  for (const decl of decls) {
+    visit(decl);
+  }
+  return result;
 }
 
 /**

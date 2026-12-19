@@ -25,7 +25,7 @@ import { generateTypesFromXsd } from "@xmlez/xsd-codegen";
 const { code, diagnostics } = await generateTypesFromXsd("schemas/library.xsd", {
   adapter: fastXmlParserAdapter,
   load: (location) => readFile(location, "utf8"),
-  style: "interface", // or "type"
+  style: "interface", // or "type", or "class"
 });
 for (const { location, message } of diagnostics) {
   console.warn(`${location}: ${message}`);
@@ -108,7 +108,7 @@ and xml-docs gives you `parseLibrary(xml, adapter)` and
 xsd-codegen [options] <schema>
 
   -o, --out <file>       TypeScript module to write (required)
-      --style <style>    interface or type (default: interface)
+      --style <style>    interface, type or class (default: interface)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -143,8 +143,21 @@ the working directory; `npx` and npm scripts run from the package root.
 - `generateTypes(set, options?)` generates from a `SchemaSet` you loaded.
 - `runCli(args, io)` runs the command line and resolves to its exit code.
 
-Options: `style` is `"interface"` (default) or `"type"`. With `"type"`, a
-derived type is written as `type Ebook = Book & { … }`.
+Options: `style` is `"interface"` (default), `"type"` or `"class"`. With
+`"type"`, a derived type is written as `type Ebook = Book & { … }`. With
+`"class"`, every declaration is a class that the xml-docs parser constructs, so
+you can add methods to a subclass or prototype; base classes are written
+before the classes that extend them:
+
+```ts
+export class Ebook extends Book {
+  declare readonly url: string;
+
+  constructor(init: Ebook) {
+    super(init);
+  }
+}
+```
 
 ## How XSD maps to TypeScript
 
