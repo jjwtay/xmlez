@@ -1,6 +1,7 @@
 import {
   XML_NAMESPACE,
   XSD_NAMESPACE,
+  clarkName,
   loadSchemaSet,
   splitClarkName,
   type AllParticle,
@@ -20,11 +21,12 @@ import {
 import type { CodegenDiagnostic, CodegenOptions, CodegenResult, CodegenStyle } from "../types.js";
 import { documentationOf, jsDoc, pascalCase, propertyName } from "./text.js";
 
-type PropTag = "kind" | "attribute" | "text" | "element" | "any" | "anyAttribute";
+type PropTag = "kind" | "type" | "attribute" | "text" | "element" | "any" | "anyAttribute";
 
 /** Print order of property kinds. */
 const TAG_ORDER: readonly PropTag[] = [
   "kind",
+  "type",
   "attribute",
   "text",
   "element",
@@ -165,6 +167,15 @@ function times(outer: Occurs, inner: Occurs): Occurs {
   return { min: outer.min * inner.min, max: outer.max * inner.max };
 }
 
+/** Identifies an attribute by namespace and name, for prohibitions. */
+function attributeKey(namespace: string | undefined, xmlName: string): string {
+  return clarkName(namespace, xmlName);
+}
+
+function sameAttribute(a: Prop, b: Prop): boolean {
+  return a.tag === b.tag && a.xmlName === b.xmlName && a.namespace === b.namespace;
+}
+
 function typeExpression(prop: Prop): string {
   const single =
     prop.members === undefined
@@ -210,8 +221,17 @@ function propTags(
   switch (prop.tag) {
     case "kind":
       return ["@xmlKind"];
+    case "type":
+      return [
+        prop.namespace === undefined
+          ? "@xmlType"
+          : `@xmlType ${prop.namespace} ${namespaces.get(prop.namespace) ?? ""}`,
+      ];
     case "attribute":
-      return [prop.xmlName === prop.name ? "@xmlAttribute" : `@xmlAttribute ${prop.xmlName ?? ""}`];
+      return [
+        prop.xmlName === prop.name ? "@xmlAttribute" : `@xmlAttribute ${prop.xmlName ?? ""}`,
+        ...(prop.namespace === undefined ? [] : [namespaceTag(prop.namespace)]),
+      ];
     case "text":
       return ["@xmlText"];
     case "element":
@@ -238,6 +258,10 @@ class Generator {
   private readonly anonymous = new Map<object, ObjectDecl>();
   /** Wrapper declarations of local elements in ordered unions, by element node. */
   private readonly wrappers = new Map<object, string>();
+  /** Wrapper declarations that add `xsiType`, by type key and whether it is the default member. */
+  private readonly typeWrappers = new Map<string, string>();
+  /** Complex types derived directly from each complex type, by key. */
+  private derivations: Map<string, string[]> | undefined;
   private readonly order = new Map<object, number>();
   private readonly prefixes = new Map<string, string>();
   private readonly simpleInfos = new Map<string, SimpleInfo>();
@@ -662,10 +686,8 @@ class Generator {
         if (!isAnyType && key !== undefined) {
           for (const inherited of this.inheritedAttributes(key)) {
             if (
-              !prohibited.has(inherited.xmlName ?? "") &&
-              !props.some(
-                (prop) => prop.xmlName === inherited.xmlName && prop.tag === inherited.tag,
-              )
+              !prohibited.has(attributeKey(inherited.namespace, inherited.xmlName ?? "")) &&
+              !props.some((prop) => sameAttribute(prop, inherited))
             ) {
               this.addProp(props, { ...inherited });
             }
@@ -720,9 +742,7 @@ class Generator {
       derivation === undefined ? undefined : this.set.resolveQName(derivation.base, document);
     if (baseKey !== undefined) {
       for (const inherited of this.inheritedAttributes(baseKey, depth + 1)) {
-        if (
-          !props.some((prop) => prop.xmlName === inherited.xmlName && prop.tag === inherited.tag)
-        ) {
+        if (!props.some((prop) => sameAttribute(prop, inherited))) {
           props.push(inherited);
         }
       }
@@ -791,18 +811,21 @@ class Generator {
         namespace = form === "qualified" ? context.document.targetNamespace : undefined;
         type = this.attributeType(declaration.type, declaration.simpleType, context);
       }
-      const xmlName =
-        namespace === undefined
-          ? local
-          : `${namespace === XML_NAMESPACE ? "xml" : this.prefixFor(namespace, context.document)}:${local}`;
+      // xml:* attributes keep their fixed prefix; others are matched by namespace.
+      const xmlName = namespace === XML_NAMESPACE ? `xml:${local}` : local;
+      const attributeNamespace = namespace === XML_NAMESPACE ? undefined : namespace;
       if (declaration.use === "prohibited") {
-        prohibited.add(xmlName);
+        prohibited.add(attributeKey(attributeNamespace, xmlName));
         continue;
+      }
+      if (attributeNamespace !== undefined) {
+        this.prefixFor(attributeNamespace, context.document);
       }
       this.addProp(props, {
         name: propertyName(local),
         tag: "attribute",
         xmlName,
+        namespace: attributeNamespace,
         type,
         optional: declaration.use !== "required",
         array: false,
@@ -929,12 +952,13 @@ class Generator {
         tag: "element",
         xmlName: local,
         namespace,
-        ...this.listAware(
-          node,
-          context,
-          shape.array,
-          this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
-        ),
+        ...(this.typedUnion(node, context) ??
+          this.listAware(
+            node,
+            context,
+            shape.array,
+            this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
+          )),
         ...shape,
         doc,
       });
@@ -1156,6 +1180,99 @@ class Generator {
   }
 
   /**
+   * For an element of a named complex type that other types derive from: a
+   * union that `xsi:type` chooses from, the declared type (unless abstract)
+   * being the default.
+   */
+  private typedUnion(node: Element, context: Context): { readonly type: string } | undefined {
+    if (node.type === undefined || node.typeDefinition !== undefined) {
+      return undefined;
+    }
+    const key = this.set.resolveQName(node.type, context.document);
+    const component = key === undefined ? undefined : this.set.types.get(key);
+    if (key === undefined || component?.node.kind !== "complexType") {
+      return undefined;
+    }
+    const derived = this.derivedFrom(key);
+    if (derived.length === 0) {
+      return undefined;
+    }
+    const concrete = (member: string): boolean => {
+      const type = this.set.types.get(member)?.node;
+      return type?.kind === "complexType" && type.abstract !== true;
+    };
+    const members = [
+      ...(concrete(key) ? [this.typeWrapper(key, true)] : []),
+      ...derived.filter(concrete).map((member) => this.typeWrapper(member, false)),
+    ];
+    return members.length === 0 ? undefined : { type: members.join(" | ") };
+  }
+
+  /** Every complex type derived from `key`, directly or not, in schema order. */
+  private derivedFrom(key: string): string[] {
+    if (this.derivations === undefined) {
+      this.derivations = new Map();
+      for (const component of this.set.types.values()) {
+        const derivation =
+          component.node.kind === "complexType" ? component.node.content?.derivation : undefined;
+        const base =
+          derivation === undefined
+            ? undefined
+            : this.set.resolveQName(derivation.base, component.document);
+        if (base !== undefined && base !== component.key) {
+          this.derivations.set(base, [...(this.derivations.get(base) ?? []), component.key]);
+        }
+      }
+    }
+    const found: string[] = [];
+    const queue = [key];
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      for (const child of this.derivations.get(next) ?? []) {
+        if (child !== key && !found.includes(child)) {
+          found.push(child);
+          queue.push(child);
+        }
+      }
+    }
+    return found;
+  }
+
+  /** A declaration extending the type with its `@xmlType`: optional for the default member. */
+  private typeWrapper(key: string, isDefault: boolean): string {
+    const cacheKey = `${isDefault ? "default" : "typed"} ${key}`;
+    const existing = this.typeWrappers.get(cacheKey);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const typeName = this.ensureType(key);
+    const name = this.reserve(`${typeName}${isDefault ? "Default" : "Typed"}`, "Type");
+    this.typeWrappers.set(cacheKey, name);
+    const { namespace, local } = splitClarkName(key);
+    const component = this.set.types.get(key);
+    if (namespace !== undefined && component !== undefined) {
+      this.prefixFor(namespace, component.document);
+    }
+    this.addDecl<ObjectDecl>({
+      seq: this.decls.length,
+      form: "object",
+      name,
+      order: component === undefined ? 0 : this.orderOf(component.node),
+      extends: typeName,
+      props: [
+        {
+          name: "xsiType",
+          tag: "type",
+          type: JSON.stringify(local),
+          namespace,
+          optional: isDefault,
+          array: false,
+        },
+      ],
+    });
+    return name;
+  }
+
+  /**
    * The type of an element property, marked as a list when the element's
    * value is one. Repeated lists would be arrays of arrays, which xml-docs
    * does not read: each is then one string.
@@ -1233,6 +1350,7 @@ class Generator {
     }
     const suffix = {
       kind: "Value",
+      type: "Type",
       attribute: "Attribute",
       text: "Text",
       element: "Element",

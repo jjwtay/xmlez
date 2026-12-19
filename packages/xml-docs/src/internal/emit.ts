@@ -184,6 +184,73 @@ const HELPERS: readonly { readonly name: string; readonly code: string }[] = [
 }`,
   },
   {
+    name: "attributeName",
+    code: `function attributeName(name: string, scope: Scope): string {
+  const colon = name.indexOf(":");
+  return colon === -1 ? name : "{" + (scope[name.slice(0, colon)] ?? "") + "}" + name.slice(colon + 1);
+}`,
+  },
+  {
+    name: "qualifiedAttribute",
+    code: `function qualifiedAttribute<T>(
+  element: XmlElement,
+  scope: Scope,
+  name: string,
+  path: string,
+  read: Scalar<T>,
+): T | undefined {
+  const found = Object.entries(getAttributes(element)).find(
+    ([raw]) => raw.includes(":") && attributeName(raw, scope) === name,
+  );
+  return found === undefined ? undefined : read(found[1], path);
+}`,
+  },
+  {
+    name: "otherQualifiedAttributes",
+    code: `function otherQualifiedAttributes(
+  element: XmlElement,
+  scope: Scope,
+  declared: readonly string[],
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(getAttributes(element)).filter(
+      ([name]) => !declared.includes(name) && !declared.includes(attributeName(name, scope)),
+    ),
+  );
+}`,
+  },
+  {
+    name: "xsiTypeOf",
+    code: `function xsiTypeOf(element: XmlElement, scope: Scope): string | undefined {
+  const found = Object.entries(getAttributes(element)).find(
+    ([raw]) => attributeName(raw, scope) === "{http://www.w3.org/2001/XMLSchema-instance}type",
+  );
+  if (found === undefined) {
+    return undefined;
+  }
+  const value = found[1].trim();
+  const colon = value.indexOf(":");
+  const uri = scope[colon === -1 ? "" : value.slice(0, colon)] ?? "";
+  return uri === "" ? value.slice(colon + 1) : "{" + uri + "}" + value.slice(colon + 1);
+}`,
+  },
+  {
+    name: "byXsiType",
+    code: `function byXsiType<T>(
+  fallback: Read<T> | undefined,
+  readers: Readonly<Record<string, Read<T>>>,
+): Read<T> {
+  return (element, path, scope) => {
+    const type = xsiTypeOf(element, scope);
+    const read = type === undefined ? fallback : readers[type];
+    if (read === undefined) {
+      return fail(path, type === undefined ? "missing xsi:type" : 'unknown xsi:type "' + type + '"');
+    }
+    return read(element, path, scope);
+  };
+}`,
+  },
+  {
     name: "optionalText",
     code: `function optionalText<T>(element: XmlElement, path: string, read: Scalar<T>): T | undefined {
   const text = textOf(element);
@@ -454,7 +521,10 @@ function emitRead(type: TypeModel, context: EmitContext): string {
     }
   });
   const declaredAttributes = type.fields.flatMap((field) =>
-    field.kind === "attribute" ? [field.xmlName] : [],
+    field.kind === "attribute" ? [readName(field.namespace, field.xmlName)] : [],
+  );
+  const qualifiedAttributes = type.fields.some(
+    (field) => field.kind === "attribute" && field.namespace !== undefined,
   );
   const hasText = type.fields.some(
     (field) => field.kind === "text" || (field.kind === "choice" && field.text),
@@ -468,14 +538,42 @@ function emitRead(type: TypeModel, context: EmitContext): string {
       case "kind":
         entries.push(`    ${key(field.property)}: ${JSON.stringify(field.value)},`);
         return;
-      case "attribute":
-        expression = `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${scalarReader(field.type)})`;
+      case "typeName":
         if (!field.optional) {
-          expression = `required(${expression}, path + ${JSON.stringify(`/@${field.xmlName}`)})`;
+          entries.push(`    ${key(field.property)}: ${JSON.stringify(field.value)},`);
+          return;
+        }
+        expression = `xsiTypeOf(element, scope) === ${JSON.stringify(readName(field.namespace, field.value))} ? ${JSON.stringify(field.value)} : undefined`;
+        break;
+      case "typed": {
+        const union = field.members.map((member) => context.typeRef(member.typeName)).join(" | ");
+        const readers = `{ ${field.members.map((member) => `${JSON.stringify(readName(member.namespace, member.value))}: read${member.typeName}`).join(", ")} }`;
+        const reader = `byXsiType<${union}>(${field.fallback === undefined ? "undefined" : `read${field.fallback}`}, ${readers})`;
+        const name = JSON.stringify(readName(field.namespace, field.xmlName));
+        if (field.repeated) {
+          expression = `many(element, path, scope, ${name}, ${reader})`;
+          present = `${variable}.length === 0`;
+        } else {
+          expression = `one(element, path, scope, ${name}, ${reader})`;
+          if (!field.optional) {
+            expression = `required(${expression}, path + ${JSON.stringify(`/${field.xmlName}`)})`;
+          }
+        }
+        break;
+      }
+      case "attribute":
+        expression =
+          field.namespace === undefined
+            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${scalarReader(field.type)})`
+            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${scalarReader(field.type)})`;
+        if (!field.optional) {
+          expression = `required(${expression}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)})`;
         }
         break;
       case "anyAttribute":
-        expression = `otherAttributes(element, ${JSON.stringify(declaredAttributes)})`;
+        expression = qualifiedAttributes
+          ? `otherQualifiedAttributes(element, scope, ${JSON.stringify(declaredAttributes)})`
+          : `otherAttributes(element, ${JSON.stringify(declaredAttributes)})`;
         present = `Object.keys(${variable}).length === 0`;
         break;
       case "text":
@@ -550,13 +648,30 @@ function emitChoiceWrite(field: FieldModel & { kind: "choice" }): string {
   return [`    switch (${access("item", field.discriminant)}) {`, ...cases, "    }"].join("\n");
 }
 
+function emitTypedWrite(field: FieldModel & { kind: "typed" }): string {
+  const name = JSON.stringify(writeName(field.namespace, field.xmlName));
+  const cases = field.members.flatMap((member) => [
+    ...(member.typeName === field.fallback ? ["      case undefined:"] : []),
+    `      case ${JSON.stringify(member.value)}:`,
+    `        children.push(write${member.typeName}(item, ${name}));`,
+    "        break;",
+  ]);
+  return [`    switch (${access("item", field.discriminant)}) {`, ...cases, "    }"].join("\n");
+}
+
 /** Statements writing one field; `value` is an expression of the field's value. */
 function emitFieldWrite(field: FieldModel, value: string): string | undefined {
   switch (field.kind) {
     case "kind":
       return undefined;
+    case "typeName":
+      return `attributes["xsi:type"] = ${JSON.stringify(writeName(field.namespace, field.value))};`;
+    case "typed":
+      return field.repeated
+        ? `for (const item of ${value}) {\n${emitTypedWrite(field)}\n  }`
+        : `{\n    const item = ${value};\n${emitTypedWrite(field)}\n  }`;
     case "attribute":
-      return `attributes[${JSON.stringify(field.xmlName)}] = ${scalarText(field.type, value)};`;
+      return `attributes[${JSON.stringify(writeName(field.namespace, field.xmlName))}] = ${scalarText(field.type, value)};`;
     case "anyAttribute":
       return `Object.assign(attributes, ${value});`;
     case "text":

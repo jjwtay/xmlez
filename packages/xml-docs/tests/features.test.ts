@@ -528,6 +528,208 @@ export interface A {
   });
 });
 
+const NAMESPACED_ATTRIBUTES = `
+/** @xmlRoot link */
+export interface Link {
+  /**
+   * @xmlAttribute href
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  href: string;
+  /** @xmlAttribute href */
+  plain?: string;
+  /** @xmlAttribute xml:lang */
+  lang?: string;
+  /** @xmlAnyAttribute */
+  other?: Record<string, string>;
+}
+`;
+
+describe("namespaced attributes", () => {
+  it("are matched by namespace whatever prefix the document uses", async () => {
+    const { project, generated } = await generateModel(NAMESPACED_ATTRIBUTES);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseLink = generated.fn("parseLink");
+    expect(
+      parseLink(
+        `<link xmlns:x="http://www.w3.org/1999/xlink" x:href="a" href="b" xml:lang="en" data="d"/>`,
+        adapter,
+      ),
+    ).toEqual({
+      href: "a",
+      plain: "b",
+      lang: "en",
+      other: { "xmlns:x": "http://www.w3.org/1999/xlink", data: "d" },
+    });
+    expect(() => parseLink(`<link href="b"/>`, adapter)).toThrow("/link/@xlink:href");
+    expect(() => parseLink(`<link xmlns:x="urn:other" x:href="a"/>`, adapter)).toThrow(
+      "/link/@xlink:href",
+    );
+  });
+
+  it("are written with their prefix, declared on the root", async () => {
+    const { generated } = await generateModel(NAMESPACED_ATTRIBUTES);
+    expect(generated.fn("buildLink")({ href: "a", plain: "b" }, adapter)).toBe(
+      `<link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="a" href="b"/>`,
+    );
+  });
+
+  it("reports prefixed and duplicate names", async () => {
+    expect(
+      await diagnose(`
+/** @xmlRoot a */
+export interface A {
+  /**
+   * @xmlAttribute x:b
+   * @xmlNamespace urn:x x
+   */
+  b: string;
+  /**
+   * @xmlAttribute c
+   * @xmlNamespace urn:x x
+   */
+  c: string;
+  /**
+   * @xmlAttribute c
+   * @xmlNamespace urn:x x
+   */
+  d: string;
+}`),
+    ).toEqual([
+      'Prefixed name "x:b" cannot be used in a namespace',
+      'Duplicate attribute name "x:c"',
+    ]);
+  });
+});
+
+const XSI_TYPES = `
+/** @xmlNamespace urn:s s */
+export interface Shape {
+  /** @xmlType */
+  xsiType?: "Shape";
+  /** @xmlAttribute */
+  id?: string;
+}
+
+/** @xmlNamespace urn:s s */
+export interface Circle {
+  /** @xmlType */
+  xsiType: "Circle";
+  /** @xmlAttribute */
+  id?: string;
+  radius: number;
+}
+
+export interface Square {
+  /** @xmlType urn:s s */
+  xsiType: "Square";
+  side: number;
+}
+
+/**
+ * @xmlRoot drawing
+ * @xmlNamespace urn:s s
+ */
+export interface Drawing {
+  shape: (Shape | Circle | Square)[];
+  main?: Circle | Square;
+}
+`;
+
+const XSI = "http://www.w3.org/2001/XMLSchema-instance";
+
+describe("xsi:type unions", () => {
+  it("pick the member named by xsi:type, or the default member", async () => {
+    const { project, generated } = await generateModel(XSI_TYPES);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseDrawing = generated.fn("parseDrawing");
+    expect(
+      parseDrawing(
+        `<d:drawing xmlns:d="urn:s" xmlns:i="${XSI}"><d:shape id="a"/><d:shape i:type="d:Circle" id="b"><d:radius>2</d:radius></d:shape><d:shape i:type="d:Shape"/><d:shape i:type="d:Square"><side>3</side></d:shape><d:main i:type=" d:Square "><side>1</side></d:main></d:drawing>`,
+        adapter,
+      ),
+    ).toEqual({
+      shape: [
+        { id: "a" },
+        { xsiType: "Circle", id: "b", radius: 2 },
+        { xsiType: "Shape" },
+        { xsiType: "Square", side: 3 },
+      ],
+      main: { xsiType: "Square", side: 1 },
+    });
+  });
+
+  it("report unknown or missing types", async () => {
+    const parseDrawing = (await generateModel(XSI_TYPES)).generated.fn("parseDrawing");
+    expect(() =>
+      parseDrawing(
+        `<d:drawing xmlns:d="urn:s" xmlns:i="${XSI}"><d:shape i:type="d:Hexagon"/></d:drawing>`,
+        adapter,
+      ),
+    ).toThrow('/drawing/shape[0]: unknown xsi:type "{urn:s}Hexagon"');
+    expect(() => parseDrawing(`<d:drawing xmlns:d="urn:s"><d:main/></d:drawing>`, adapter)).toThrow(
+      "/drawing/main: missing xsi:type",
+    );
+  });
+
+  it("write xsi:type for members other than the default", async () => {
+    const { generated } = await generateModel(XSI_TYPES);
+    expect(
+      generated.fn("buildDrawing")(
+        {
+          shape: [{ id: "a" }, { xsiType: "Circle", radius: 2 }, { xsiType: "Shape" }],
+        },
+        adapter,
+      ),
+    ).toBe(
+      `<s:drawing xmlns:s="urn:s" xmlns:xsi="${XSI}"><s:shape id="a"/><s:shape xsi:type="s:Circle"><s:radius>2</s:radius></s:shape><s:shape xsi:type="s:Shape"/></s:drawing>`,
+    );
+  });
+
+  it("reports invalid @xmlType unions", async () => {
+    expect(
+      await diagnose(`
+export interface A {
+  /** @xmlType */
+  t?: "A";
+}
+
+export interface B {
+  /** @xmlType */
+  t?: "B";
+}
+
+export interface C {
+  /** @xmlType */
+  t: "A";
+}
+
+export interface D {
+  /** @xmlType */
+  t: string;
+}
+
+export interface E {
+  /** @xmlKind */
+  k: "e";
+}
+
+/** @xmlRoot r */
+export interface R {
+  twoDefaults: A | B;
+  sameName: A | C;
+  mixed: A | E;
+  d?: D;
+}`),
+    ).toEqual([
+      "Only one member of an @xmlType union may have an optional @xmlType property",
+      'Union members share the @xmlType "A"',
+      "Every member of a union must have an @xmlKind property",
+      "@xmlType requires a single string literal type",
+    ]);
+  });
+});
+
 describe("number or literal unions", () => {
   it("accepts the literals or a number and rejects anything else", async () => {
     const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");
@@ -626,7 +828,7 @@ export interface A {
   /** @xmlNamespace urn:only */
   b: string;
   /**
-   * @xmlAttribute
+   * @xmlText
    * @xmlNamespace urn:x x
    */
   c: string;
@@ -637,7 +839,7 @@ export interface A {
 }`),
     ).toEqual([
       "@xmlNamespace requires a namespace URI and a prefix",
-      "@xmlNamespace applies to elements only",
+      "@xmlNamespace applies to elements and attributes only",
       'Prefixed name "y:d" cannot be used in a namespace',
     ]);
   });

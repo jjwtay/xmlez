@@ -84,7 +84,7 @@ export interface Library extends LibraryType {
 export interface LibraryType {
   /** @xmlAttribute */
   readonly name: string;
-  readonly book?: readonly Book[];
+  readonly book?: readonly (BookDefault | EbookTyped)[];
 }
 
 /** @xmlNamespace urn:lib lib */
@@ -108,9 +108,19 @@ export interface BookAuthor {
   readonly value: string;
 }
 
+export interface BookDefault extends Book {
+  /** @xmlType urn:lib lib */
+  readonly xsiType?: "Book";
+}
+
 /** @xmlNamespace urn:lib lib */
 export interface Ebook extends Book {
   readonly url: string;
+}
+
+export interface EbookTyped extends Ebook {
+  /** @xmlType urn:lib lib */
+  readonly xsiType: "Ebook";
 }
 
 export type Isbn = string;
@@ -356,6 +366,64 @@ export interface PathLabel {
 }
 `;
 
+const NOTE_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:t="urn:t"
+    targetNamespace="urn:t" attributeFormDefault="qualified">
+  <xs:element name="note">
+    <xs:complexType>
+      <xs:attribute name="lang" type="xs:string"/>
+      <xs:attribute name="id" type="xs:string" form="unqualified"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="Strict">
+    <xs:complexContent>
+      <xs:restriction base="t:Base">
+        <xs:attribute name="lang" use="prohibited"/>
+      </xs:restriction>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:complexType name="Base">
+    <xs:attribute name="lang" type="xs:string"/>
+    <xs:attribute name="lang" type="xs:string" form="unqualified"/>
+  </xs:complexType>
+</xs:schema>`;
+
+const DRAWING_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:s="urn:s"
+    targetNamespace="urn:s" elementFormDefault="qualified">
+  <xs:element name="drawing">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="shape" type="s:Shape" maxOccurs="unbounded"/>
+        <xs:element name="main" type="s:Figure"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="Shape">
+    <xs:attribute name="id" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="Circle">
+    <xs:complexContent>
+      <xs:extension base="s:Shape">
+        <xs:sequence><xs:element name="radius" type="xs:double"/></xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:complexType name="BigCircle">
+    <xs:complexContent>
+      <xs:restriction base="s:Circle">
+        <xs:sequence><xs:element name="radius" type="xs:double"/></xs:sequence>
+      </xs:restriction>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:complexType name="Figure" abstract="true"/>
+  <xs:complexType name="Square">
+    <xs:complexContent>
+      <xs:extension base="s:Figure">
+        <xs:sequence><xs:element name="side" type="xs:double"/></xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+</xs:schema>`;
+
 const SHAPES_XML = `<drawing xmlns="urn:s" xmlns:x="urn:x" version="1.5" x:by="me"><square side="2"/><circle id="c1" r="1"/><note>hi</note><x:extra>e</x:extra></drawing>`;
 
 async function schemaSet(xml: string): Promise<SchemaSet> {
@@ -593,6 +661,43 @@ export interface Root {
     expect(code).toContain("readonly row: readonly string[];");
   });
 
+  it("puts qualified attributes in their namespace", async () => {
+    const { code } = generateTypes(await schemaSet(NOTE_XSD));
+    expect(code).toContain(`export interface Note {
+  /** @xmlKind */
+  readonly kind: "note";
+  /**
+   * @xmlAttribute
+   * @xmlNamespace urn:t t
+   */
+  readonly lang?: string;
+  /** @xmlAttribute */
+  readonly id?: string;
+}`);
+    // Prohibiting t:lang keeps the unqualified lang.
+    expect(code).toContain(`export interface Strict {
+  /** @xmlAttribute lang */
+  readonly langAttribute?: string;
+}`);
+  });
+
+  it("maps types with derived types to xsi:type unions", async () => {
+    const { code, diagnostics } = generateTypes(await schemaSet(DRAWING_XSD));
+    expect(diagnostics).toEqual([]);
+    expect(code).toContain(
+      "readonly shape: readonly (ShapeDefault | CircleTyped | BigCircleTyped)[];",
+    );
+    expect(code).toContain("readonly main: SquareTyped;");
+    expect(code).toContain(`export interface ShapeDefault extends Shape {
+  /** @xmlType urn:s s */
+  readonly xsiType?: "Shape";
+}`);
+    expect(code).toContain(`export interface CircleTyped extends Circle {
+  /** @xmlType urn:s s */
+  readonly xsiType: "Circle";
+}`);
+  });
+
   it("maps simple types", async () => {
     const { code } = generateTypes(
       await schemaSet(`<xs:schema xmlns:xs="${XSD_NAMESPACE}">
@@ -787,6 +892,36 @@ describe.each(["interface", "type"] as const)("generated %s models with xml-docs
     expect(built).toContain(`rounded="tl br" refs="a b"`);
     expect(built).toContain(`<l:points>1 2.5 3</l:points>`);
     expect(module.fn("parsePath")(built, fastXmlParserAdapter)).toEqual(path);
+  });
+
+  it("parse qualified attributes whatever their prefix", async () => {
+    const { parserDiagnostics, typeErrors, module } = await endToEnd(NOTE_XSD, { style });
+    expect(parserDiagnostics).toEqual([]);
+    expect(typeErrors).toEqual([]);
+    const note = module.fn("parseNote")(
+      `<n:note xmlns:n="urn:t" n:lang="en" id="1"/>`,
+      fastXmlParserAdapter,
+    );
+    expect(note).toEqual({ kind: "note", lang: "en", id: "1" });
+    expect(module.fn("buildNote")(note, fastXmlParserAdapter)).toBe(
+      `<t:note xmlns:t="urn:t" t:lang="en" id="1"/>`,
+    );
+  });
+
+  it("parse and write xsi:type", async () => {
+    const { parserDiagnostics, typeErrors, module } = await endToEnd(DRAWING_XSD, { style });
+    expect(parserDiagnostics).toEqual([]);
+    expect(typeErrors).toEqual([]);
+    const xml = `<d:drawing xmlns:d="urn:s" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><d:shape id="a"/><d:shape i:type="d:Circle"><d:radius>2</d:radius></d:shape><d:main i:type="d:Square"><d:side>1</d:side></d:main></d:drawing>`;
+    const drawing = module.fn("parseDrawing")(xml, fastXmlParserAdapter);
+    expect(drawing).toEqual({
+      kind: "drawing",
+      shape: [{ id: "a" }, { xsiType: "Circle", radius: 2 }],
+      main: { xsiType: "Square", side: 1 },
+    });
+    const built = module.fn("buildDrawing")(drawing, fastXmlParserAdapter);
+    expect(built).toContain(`<s:shape xsi:type="s:Circle">`);
+    expect(module.fn("parseDrawing")(built, fastXmlParserAdapter)).toEqual(drawing);
   });
 });
 

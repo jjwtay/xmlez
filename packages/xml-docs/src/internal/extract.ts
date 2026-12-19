@@ -29,6 +29,8 @@ import { clark, elementNamesOf, namespacesOf } from "./model.js";
 import type {
   ChoiceField,
   ChoiceMember,
+  TypedField,
+  TypedMember,
   DocumentModel,
   FieldModel,
   Namespace,
@@ -46,6 +48,7 @@ const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlItem",
   "xmlIgnore",
   "xmlKind",
+  "xmlType",
   "xmlAny",
   "xmlAnyAttribute",
   "xmlNamespace",
@@ -58,6 +61,7 @@ const KIND_TAGS: readonly string[] = [
   "xmlText",
   "xmlList",
   "xmlKind",
+  "xmlType",
   "xmlAny",
   "xmlAnyAttribute",
 ];
@@ -127,6 +131,8 @@ function singletonTagOf(field: FieldModel): string | undefined {
       return "@xmlText";
     case "kind":
       return "@xmlKind";
+    case "typeName":
+      return "@xmlType";
     case "any":
       return "@xmlAny";
     case "anyAttribute":
@@ -140,6 +146,10 @@ function singletonTagOf(field: FieldModel): string | undefined {
 function tokensOf(item: Type): ScalarType | undefined {
   const scalar = scalarOf(item);
   return scalar === undefined ? undefined : { kind: "tokens", item: scalar };
+}
+
+function writeAttributeName(namespace: Namespace | undefined, local: string): string {
+  return namespace === undefined ? local : `${namespace.prefix}:${local}`;
 }
 
 function tagText(tag: JSDocTagInfo | undefined): string {
@@ -437,6 +447,106 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       : { ...base, kind: "choice", repeated, text, discriminant, members: resolved };
   };
 
+  /** A type's `@xmlType` property, its value and namespace, without diagnostics. */
+  const typeNameOf = (
+    type: Type,
+  ):
+    | {
+        readonly property: string;
+        readonly value: string;
+        readonly optional: boolean;
+        readonly namespace: Namespace | undefined;
+      }
+    | undefined => {
+    for (const property of checker.getPropertiesOfType(type)) {
+      const tag = xmlTags(property).find((candidate) => candidate.name === "xmlType");
+      if (tag === undefined) {
+        continue;
+      }
+      const declared = checker.getTypeOfSymbol(property);
+      const literal = isUnion(declared) ? checker.getNonNullableType(declared) : declared;
+      if (!isStringLiteral(literal)) {
+        return undefined;
+      }
+      const parts = tagText(tag).split(/\s+/);
+      const [uri, prefix] = parts;
+      const declaration = declarationOf(property);
+      const declaring = declaration === undefined ? undefined : declaringTypeOf(declaration);
+      return {
+        property: property.name,
+        value: literal.value,
+        optional: (property.flags & SymbolFlags.Optional) !== 0,
+        namespace:
+          parts.length === 2 && uri !== undefined && prefix !== undefined
+            ? { uri, prefix }
+            : declaring === undefined
+              ? undefined
+              : typeNamespaceOf(declaring),
+      };
+    }
+    return undefined;
+  };
+
+  const typedOf = (
+    members: readonly Type[],
+    base: { readonly property: string; readonly optional: boolean },
+    repeated: boolean,
+    xmlName: string,
+    namespace: Namespace | undefined,
+    node: Node,
+  ): TypedField | undefined => {
+    const resolved: TypedMember[] = [];
+    let discriminant: string | undefined;
+    let fallback: string | undefined;
+    for (const member of members) {
+      const typeName = typeNameOf(member);
+      if (typeName === undefined) {
+        return undefined;
+      }
+      if (discriminant !== undefined && discriminant !== typeName.property) {
+        report(node, "Union members must use the same @xmlType property");
+        return undefined;
+      }
+      discriminant = typeName.property;
+      if (
+        resolved.some(
+          (entry) =>
+            entry.value === typeName.value && entry.namespace?.uri === typeName.namespace?.uri,
+        )
+      ) {
+        report(node, `Union members share the @xmlType "${typeName.value}"`);
+        return undefined;
+      }
+      const name = requireNamedType(member, node);
+      if (name === undefined) {
+        return undefined;
+      }
+      if (typeName.optional) {
+        if (fallback !== undefined) {
+          report(
+            node,
+            "Only one member of an @xmlType union may have an optional @xmlType property",
+          );
+          return undefined;
+        }
+        fallback = name;
+      }
+      resolved.push({ typeName: name, value: typeName.value, namespace: typeName.namespace });
+    }
+    return discriminant === undefined
+      ? undefined
+      : {
+          ...base,
+          kind: "typed",
+          xmlName,
+          namespace,
+          repeated,
+          discriminant,
+          fallback,
+          members: resolved,
+        };
+  };
+
   const fieldOf = (
     property: TsSymbol,
     fallback: Node,
@@ -480,8 +590,13 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       return undefined;
     }
     const namespaceTag = tags.find((tag) => tag.name === "xmlNamespace");
-    if (namespaceTag !== undefined && kind !== "xmlElement" && kind !== "xmlList") {
-      report(node, "@xmlNamespace applies to elements only");
+    if (
+      namespaceTag !== undefined &&
+      kind !== "xmlElement" &&
+      kind !== "xmlList" &&
+      kind !== "xmlAttribute"
+    ) {
+      report(node, "@xmlNamespace applies to elements and attributes only");
       return undefined;
     }
     const declaring = declarationOf(property) === undefined ? undefined : declaringTypeOf(node);
@@ -501,6 +616,19 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
           return undefined;
         }
         return { ...base, kind: "kind", value: type.value };
+      case "xmlType": {
+        if (!isStringLiteral(type)) {
+          report(node, "@xmlType requires a single string literal type");
+          return undefined;
+        }
+        const typeTag = tags.find((tag) => tag.name === "xmlType");
+        const parsed = typeTag === undefined ? undefined : parseNamespace(typeTag, node, true);
+        if (parsed === null) {
+          return undefined;
+        }
+        // A bare @xmlType names a type in its declaring type's namespace.
+        return { ...base, kind: "typeName", value: type.value, namespace: parsed ?? namespace };
+      }
       case "xmlAny":
         if (!isXmlNodeArray(type)) {
           report(node, "@xmlAny requires an XmlNode[] type");
@@ -524,8 +652,13 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         if (kind === "xmlText") {
           return { ...base, kind: "text", type: scalar };
         }
+        // Unprefixed attributes are in no namespace, whatever their element's.
+        const attributeNamespace =
+          namespaceTag === undefined
+            ? undefined
+            : (parseNamespace(namespaceTag, node, true) ?? undefined);
         return validName(xmlName, node)
-          ? { ...base, kind: "attribute", xmlName, type: scalar }
+          ? { ...base, kind: "attribute", xmlName, namespace: attributeNamespace, type: scalar }
           : undefined;
       }
       default:
@@ -559,6 +692,22 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const single = element ?? type;
     const union = isUnion(single) ? single.getTypes() : [];
     const objects = union.filter(isObject);
+    if (
+      objects.length > 0 &&
+      objects.length === union.length &&
+      objects.every((member) => typeNameOf(member) !== undefined)
+    ) {
+      return validName(xmlName, node)
+        ? typedOf(
+            inSourceOrder(objects, node),
+            base,
+            element !== undefined,
+            xmlName,
+            namespace,
+            node,
+          )
+        : undefined;
+    }
     const strings = union.filter((member) => (member.flags & TypeFlags.String) !== 0);
     if (
       objects.length > 0 &&
@@ -636,11 +785,19 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         singletons.add(singleton);
       }
       if (field.kind === "attribute") {
-        if (attributeNames.has(field.xmlName)) {
-          report(at, `Duplicate attribute name "${field.xmlName}"`);
+        if (field.namespace !== undefined && field.xmlName.includes(":")) {
+          report(at, `Prefixed name "${field.xmlName}" cannot be used in a namespace`);
           continue;
         }
-        attributeNames.add(field.xmlName);
+        const attributeName = clark({ local: field.xmlName, namespace: field.namespace });
+        if (attributeNames.has(attributeName)) {
+          report(
+            at,
+            `Duplicate attribute name "${writeAttributeName(field.namespace, field.xmlName)}"`,
+          );
+          continue;
+        }
+        attributeNames.add(attributeName);
       }
       const names = elementNamesOf(field);
       const duplicate = names.find((element) => elementNames.has(clark(element)));

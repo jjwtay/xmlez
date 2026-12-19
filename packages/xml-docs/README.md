@@ -89,20 +89,21 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 
 ## Tags
 
-| Tag                        | On                                | Meaning                                                                                                                                            |
-| -------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@xmlRoot [name]`          | interface / type alias            | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                                                             |
-| `@xmlAttribute [name]`     | property                          | An attribute. Scalar values, or an array of them as a space-separated list.                                                                        |
-| `@xmlElement [name]`       | property                          | A child element; on an array, a repeated element. This is the default for untagged properties.                                                     |
-| `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                        |
-| `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                             |
-| `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                 |
-| `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                        |
-| `@xmlIgnore`               | property                          | Not read or written.                                                                                                                               |
-| `@xmlNamespace uri prefix` | interface / type alias / property | Puts element names in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces). |
-| `@xmlKind`                 | property                          | A string literal naming the element, used to tell union members apart (see below).                                                                 |
-| `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes.                                                               |
-| `@xmlAnyAttribute`         | `Record<string, string>` property | Attributes that no other property reads, including namespace declarations. Written after the declared ones.                                        |
+| Tag                        | On                                | Meaning                                                                                                                                                                            |
+| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@xmlRoot [name]`          | interface / type alias            | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                                                                                             |
+| `@xmlAttribute [name]`     | property                          | An attribute. Scalar values, or an array of them as a space-separated list.                                                                                                        |
+| `@xmlElement [name]`       | property                          | A child element; on an array, a repeated element. This is the default for untagged properties.                                                                                     |
+| `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                                                        |
+| `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                                                             |
+| `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                 |
+| `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                        |
+| `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                               |
+| `@xmlNamespace uri prefix` | interface / type alias / property | Puts element names (or, on an attribute, its name) in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces). |
+| `@xmlKind`                 | property                          | A string literal naming the element, used to tell union members apart (see below).                                                                                                 |
+| `@xmlType [uri prefix]`    | property                          | A string literal naming the type for `xsi:type`, used to tell union members apart (see below). Without a namespace, the declaring type's.                                          |
+| `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes.                                                                                               |
+| `@xmlAnyAttribute`         | `Record<string, string>` property | Attributes that no other property reads, including namespace declarations. Written after the declared ones.                                                                        |
 
 Names default to the property name. Optional properties (`?`) may be absent
 from the XML; required ones produce an error when missing.
@@ -146,6 +147,44 @@ export interface Doc {
 ```
 
 A non-array union property reads at most one of the members' elements.
+
+### Unions chosen by `xsi:type`
+
+When an element's type is named in the document with `xsi:type`, give each
+member type an `@xmlType` property instead of `@xmlKind`. The element name
+comes from the property; `xsi:type` picks the member. The member whose
+`@xmlType` property is optional is read when there is no `xsi:type`:
+
+```ts
+/** @xmlNamespace urn:s s */
+export interface Shape {
+  /** @xmlType */
+  xsiType?: "Shape";
+  /** @xmlAttribute */
+  id?: string;
+}
+
+/** @xmlNamespace urn:s s */
+export interface Circle {
+  /** @xmlType */
+  xsiType: "Circle";
+  radius: number;
+}
+
+/**
+ * @xmlRoot drawing
+ * @xmlNamespace urn:s s
+ */
+export interface Drawing {
+  shape: (Shape | Circle)[]; // <s:shape/>, <s:shape xsi:type="s:Circle">…
+}
+```
+
+`xsi:type` values are matched by namespace, whatever prefix the document
+uses. An unknown type, or a missing one when no member is optional, is an
+error. When building, `xsi:type` is written whenever the property is set, and
+`xmlns:xsi` is declared on the root. Like `xmlns` declarations, `xsi:type`
+also appears in an `@xmlAnyAttribute` property of the member.
 
 ### List values
 
@@ -217,8 +256,20 @@ export interface Feed {
   property's namespace when the member type has none.
 - Every prefix in use is declared on the root element when building. A
   prefix must mean the same namespace everywhere.
-- Attribute names are not namespaced: they are matched as written, so
-  `xml:lang` works and other prefixed attributes need the document's prefix.
+- Attributes are in no namespace, whatever their element's, unless the
+  property has its own `@xmlNamespace uri prefix`. Such an attribute is matched
+  by URI whatever prefix the document uses, and written with `prefix`:
+
+  ```ts
+  /**
+   * @xmlAttribute href
+   * @xmlNamespace http://www.w3.org/1999/xlink xlink
+   */
+  href: string; // xlink:href="…", or x:href="…" with xmlns:x for xlink
+  ```
+
+  `xml:lang` and other `xml:` attributes can be named directly, since that
+  prefix is fixed.
 
 ## Diagnostics
 
@@ -286,4 +337,5 @@ Both generators return `{ code, diagnostics }`. When there are diagnostics,
   are limited to ASCII.
 - Generic types and anonymous object types are not supported. Unions must be
   string literals, `number` with string literals, or object types (interfaces
-  or intersections) with `@xmlKind`, optionally with `string` in an array.
+  or intersections) with `@xmlKind`, optionally with `string` in an array, or
+  object types with `@xmlType`.

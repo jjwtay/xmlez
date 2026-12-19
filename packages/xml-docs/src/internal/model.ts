@@ -17,6 +17,8 @@ interface FieldBase {
 export interface AttributeField extends FieldBase {
   readonly kind: "attribute";
   readonly xmlName: string;
+  /** Set only by the property's own `@xmlNamespace`: attributes are not in their type's namespace. */
+  readonly namespace: Namespace | undefined;
   readonly type: ScalarType;
 }
 
@@ -68,6 +70,33 @@ export interface KindField extends FieldBase {
   readonly value: string;
 }
 
+/** The type that `xsi:type` names: a string literal, in `namespace`. */
+export interface TypeNameField extends FieldBase {
+  readonly kind: "typeName";
+  readonly value: string;
+  readonly namespace: Namespace | undefined;
+}
+
+export interface TypedMember {
+  readonly typeName: string;
+  /** The `@xmlType` value and namespace that select this member. */
+  readonly value: string;
+  readonly namespace: Namespace | undefined;
+}
+
+/** An element whose type `xsi:type` chooses among the members. */
+export interface TypedField extends FieldBase {
+  readonly kind: "typed";
+  readonly xmlName: string;
+  readonly namespace: Namespace | undefined;
+  readonly repeated: boolean;
+  /** The `@xmlType` property shared by all members. */
+  readonly discriminant: string;
+  /** The member read when there is no `xsi:type`: the one whose `@xmlType` is optional. */
+  readonly fallback: string | undefined;
+  readonly members: readonly TypedMember[];
+}
+
 /** Child nodes that no other field reads, kept as raw XmlNodes. */
 export interface AnyField extends FieldBase {
   readonly kind: "any";
@@ -85,6 +114,8 @@ export type FieldModel =
   | ListField
   | ChoiceField
   | KindField
+  | TypeNameField
+  | TypedField
   | AnyField
   | AnyAttributeField;
 
@@ -110,6 +141,12 @@ export interface DocumentModel {
   readonly roots: ReadonlyMap<string, string>;
 }
 
+/** `xsi:type` lives in this namespace; builds declare it as `xsi`. */
+export const XSI_NAMESPACE: Namespace = {
+  uri: "http://www.w3.org/2001/XMLSchema-instance",
+  prefix: "xsi",
+};
+
 export interface QualifiedName {
   readonly local: string;
   readonly namespace: Namespace | undefined;
@@ -120,6 +157,7 @@ export function elementNamesOf(field: FieldModel): readonly QualifiedName[] {
   switch (field.kind) {
     case "element":
     case "list":
+    case "typed":
       return [{ local: field.xmlName, namespace: field.namespace }];
     case "choice":
       return field.members.map((member) => ({
@@ -140,6 +178,10 @@ export function namespacesOf(type: TypeModel): readonly Namespace[] {
   const all = [
     type.namespace,
     ...type.fields.flatMap((field) => elementNamesOf(field).map((name) => name.namespace)),
+    ...type.fields.map((field) => (field.kind === "attribute" ? field.namespace : undefined)),
+    ...type.fields.flatMap((field) =>
+      field.kind === "typeName" ? [XSI_NAMESPACE, field.namespace] : [],
+    ),
   ];
   return all.filter((namespace) => namespace !== undefined);
 }
