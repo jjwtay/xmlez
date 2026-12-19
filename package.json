@@ -8,14 +8,18 @@
   "type": "module",
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p docs/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
-    "clean": "tsc -b tsconfig.build.json --clean"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && npm run docs:build",
+    "clean": "tsc -b tsconfig.build.json --clean",
+    "docs:api": "node docs/scripts/api.ts",
+    "docs:dev": "npm run docs:api && vitepress dev docs",
+    "docs:build": "npm run docs:api && vitepress build docs",
+    "docs:preview": "vitepress preview docs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -24,6 +28,7 @@
     "oxlint": "^1.98.0",
     "ts-json-schema-generator": "^2.10.0",
     "typescript": "^7.1.2",
+    "vitepress": "2.0.0-alpha.21",
     "vitest": "^5.1.2"
   },
   "engines": {

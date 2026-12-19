@@ -1565,8 +1565,16 @@ function indent(xml: string, adapter: XmlAdapter): string {
 
 /**
  * Writes XML Schema documents for annotated TypeScript types, read with
- * `extractModel` from `@xmlez/xml-docs`. `@xsd*` annotations, as written by
- * `@xmlez/xsd-codegen` with `roundTrip`, describe what TypeScript cannot.
+ * `extractModel` from `@xmlez/xml-docs`.
+ *
+ * The `@xml*` tags give the elements and attributes, JSON Schema tags
+ * (`@minimum`, `@pattern` …) refine their types, and `@xsd*` tags, as
+ * `@xmlez/xsd-codegen` writes them with `roundTrip`, describe what
+ * TypeScript cannot.
+ *
+ * @param model - The model `extractModel` returned.
+ * @param options - The adapter that serializes the documents.
+ * @returns One document per target namespace, and warnings about tags.
  */
 export function generateXsd(model: DocumentModel, options: GenerateXsdOptions): GenerateXsdResult {
   const writer = new Writer(model);
@@ -1578,7 +1586,22 @@ export function generateXsd(model: DocumentModel, options: GenerateXsdOptions): 
 /**
  * Reads annotated TypeScript files (or a tsconfig's files) with
  * `extractModelFromFiles` from `@xmlez/xml-docs` and writes schema documents
- * for them. Problems reading the files are returned as error diagnostics.
+ * for them, as {@link generateXsd} does. Problems reading the files are
+ * returned as error diagnostics.
+ *
+ * @example
+ * ```ts
+ * import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+ * import { generateXsdFromFiles } from "@xmlez/xsd";
+ *
+ * const { documents } = generateXsdFromFiles({
+ *   files: ["src/library.ts"],
+ *   adapter: fastXmlParserAdapter,
+ * });
+ * for (const { location, xml } of documents) {
+ *   console.log(location, xml);
+ * }
+ * ```
  */
 export function generateXsdFromFiles(
   options: ProgramOptions & GenerateXsdOptions,

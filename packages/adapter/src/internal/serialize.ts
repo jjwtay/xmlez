@@ -46,7 +46,16 @@ function serializeNode(node: XmlNode): string {
   return `<${name}${attributes}>${children.map(serializeNode).join("")}</${name}>`;
 }
 
-/** Serializes a document without an XML declaration. Empty elements are self-closed. */
+/**
+ * Serializes a document without an XML declaration. Empty elements are
+ * self-closed. Adapters can use it to serialize the same way everywhere.
+ *
+ * @example
+ * ```ts
+ * serializeXml([createElement("note", { id: "1" }, [createText("a & b")])]);
+ * // '<note id="1">a &amp; b</note>'
+ * ```
+ */
 export function serializeXml(document: XmlDocument): string {
   return serializeNode(document[0]);
 }

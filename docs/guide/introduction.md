@@ -1,0 +1,72 @@
+# Introduction
+
+xmlez is a set of TypeScript packages for working with XML through types
+instead of node trees.
+
+XML is still the format of a lot of data you may need to read or write:
+map and GPS formats such as KML and GPX, build files such as Maven's POM,
+sitemaps, feeds, SOAP services and signatures. Reading it usually means
+walking a DOM and casting strings by hand. xmlez generates that code for you
+from a description of the document, and the description is TypeScript.
+
+## How it works
+
+Everything goes through **annotated TypeScript types**:
+
+```ts
+/** @xmlRoot book */
+export interface Book {
+  /** @xmlAttribute */
+  id: string;
+  title: string;
+  /** @xmlElement year */
+  published?: number;
+}
+```
+
+- **[xml-docs](/packages/xml-docs)** reads the annotations with the
+  TypeScript compiler and generates a module with `parseBook` and
+  `buildBook`. The generated code is plain TypeScript you can read, with
+  no runtime reflection. It checks required values, numbers, booleans and
+  string literal unions, and reports errors with the path to the problem,
+  such as `/book/year: expected a number, got "soon"`.
+- **[xsd-codegen](/packages/xsd-codegen)** writes those annotated types for
+  you from an XML Schema. Run xml-docs on its output to get a parser for
+  documents that follow the schema.
+- **[xsd](/packages/xsd)** reads and writes XML Schema documents as typed
+  objects, loads whole schema sets, and writes schemas back from annotated
+  TypeScript.
+
+Generated parsers do their XML work through an
+**[adapter](/guide/adapters)**, a two-method interface (`parse` and
+`serialize`) over a plain-object tree. You choose the XML engine:
+fast-xml-parser for Node.js and browsers, or the browser's own `DOMParser`.
+
+## What you can build
+
+- A typed parser and builder for your own XML format, from interfaces you
+  write.
+- Types and a parser for a published format (KML, GPX, a SOAP service's
+  messages) from its XML Schema.
+- A JSON Schema for the same data, generated from the same types, with the
+  XSD's ranges, lengths and patterns.
+- An XML Schema for types you designed in TypeScript.
+
+## What it is not
+
+- **Not a validator.** Generated parsers check what the types say: required
+  values, numbers, booleans and enumerations. They do not check every XSD
+  facet. The XSD's facets become [JSON Schema tags](/guide/json-schema), which
+  a JSON Schema validator can check after parsing.
+- **Not a streaming parser.** Documents are parsed into a tree first, by the
+  adapter, then read into your types.
+
+## Requirements
+
+- Node.js 20 or later.
+- TypeScript 7.1 or later for the generators: xml-docs, xsd-codegen and
+  `generateXsdFromFiles` use the native compiler's `typescript/sync` API.
+- Generated parsers depend only on `@xmlez/adapter` and the adapter you pick.
+
+Next, [get started](/guide/getting-started) with your own types, or follow
+the [tutorial](/guide/xsd-to-parser) from an XML Schema to a typed parser.

@@ -2,6 +2,8 @@
 
 TypeScript monorepo (npm workspaces) of XML tooling.
 
+**Documentation: [jjwtay.github.io/xmlez](https://jjwtay.github.io/xmlez/)** (guides, package pages and the API reference, built from `docs/`).
+
 | Package                                                              | What it is                                                                                                                      |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | [`@xmlez/xml-docs`](packages/xml-docs)                               | Generate typed XML parsers and builders from JSDoc-annotated TypeScript types                                                   |
@@ -21,6 +23,8 @@ npm run typecheck # tsc --noEmit per package
 npm run build     # tsc -> packages/*/dist
 npx oxlint        # lint
 npx oxfmt         # format
+npm run docs:dev  # preview the documentation site
+npm run docs:build # rebuild it: API reference from doc comments, then VitePress
 npm run check     # full Definition-of-Done gate
 ```
 

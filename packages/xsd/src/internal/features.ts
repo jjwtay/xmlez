@@ -80,8 +80,15 @@ function visit(
 
 /**
  * Lists the XSD 1.1 constructs a schema uses, in document order. An empty
- * result means the schema is also valid XSD 1.0 as far as its vocabulary goes.
- * Paths use local names; array children carry their index in that array.
+ * result means the schema is also valid XSD 1.0 as far as its vocabulary
+ * goes. Paths use local names; array children carry their index in that
+ * array.
+ *
+ * @example
+ * ```ts
+ * findXsd11Features(parseSchema(xml, adapter));
+ * // [{ path: "/schema/element[0]/complexType/assert[0]", feature: "assert element" }]
+ * ```
  */
 export function findXsd11Features(schema: Schema): readonly Xsd11Feature[] {
   const found: Xsd11Feature[] = [];

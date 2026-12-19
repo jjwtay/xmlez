@@ -26,6 +26,7 @@ export interface XmlElement {
   readonly ":@"?: XmlAttributes;
 }
 
+/** A child node of an element: an element or a text node. */
 export type XmlNode = XmlElement | XmlText;
 
 /** A parsed document: its single root element. */

@@ -1,3 +1,4 @@
+/** The type of a value read from text: an attribute, text content, or a simple element. */
 export type ScalarType =
   | { readonly kind: "string" }
   | { readonly kind: "number" }
@@ -7,6 +8,7 @@ export type ScalarType =
   /** A whitespace-separated list of values, such as `"1 2 3"` (XSD's list types). */
   | { readonly kind: "tokens"; readonly item: ScalarType };
 
+/** The type of an element's value: a scalar, or an object type by name. */
 export type ValueType = ScalarType | { readonly kind: "object"; readonly name: string };
 
 /** A JSDoc tag that is not an `@xml*` tag, kept for other tools (such as `@xsd*` tags). */
@@ -26,6 +28,7 @@ interface FieldBase {
   readonly annotations: readonly Annotation[];
 }
 
+/** An attribute (`@xmlAttribute`). */
 export interface AttributeField extends FieldBase {
   readonly kind: "attribute";
   readonly xmlName: string;
@@ -34,6 +37,7 @@ export interface AttributeField extends FieldBase {
   readonly type: ScalarType;
 }
 
+/** The element's text content (`@xmlText`). */
 export interface TextField extends FieldBase {
   readonly kind: "text";
   readonly type: ScalarType;
@@ -70,6 +74,7 @@ export interface ChoiceField extends FieldBase {
   readonly members: readonly ChoiceMember[];
 }
 
+/** A member type of a {@link ChoiceField}, with the element it is read from. */
 export interface ChoiceMember {
   readonly typeName: string;
   readonly xmlName: string;
@@ -89,6 +94,7 @@ export interface TypeNameField extends FieldBase {
   readonly namespace: Namespace | undefined;
 }
 
+/** A member type of a {@link TypedField}. */
 export interface TypedMember {
   readonly typeName: string;
   /** The `@xmlType` value and namespace that select this member. */
@@ -119,6 +125,7 @@ export interface AnyAttributeField extends FieldBase {
   readonly kind: "anyAttribute";
 }
 
+/** A property of a type, as read from XML; told apart by `kind`. */
 export type FieldModel =
   | AttributeField
   | TextField
@@ -131,11 +138,13 @@ export type FieldModel =
   | AnyField
   | AnyAttributeField;
 
+/** An XML namespace, with the prefix written for it. */
 export interface Namespace {
   readonly uri: string;
   readonly prefix: string;
 }
 
+/** An exported interface, class or object type alias, with its fields in order. */
 export interface TypeModel {
   readonly name: string;
   readonly fileName: string;
@@ -162,6 +171,7 @@ export interface AliasModel {
   readonly annotations: readonly Annotation[];
 }
 
+/** Everything xml-docs read from the annotated files. */
 export interface DocumentModel {
   readonly types: readonly TypeModel[];
   /** Scalar type aliases; only {@link extractModel} collects them. */

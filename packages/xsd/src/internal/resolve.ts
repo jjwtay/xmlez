@@ -9,12 +9,29 @@ import type {
 } from "../types.js";
 import { XML_NAMESPACE, XSD_NAMESPACE } from "./namespace.js";
 
-/** Formats a qualified name in Clark notation: `{namespace}local`, or `local` without a namespace. */
+/**
+ * Formats a qualified name in Clark notation: `{namespace}local`, or `local`
+ * without a namespace. {@link SchemaSet} keys its components this way.
+ *
+ * @example
+ * ```ts
+ * clarkName("urn:lib", "Book"); // "{urn:lib}Book"
+ * clarkName(undefined, "Book"); // "Book"
+ * ```
+ */
 export function clarkName(namespace: string | undefined, local: string): string {
   return namespace === undefined || namespace === "" ? local : `{${namespace}}${local}`;
 }
 
-/** Splits a Clark name into its namespace and local name. */
+/**
+ * Splits a Clark name into its namespace and local name; the reverse of
+ * {@link clarkName}.
+ *
+ * @example
+ * ```ts
+ * splitClarkName("{urn:lib}Book"); // { namespace: "urn:lib", local: "Book" }
+ * ```
+ */
 export function splitClarkName(name: string): {
   readonly namespace: string | undefined;
   readonly local: string;
@@ -84,11 +101,28 @@ const BUILT_IN_NAMESPACES: ReadonlySet<string> = new Set([XSD_NAMESPACE, XML_NAM
 
 /**
  * Loads a schema and every schema it includes, imports, redefines or
- * overrides, and indexes their top-level components.
+ * overrides, and indexes their top-level components by Clark name.
  *
  * Problems with documents other than the entry are reported in
  * `diagnostics`, and loading continues. QNames are resolved with the
  * namespace declarations on each document's `<schema>` element.
+ *
+ * @param location - The entry document's location, passed to `options.load`.
+ * @param options - The adapter that parses each document, and how to read one.
+ * @returns The documents and their components.
+ * @throws When the entry document cannot be loaded or parsed.
+ * @example
+ * ```ts
+ * import { readFile } from "node:fs/promises";
+ * import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+ * import { loadSchemaSet } from "@xmlez/xsd";
+ *
+ * const set = await loadSchemaSet("schemas/order.xsd", {
+ *   adapter: fastXmlParserAdapter,
+ *   load: (location) => readFile(location, "utf8"),
+ * });
+ * set.types.get("{urn:example:order}Address");
+ * ```
  */
 export async function loadSchemaSet(
   location: string,

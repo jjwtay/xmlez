@@ -3,3 +3,6 @@ dist/
 *.tsbuildinfo
 coverage/
 packages/*/tests/.tmp/
+docs/api/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

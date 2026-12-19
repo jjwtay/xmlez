@@ -48,12 +48,18 @@ function jsonString(text: string): string {
   return typeof value === "string" ? value : text;
 }
 
+/** How often a particle of an `@xsdContent` model occurs: `{0,*}` is `{ min: 0, max: undefined }`. */
 export interface Occurs {
   readonly min: number;
   /** `undefined` for `unbounded`. */
   readonly max: number | undefined;
 }
 
+/**
+ * A particle of an `@xsdContent` content model, as {@link parseContent} reads
+ * it and {@link formatContent} writes it: a model group, a reference to a
+ * global element, a local element, or a wildcard.
+ */
 export type ContentParticle =
   | {
       readonly kind: "sequence" | "choice" | "all";

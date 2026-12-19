@@ -12,10 +12,10 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["packages/*/tests/**/*.test.ts"],
+    include: ["packages/*/tests/**/*.test.ts", "docs/tests/**/*.test.ts"],
     typecheck: {
       enabled: true,
-      include: ["packages/*/tests/**/*.test.ts"],
+      include: ["packages/*/tests/**/*.test.ts", "docs/tests/**/*.test.ts"],
     },
   },
 });

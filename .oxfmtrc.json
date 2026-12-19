@@ -1,4 +1,10 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["**/tests/.tmp/**", "**/src/generated/**"]
+  "ignorePatterns": [
+    "**/tests/.tmp/**",
+    "**/src/generated/**",
+    "docs/api/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**"
+  ]
 }

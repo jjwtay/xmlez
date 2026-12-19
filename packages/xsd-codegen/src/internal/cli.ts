@@ -189,8 +189,11 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
 
 /**
  * Runs the `xsd-codegen` command line and resolves to its exit code: 0 on
- * success, 1 for an unreadable schema, warnings with `--strict` or out-of-date
- * output, 2 for usage errors.
+ * success, 1 for an unreadable schema, warnings with `--strict` or
+ * out-of-date output, 2 for usage errors.
+ *
+ * @param args - The arguments after the command name, as in `process.argv.slice(2)`.
+ * @param io - The working directory, and where output lines go.
  */
 export async function runCli(args: readonly string[], io: CliIo): Promise<number> {
   try {

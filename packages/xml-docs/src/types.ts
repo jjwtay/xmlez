@@ -19,6 +19,7 @@ export interface GenerateResult {
   readonly diagnostics: readonly XmlDocsDiagnostic[];
 }
 
+/** How the generated module is written. */
 export interface EmitOptions {
   /** Where the generated module will be written; imports are relative to it. */
   readonly outFile: string;
@@ -28,6 +29,7 @@ export interface EmitOptions {
   readonly importExtension?: ".js" | ".ts" | "";
 }
 
+/** Options for {@link generateFromProgram}. */
 export interface GenerateFromProgramOptions extends EmitOptions {
   /** Files to scan for `@xmlRoot` types. Defaults to the program's root files. */
   readonly files?: readonly string[];
@@ -48,8 +50,10 @@ export interface ProgramOptions {
   readonly cwd?: string;
 }
 
+/** Options for {@link generate}: where to read the types, and how to write the module. */
 export interface GenerateOptions extends EmitOptions, ProgramOptions {}
 
+/** Options for {@link extractModel}. */
 export interface ExtractModelOptions {
   /** Files whose exported types and aliases are described. Defaults to the program's root files. */
   readonly files?: readonly string[];

@@ -23,6 +23,10 @@ export interface RoundtripConformanceCase {
   readonly document: XmlDocument;
 }
 
+/**
+ * One case of {@link conformanceCases}, told apart by `kind`: a document to
+ * parse, malformed input to reject, or a tree to serialize and parse back.
+ */
 export type ConformanceCase =
   | ParseConformanceCase
   | RejectConformanceCase

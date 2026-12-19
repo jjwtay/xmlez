@@ -64,12 +64,19 @@ export interface SchemaSet {
   resolveQName(qname: string, document: SchemaDocument): string | undefined;
 }
 
+/** Options for {@link loadSchemaSet}. */
 export interface LoadSchemaSetOptions {
+  /** Parses each schema document. */
   readonly adapter: XmlAdapter;
-  /** Returns the XML of a schema document, given its resolved location. */
+  /**
+   * Returns the XML of a schema document, given its resolved location: a
+   * file path or URL, resolved against the location of the document that
+   * includes or imports it. Read files or `fetch` URLs here.
+   */
   readonly load: (location: string) => string | Promise<string>;
 }
 
+/** Options for {@link generateXsd} and {@link generateXsdFromFiles}. */
 export interface GenerateXsdOptions {
   /** Serializes the schema documents. */
   readonly adapter: XmlAdapter;
@@ -85,8 +92,10 @@ export interface GeneratedSchema {
   readonly xml: string;
 }
 
+/** The schema documents written, and problems reading the TypeScript or its tags. */
 export interface GenerateXsdResult {
   /** One document per target namespace; the first holds the first root element. */
   readonly documents: readonly GeneratedSchema[];
+  /** Errors (then there are no documents) and warnings about tags. */
   readonly diagnostics: readonly SchemaDiagnostic[];
 }

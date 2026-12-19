@@ -1,0 +1,103 @@
+/* Brand: indigo to teal, as in the logo. */
+:root {
+  --vp-c-brand-1: #5b4fe0;
+  --vp-c-brand-2: #6d5dfc;
+  --vp-c-brand-3: #7c6ffd;
+  --vp-c-brand-soft: rgba(109, 93, 252, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #6d5dfc 20%, #14b8a6 80%);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, #6d5dfc 30%, #14b8a6 70%);
+  --vp-home-hero-image-filter: blur(56px);
+
+  --vp-button-brand-bg: #5b4fe0;
+  --vp-button-brand-hover-bg: #6d5dfc;
+  --vp-button-brand-active-bg: #4b40c8;
+}
+
+.dark {
+  --vp-c-brand-1: #a59bff;
+  --vp-c-brand-2: #8f83ff;
+  --vp-c-brand-3: #7c6ffd;
+  --vp-c-brand-soft: rgba(143, 131, 255, 0.16);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --vp-home-hero-image-filter: blur(72px);
+  }
+}
+
+.VPHero .image-src {
+  max-width: 220px;
+  border-radius: 48px;
+}
+
+/* The pipeline diagram on the home page. */
+.pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  margin: 24px 0 8px;
+}
+
+.pipeline .step {
+  flex: 1 1 150px;
+  max-width: 200px;
+  padding: 16px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 14px;
+  background: var(--vp-c-bg-soft);
+  text-align: center;
+}
+
+.pipeline .step strong {
+  display: block;
+  font-size: 15px;
+  color: var(--vp-c-text-1);
+}
+
+.pipeline .step span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--vp-c-text-2);
+}
+
+.pipeline .step.accent {
+  border-color: var(--vp-c-brand-2);
+  background: var(--vp-c-brand-soft);
+}
+
+.pipeline .arrow {
+  display: flex;
+  align-items: center;
+  color: var(--vp-c-text-3);
+  font-size: 20px;
+}
+
+.home-section {
+  max-width: 1152px;
+  margin: 0 auto;
+}
+
+.home-section h2 {
+  border-top: none;
+  text-align: center;
+}
+
+.home-section > p.lead {
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: center;
+  color: var(--vp-c-text-2);
+}
+
+/* API reference: tighten the space under signatures. */
+.vp-doc h3 + p + div[class*="language-"],
+.vp-doc h3 + div[class*="language-"] {
+  margin-top: 12px;
+}

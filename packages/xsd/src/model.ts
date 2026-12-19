@@ -15,7 +15,17 @@ import type { XmlNode } from "@xmlez/adapter";
 
 /** Value of `maxOccurs`. */
 export type MaxOccurs = number | "unbounded";
+
+/**
+ * Whether local elements or attributes are namespace-qualified: the `form`,
+ * `elementFormDefault` and `attributeFormDefault` values.
+ */
 export type Form = "qualified" | "unqualified";
+
+/**
+ * How strictly wildcard content is validated: the `processContents` of `<any>`
+ * and `<anyAttribute>`.
+ */
 export type ProcessContents = "skip" | "lax" | "strict";
 
 // ---------------------------------------------------------------------------
@@ -68,10 +78,13 @@ export type LocalTypeDefinition = SimpleType | ComplexType;
 /** The variety of a simple type. */
 export type SimpleDerivation = SimpleTypeRestriction | List | Union;
 
+/** The derivation inside `<simpleContent>`. */
 export type SimpleContentDerivation = SimpleContentRestriction | SimpleContentExtension;
 
+/** The derivation inside `<complexContent>`. */
 export type ComplexContentDerivation = ComplexContentRestriction | ComplexContentExtension;
 
+/** Identity constraints of an element: `<unique>`, `<key>` and `<keyref>`. */
 export type IdentityConstraint = Unique | Key | Keyref;
 
 /** Constraining facets (`assertion` and `explicitTimezone` are XSD 1.1). */
@@ -96,6 +109,9 @@ export type Facet =
 // ---------------------------------------------------------------------------
 
 /**
+ * The `<schema>` root element: a schema document. Its top-level components and
+ * composition (`include`, `import` …) are in `content`, in document order;
+ * `otherAttributes` holds its namespace declarations.
  * @xmlRoot schema
  * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
  */
@@ -127,7 +143,11 @@ export interface Schema {
   readonly content: readonly SchemaContent[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<include>`: pulls in a schema document with the same target namespace (or
+ * none, for a chameleon include).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Include {
   /** @xmlKind */
   readonly kind: "include";
@@ -140,7 +160,11 @@ export interface Include {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<import>`: makes components of another namespace available, optionally
+ * saying where its schema is.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Import {
   /** @xmlKind */
   readonly kind: "import";
@@ -155,7 +179,11 @@ export interface Import {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<redefine>`: includes a schema document and redefines some of its
+ * components (deprecated in XSD 1.1 in favour of `<override>`).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Redefine {
   /** @xmlKind */
   readonly kind: "redefine";
@@ -169,7 +197,8 @@ export interface Redefine {
 }
 
 /**
- * XSD 1.1.
+ * `<override>` (XSD 1.1): includes a schema document, replacing the components
+ * it declares with the ones given here.
  * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
  */
 export interface Override {
@@ -185,7 +214,8 @@ export interface Override {
 }
 
 /**
- * XSD 1.1.
+ * `<defaultOpenContent>` (XSD 1.1): open content that applies to every complex
+ * type of the schema document.
  * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
  */
 export interface DefaultOpenContent {
@@ -204,7 +234,8 @@ export interface DefaultOpenContent {
 }
 
 /**
- * XSD 1.1.
+ * `<openContent>` (XSD 1.1): lets a complex type accept elements its content
+ * model does not name.
  * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
  */
 export interface OpenContent {
@@ -220,7 +251,10 @@ export interface OpenContent {
   readonly any?: Any;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<notation>`: a notation declaration, for `xs:NOTATION` values.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Notation {
   /** @xmlKind */
   readonly kind: "notation";
@@ -241,7 +275,11 @@ export interface Notation {
 // Annotations
 // ---------------------------------------------------------------------------
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<annotation>`: documentation and application information, in `items` in
+ * document order.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Annotation {
   /** @xmlKind */
   readonly kind: "annotation";
@@ -252,7 +290,10 @@ export interface Annotation {
   readonly items: readonly AnnotationItem[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<appinfo>`: information for applications, kept as XML nodes.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Appinfo {
   /** @xmlKind */
   readonly kind: "appinfo";
@@ -267,7 +308,10 @@ export interface Appinfo {
   readonly content?: readonly XmlNode[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<documentation>`: human-readable documentation, kept as XML nodes.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Documentation {
   /** @xmlKind */
   readonly kind: "documentation";
@@ -338,7 +382,11 @@ export interface Element {
   readonly identityConstraints?: readonly IdentityConstraint[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * An attribute declaration (`name`) or reference (`ref`): global at the top of
+ * a schema, local in a type or attribute group.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Attribute {
   /** @xmlKind */
   readonly kind: "attribute";
@@ -369,7 +417,8 @@ export interface Attribute {
 }
 
 /**
- * XSD 1.1.
+ * `<alternative>` (XSD 1.1): conditional type assignment, giving an element a
+ * type when its XPath `test` holds.
  * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
  */
 export interface Alternative {
@@ -436,7 +485,11 @@ export interface AttributeGroup {
   readonly anyAttribute?: AnyAttribute;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<all>`: its elements may appear in any order, each at most once (XSD 1.1
+ * lifts some of the limits).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface All {
   /** @xmlKind */
   readonly kind: "all";
@@ -452,7 +505,10 @@ export interface All {
   readonly particles: readonly AllParticle[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<choice>`: exactly one of its particles, each time it occurs.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Choice {
   /** @xmlKind */
   readonly kind: "choice";
@@ -468,7 +524,10 @@ export interface Choice {
   readonly particles: readonly NestedParticle[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<sequence>`: its particles in order.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Sequence {
   /** @xmlKind */
   readonly kind: "sequence";
@@ -484,7 +543,10 @@ export interface Sequence {
   readonly particles: readonly NestedParticle[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<any>`: an element wildcard, matching elements of the given namespaces.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Any {
   /** @xmlKind */
   readonly kind: "any";
@@ -507,7 +569,11 @@ export interface Any {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<anyAttribute>`: an attribute wildcard, matching attributes of the given
+ * namespaces.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface AnyAttribute {
   /** @xmlKind */
   readonly kind: "anyAttribute";
@@ -568,7 +634,11 @@ export interface ComplexType {
   readonly asserts?: readonly Assert[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<simpleContent>`: a complex type with text content and attributes, derived
+ * from a simple type or another such complex type.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface SimpleContent {
   /** @xmlKind */
   readonly kind: "simpleContent";
@@ -580,7 +650,11 @@ export interface SimpleContent {
   readonly derivation: SimpleContentDerivation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<complexContent>`: a complex type derived by extending or restricting
+ * another complex type.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface ComplexContent {
   /** @xmlKind */
   readonly kind: "complexContent";
@@ -716,7 +790,11 @@ export interface Assert {
 // Simple types
 // ---------------------------------------------------------------------------
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<simpleType>`: a named or anonymous simple type, derived by restriction,
+ * list or union.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface SimpleType {
   /** @xmlKind */
   readonly kind: "simpleType";
@@ -750,7 +828,11 @@ export interface SimpleTypeRestriction {
   readonly facets?: readonly Facet[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<list>`: a simple type whose values are space-separated lists of an item
+ * type.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface List {
   /** @xmlKind */
   readonly kind: "list";
@@ -764,7 +846,10 @@ export interface List {
   readonly simpleType?: SimpleType;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<union>`: a simple type whose values are those of any of its member types.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Union {
   /** @xmlKind */
   readonly kind: "union";
@@ -783,7 +868,10 @@ export interface Union {
 // Facets
 // ---------------------------------------------------------------------------
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `minExclusive` facet: values must be greater than `value`.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface MinExclusive {
   /** @xmlKind */
   readonly kind: "minExclusive";
@@ -798,7 +886,10 @@ export interface MinExclusive {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `minInclusive` facet: values must be at least `value`.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface MinInclusive {
   /** @xmlKind */
   readonly kind: "minInclusive";
@@ -813,7 +904,10 @@ export interface MinInclusive {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `maxExclusive` facet: values must be less than `value`.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface MaxExclusive {
   /** @xmlKind */
   readonly kind: "maxExclusive";
@@ -828,7 +922,10 @@ export interface MaxExclusive {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `maxInclusive` facet: values must be at most `value`.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface MaxInclusive {
   /** @xmlKind */
   readonly kind: "maxInclusive";
@@ -843,7 +940,10 @@ export interface MaxInclusive {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `totalDigits` facet: decimal values have at most `value` digits.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface TotalDigits {
   /** @xmlKind */
   readonly kind: "totalDigits";
@@ -858,7 +958,11 @@ export interface TotalDigits {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `fractionDigits` facet: decimal values have at most `value` digits after
+ * the point.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface FractionDigits {
   /** @xmlKind */
   readonly kind: "fractionDigits";
@@ -873,7 +977,11 @@ export interface FractionDigits {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `length` facet: values have exactly `value` characters (octets for
+ * binary types, items for lists).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Length {
   /** @xmlKind */
   readonly kind: "length";
@@ -888,7 +996,11 @@ export interface Length {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `minLength` facet: values have at least `value` characters (octets for
+ * binary types, items for lists).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface MinLength {
   /** @xmlKind */
   readonly kind: "minLength";
@@ -903,7 +1015,11 @@ export interface MinLength {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `maxLength` facet: values have at most `value` characters (octets for
+ * binary types, items for lists).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface MaxLength {
   /** @xmlKind */
   readonly kind: "maxLength";
@@ -918,7 +1034,11 @@ export interface MaxLength {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `enumeration` facet: one allowed value. A restriction's enumerations
+ * together list every allowed value.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Enumeration {
   /** @xmlKind */
   readonly kind: "enumeration";
@@ -931,7 +1051,11 @@ export interface Enumeration {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `whiteSpace` facet: whether whitespace in values is kept, replaced by
+ * spaces, or collapsed.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface WhiteSpace {
   /** @xmlKind */
   readonly kind: "whiteSpace";
@@ -946,7 +1070,11 @@ export interface WhiteSpace {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * The `pattern` facet: values must match the XSD regular expression `value` in
+ * full.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Pattern {
   /** @xmlKind */
   readonly kind: "pattern";
@@ -978,7 +1106,8 @@ export interface Assertion {
 }
 
 /**
- * XSD 1.1.
+ * The `explicitTimezone` facet (XSD 1.1): whether date and time values must,
+ * may or must not have a time zone.
  * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
  */
 export interface ExplicitTimezone {
@@ -999,7 +1128,11 @@ export interface ExplicitTimezone {
 // Identity constraints
 // ---------------------------------------------------------------------------
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<unique>`: the `field` values of the elements `selector` selects are unique
+ * where present.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Unique {
   /** @xmlKind */
   readonly kind: "unique";
@@ -1017,7 +1150,11 @@ export interface Unique {
   readonly fields?: readonly Field[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<key>`: the `field` values of the elements `selector` selects are present
+ * and unique, and can be referred to by a `<keyref>`.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Key {
   /** @xmlKind */
   readonly kind: "key";
@@ -1035,7 +1172,11 @@ export interface Key {
   readonly fields?: readonly Field[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<keyref>`: the `field` values of the elements `selector` selects must match
+ * a `<key>` or `<unique>` (`refer`).
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Keyref {
   /** @xmlKind */
   readonly kind: "keyref";
@@ -1055,7 +1196,11 @@ export interface Keyref {
   readonly fields?: readonly Field[];
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<selector>`: the XPath that selects the elements an identity constraint
+ * applies to.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Selector {
   /** @xmlKind */
   readonly kind: "selector";
@@ -1070,7 +1215,11 @@ export interface Selector {
   readonly annotation?: Annotation;
 }
 
-/** @xmlNamespace http://www.w3.org/2001/XMLSchema xs */
+/**
+ * `<field>`: an XPath, relative to a selected element, to one of the values an
+ * identity constraint compares.
+ * @xmlNamespace http://www.w3.org/2001/XMLSchema xs
+ */
 export interface Field {
   /** @xmlKind */
   readonly kind: "field";

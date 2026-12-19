@@ -154,6 +154,17 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
 /**
  * Runs the `xml-docs` command line and resolves to its exit code: 0 on
  * success, 1 for annotation errors or out-of-date output, 2 for usage errors.
+ *
+ * @param args - The arguments after the command name, as in `process.argv.slice(2)`.
+ * @param io - The working directory, and where output lines go.
+ * @example
+ * ```ts
+ * process.exitCode = await runCli(process.argv.slice(2), {
+ *   cwd: process.cwd(),
+ *   stdout: (line) => console.log(line),
+ *   stderr: (line) => console.error(line),
+ * });
+ * ```
  */
 export async function runCli(args: readonly string[], io: CliIo): Promise<number> {
   try {

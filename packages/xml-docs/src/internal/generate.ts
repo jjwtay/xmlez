@@ -29,7 +29,17 @@ const DEFAULT_COMPILER_OPTIONS: RawCompilerOptions = {
   noEmit: true,
 };
 
-/** Generates parse/build functions for the `@xmlRoot` types of an existing program. */
+/**
+ * Generates parse/build functions for the `@xmlRoot` types of an existing program.
+ *
+ * Use this when you already have a `Program` from `typescript/sync`, for
+ * example in a build tool; {@link generate} creates one for you.
+ *
+ * @param program - A program that contains the annotated files.
+ * @param options - Where the module will be written, and which files to scan.
+ * @returns The module's code, or diagnostics (and empty code) when the
+ *   annotations have problems.
+ */
 export function generateFromProgram(
   program: Program,
   options: GenerateFromProgramOptions,
@@ -40,7 +50,18 @@ export function generateFromProgram(
     : { code: emit(model, options), diagnostics };
 }
 
-/** Reads the annotations of every exported type and scalar alias of an existing program's files. */
+/**
+ * Reads the annotations of every exported type and scalar alias of an
+ * existing program's files, without generating code.
+ *
+ * The {@link DocumentModel} describes every exported interface, class and
+ * object type, not only those an `@xmlRoot` reaches. `@xmlez/xsd` builds
+ * schemas from it.
+ *
+ * @param program - A program that contains the annotated files.
+ * @param options - The files to describe; by default the program's root files.
+ * @returns The model, and diagnostics for annotations that have problems.
+ */
 export function extractModel(
   program: Program,
   options: ExtractModelOptions = {},
@@ -89,8 +110,26 @@ function withProgram<T>(
 }
 
 /**
- * Generates parse/build functions for the `@xmlRoot` types in `files` (or in a
- * tsconfig's files), using a TypeScript API process started and closed here.
+ * Generates parse/build functions for the `@xmlRoot` types in `files` (or in
+ * a tsconfig's files), using a TypeScript API process started and closed here.
+ *
+ * @param options - The files or tsconfig to read, and how to write the module.
+ * @returns The module's code, or diagnostics (and empty code) when the
+ *   annotations or the tsconfig have problems.
+ * @throws TypeError when neither `files` nor `project` is given.
+ * @example
+ * ```ts
+ * import { writeFile } from "node:fs/promises";
+ * import { generate } from "@xmlez/xml-docs";
+ *
+ * const { code, diagnostics } = generate({
+ *   files: ["src/book.ts"],
+ *   outFile: "src/book.xml.ts",
+ * });
+ * if (diagnostics.length === 0) {
+ *   await writeFile("src/book.xml.ts", code);
+ * }
+ * ```
  */
 export function generate(options: GenerateOptions): GenerateResult {
   if (options.files === undefined && options.project === undefined) {
@@ -105,7 +144,12 @@ export function generate(options: GenerateOptions): GenerateResult {
 /**
  * Reads the annotations of every exported type and scalar alias in `files`
  * (or in a tsconfig's files), using a TypeScript API process started and
- * closed here.
+ * closed here. See {@link extractModel}.
+ *
+ * @param options - The files or tsconfig to read.
+ * @returns The model, and diagnostics for annotations or a tsconfig that
+ *   have problems.
+ * @throws TypeError when neither `files` nor `project` is given.
  */
 export function extractModelFromFiles(options: ProgramOptions): ExtractModelResult {
   if (options.files === undefined && options.project === undefined) {

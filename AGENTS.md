@@ -24,6 +24,7 @@ This repository houses a monolithic TypeScript library organized within `package
 │       ├── tests/            # Unit and integration tests mirroring src/
 │       ├── package.json
 │       └── tsconfig.json
+├── docs/                     # Documentation site (VitePress), deployed to GitHub Pages
 ├── package.json              # Root workspace configuration & shared devDependencies
 ├── tsconfig.base.json        # Shared TypeScript compiler settings
 └── AGENTS.md
@@ -54,6 +55,15 @@ Every feature, bug fix, or refactor **must** follow the **Red-Green-Refactor** c
 - **Explicit Exports:** Explicitly type all exported functions, classes, and constants so public API contracts remain stable and self-documenting.
 - **Immutability:** Prefer `readonly` properties, `as const`, and pure functions where practical.
 - **Dependency Hygiene:** Keep shared tooling (`oxlint`, `oxfmt`, TypeScript, test runner) in the root `package.json`, and do not add runtime dependencies to `packages/*/package.json` unless explicitly requested.
+
+## Documentation
+
+The documentation site in `docs/` (VitePress) is published to GitHub Pages by `.github/workflows/docs.yml`. Its API reference is generated from the source, so keep the documentation in the code:
+
+- **Doc Comments on Every Export:** Every export of a package's `src/index.ts` must have a TSDoc comment. `npm run docs:api` (run by `docs:build`) fails when one has none.
+- **Document Where Helpful:** Describe options and their defaults (`@defaultValue`), parameters (`@param name - text`), return values (`@returns`), errors (`@throws`) and usage (`@example` with a fenced code block). Refer to other exports with `{@link Name}`; the site turns these into links.
+- **Package Pages Are READMEs:** `docs/packages/*.md` include each package's `README.md`, so README changes appear on the site. Guides live in `docs/guide/`; update them when behavior or examples change.
+- **Generated Pages:** Never edit `docs/api/`; it is rebuilt from the source.
 
 ## Code Quality: `oxlint` and `oxfmt`
 
@@ -88,6 +98,12 @@ npm run typecheck
 
 # Build all packages in packages/*
 npm run build
+
+# Preview the documentation site while editing
+npm run docs:dev
+
+# Rebuild the documentation site (API reference, then VitePress)
+npm run docs:build
 ```
 
 ## Definition of Done (Completion Gate)
@@ -100,3 +116,4 @@ Before considering any task complete, verify that all of the following pass clea
 4. `npm test` passes with 100% of new and existing tests green.
 5. `npm run build` succeeds cleanly for every package under `packages/*`.
 6. All `README.md` files (the root `README.md` and each `packages/*/README.md`) are updated to reflect any changes to packages, public APIs, CLI options, behavior, or examples.
+7. The documentation is rebuilt: `npm run docs:build` succeeds (every public export has a doc comment, and there are no dead links), and the guides in `docs/guide/` reflect any changes.
