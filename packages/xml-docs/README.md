@@ -92,9 +92,10 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 | Tag                        | On                                | Meaning                                                                                                                                            |
 | -------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@xmlRoot [name]`          | interface / type alias            | Generates `parse<Type>` and `build<Type>`. The element name defaults to the type name.                                                             |
-| `@xmlAttribute [name]`     | property                          | An attribute. Scalar values only.                                                                                                                  |
+| `@xmlAttribute [name]`     | property                          | An attribute. Scalar values, or an array of them as a space-separated list.                                                                        |
 | `@xmlElement [name]`       | property                          | A child element; on an array, a repeated element. This is the default for untagged properties.                                                     |
-| `@xmlText`                 | property                          | The element's text content. Scalar values only, at most one per type.                                                                              |
+| `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                        |
+| `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                             |
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                 |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                        |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                               |
@@ -145,6 +146,26 @@ export interface Doc {
 ```
 
 A non-array union property reads at most one of the members' elements.
+
+### List values
+
+XSD list types such as `"1 2.5 3"` read as arrays. Arrays of attributes and
+text are always such lists; on an element, an array means a repeated element,
+so mark a list value with `@xmlTokens`:
+
+```ts
+/** @xmlRoot path */
+export interface Path {
+  /** @xmlAttribute */
+  corners?: ("tl" | "br")[]; // corners="tl br"
+  /** @xmlTokens */
+  points: number[]; // <points>1 2.5 3</points>
+}
+```
+
+Items are split on whitespace and each is read like a scalar value, so
+`<points>1 x</points>` fails with `/path/points[1]: expected a number, got "x"`.
+Lists are written separated by single spaces.
 
 ### Mixed content
 

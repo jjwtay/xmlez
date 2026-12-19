@@ -273,7 +273,7 @@ describe("diagnostics", () => {
       "Only one of @xmlAttribute, @xmlElement, @xmlText, @xmlList, @xmlKind, @xmlAny, @xmlAnyAttribute may be used",
     ],
     [
-      "/** @xmlText */ items: string[];",
+      "/** @xmlText */ items: string[][];",
       "@xmlText requires a string, number, boolean or string literal union value",
     ],
     ["/** @xmlList */ notArray: string;", "@xmlList requires an array type"],

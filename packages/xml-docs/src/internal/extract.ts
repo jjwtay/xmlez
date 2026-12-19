@@ -49,6 +49,7 @@ const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlAny",
   "xmlAnyAttribute",
   "xmlNamespace",
+  "xmlTokens",
 ]);
 /** Tags that decide how a property maps to XML; at most one per property. */
 const KIND_TAGS: readonly string[] = [
@@ -61,6 +62,8 @@ const KIND_TAGS: readonly string[] = [
   "xmlAnyAttribute",
 ];
 const SCALAR_REQUIREMENT = "requires a string, number, boolean or string literal union value";
+const TOKENS_REQUIREMENT =
+  "@xmlTokens requires an array of string, number, boolean or string literal values";
 
 /** XML names are restricted to an ASCII subset of the XML `QName` production. */
 const XML_NAME = /^[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?$/;
@@ -131,6 +134,12 @@ function singletonTagOf(field: FieldModel): string | undefined {
     default:
       return undefined;
   }
+}
+
+/** A list of scalar items; nested arrays are not lists. */
+function tokensOf(item: Type): ScalarType | undefined {
+  const scalar = scalarOf(item);
+  return scalar === undefined ? undefined : { kind: "tokens", item: scalar };
 }
 
 function tagText(tag: JSDocTagInfo | undefined): string {
@@ -462,6 +471,14 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     const type = isUnion(declared) ? checker.getNonNullableType(declared) : declared;
     const xmlName = tagText(kindTag) || property.name;
     const base = { property: property.name, optional };
+    const tokensTag = tags.find((tag) => tag.name === "xmlTokens");
+    if (tokensTag !== undefined && kind !== "xmlElement") {
+      report(
+        node,
+        "@xmlTokens applies to elements only; attribute and text arrays are always lists",
+      );
+      return undefined;
+    }
     const namespaceTag = tags.find((tag) => tag.name === "xmlNamespace");
     if (namespaceTag !== undefined && kind !== "xmlElement" && kind !== "xmlList") {
       report(node, "@xmlNamespace applies to elements only");
@@ -498,7 +515,8 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         return { ...base, kind: "anyAttribute" };
       case "xmlAttribute":
       case "xmlText": {
-        const scalar = arrayElementOf(type) === undefined ? scalarOf(type) : undefined;
+        const item = arrayElementOf(type);
+        const scalar = item === undefined ? scalarOf(type) : tokensOf(item);
         if (scalar === undefined) {
           report(node, `@${kind} ${SCALAR_REQUIREMENT}`);
           return undefined;
@@ -514,6 +532,16 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         break;
     }
     const element = arrayElementOf(type);
+    if (tokensTag !== undefined) {
+      const tokens = element === undefined ? undefined : tokensOf(element);
+      if (tokens === undefined) {
+        report(node, TOKENS_REQUIREMENT);
+        return undefined;
+      }
+      return validName(xmlName, node)
+        ? { ...base, kind: "element", xmlName, namespace, type: tokens, repeated: false }
+        : undefined;
+    }
     if (kind === "xmlList") {
       if (element === undefined) {
         report(node, "@xmlList requires an array type");

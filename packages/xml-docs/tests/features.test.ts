@@ -447,6 +447,87 @@ export interface C {
   });
 });
 
+const LIST_VALUES = `
+/** @xmlRoot shape */
+export interface Shape {
+  /** @xmlAttribute */
+  sizes: number[];
+  /** @xmlAttribute */
+  tags?: ("a" | "b")[];
+  /** @xmlTokens */
+  points: number[];
+  label: Label;
+}
+
+export interface Label {
+  /** @xmlText */
+  words: string[];
+}
+`;
+
+describe("list values", () => {
+  it("reads space-separated lists from attributes, element text and text content", async () => {
+    const { project, generated } = await generateModel(LIST_VALUES);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseShape = generated.fn("parseShape");
+    expect(
+      parseShape(
+        `<shape sizes="1 2\t 3" tags="a b"><points> 4\n5 </points><label>hello big world</label></shape>`,
+        adapter,
+      ),
+    ).toEqual({
+      sizes: [1, 2, 3],
+      tags: ["a", "b"],
+      points: [4, 5],
+      label: { words: ["hello", "big", "world"] },
+    });
+    expect(parseShape(`<shape sizes=""><points/><label/></shape>`, adapter)).toEqual({
+      sizes: [],
+      points: [],
+      label: { words: [] },
+    });
+  });
+
+  it("names the item that does not parse", async () => {
+    const parseShape = (await generateModel(LIST_VALUES)).generated.fn("parseShape");
+    expect(() => parseShape(`<shape sizes="1 x"><points/><label/></shape>`, adapter)).toThrow(
+      '/shape/@sizes[1]: expected a number, got "x"',
+    );
+    expect(() =>
+      parseShape(`<shape sizes="1" tags="a c"><points/><label/></shape>`, adapter),
+    ).toThrow('/shape/@tags[1]: expected one of "a", "b", got "c"');
+  });
+
+  it("writes them separated by spaces", async () => {
+    const buildShape = (await generateModel(LIST_VALUES)).generated.fn("buildShape");
+    expect(
+      buildShape(
+        { sizes: [1, 2, 3], tags: ["a", "b"], points: [4, 5], label: { words: ["hi", "there"] } },
+        adapter,
+      ),
+    ).toBe(`<shape sizes="1 2 3" tags="a b"><points>4 5</points><label>hi there</label></shape>`);
+  });
+
+  it("reports misplaced @xmlTokens", async () => {
+    expect(
+      await diagnose(`
+/** @xmlRoot a */
+export interface A {
+  /**
+   * @xmlAttribute
+   * @xmlTokens
+   */
+  b: string[];
+  /** @xmlTokens */
+  c: string;
+}`),
+    ).toEqual([
+      "@xmlTokens applies to elements only; attribute and text arrays are always lists",
+      "@xmlTokens requires an array of string, number, boolean or string literal values",
+    ]);
+  });
+});
+
 describe("number or literal unions", () => {
   it("accepts the literals or a number and rejects anything else", async () => {
     const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");

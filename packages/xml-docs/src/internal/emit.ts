@@ -154,6 +154,16 @@ const HELPERS: readonly { readonly name: string; readonly code: string }[] = [
 }`,
   },
   {
+    name: "tokens",
+    code: `function tokens<T>(read: Scalar<T>): Scalar<T[]> {
+  return (text, path) =>
+    text
+      .split(/[ \\t\\r\\n]+/)
+      .filter((token) => token !== "")
+      .map((token, index) => read(token, path + "[" + index + "]"));
+}`,
+  },
+  {
     name: "attribute",
     code: `function attribute<T>(
   element: XmlElement,
@@ -378,6 +388,11 @@ function writeName(namespace: Namespace | undefined, local: string): string {
   return namespace === undefined ? local : `${namespace.prefix}:${local}`;
 }
 
+/** An expression for the XML text of a scalar value. */
+function scalarText(type: ScalarType, value: string): string {
+  return type.kind === "tokens" ? `${value}.map(String).join(" ")` : `String(${value})`;
+}
+
 function scalarReader(type: ScalarType): string {
   switch (type.kind) {
     case "string":
@@ -390,6 +405,8 @@ function scalarReader(type: ScalarType): string {
       return type.allowNumber
         ? `scalarEnumOrNumber(${JSON.stringify(type.values)})`
         : `scalarEnum(${JSON.stringify(type.values)})`;
+    case "tokens":
+      return `tokens(${scalarReader(type.item)})`;
   }
 }
 
@@ -400,7 +417,7 @@ function elementReader(type: ValueType): string {
 function elementWriter(type: ValueType, value: string, name: string): string {
   return type.kind === "object"
     ? `write${type.name}(${value}, ${JSON.stringify(name)})`
-    : `createElement(${JSON.stringify(name)}, {}, textNodes(String(${value})))`;
+    : `createElement(${JSON.stringify(name)}, {}, textNodes(${scalarText(type, value)}))`;
 }
 
 /** Names `element`, `path` and `scope`, prefixing those the body does not use with `_`. */
@@ -539,11 +556,11 @@ function emitFieldWrite(field: FieldModel, value: string): string | undefined {
     case "kind":
       return undefined;
     case "attribute":
-      return `attributes[${JSON.stringify(field.xmlName)}] = String(${value});`;
+      return `attributes[${JSON.stringify(field.xmlName)}] = ${scalarText(field.type, value)};`;
     case "anyAttribute":
       return `Object.assign(attributes, ${value});`;
     case "text":
-      return `children.push(...textNodes(String(${value})));`;
+      return `children.push(...textNodes(${scalarText(field.type, value)}));`;
     case "any":
       return `children.push(...${value});`;
     case "element": {

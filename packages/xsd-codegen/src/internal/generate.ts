@@ -44,7 +44,7 @@ interface Prop {
   readonly tag: PropTag;
   /** The XML name, for attributes and (non-union) elements. */
   readonly xmlName?: string;
-  readonly type: string;
+  type: string;
   optional: boolean;
   array: boolean;
   /** The namespace of an element. */
@@ -53,6 +53,8 @@ interface Prop {
   members?: UnionMember[];
   /** For mixed content: text items are strings. */
   readonly text?: boolean;
+  /** An element whose text is a space-separated list. */
+  tokens?: boolean;
   readonly doc?: string | undefined;
 }
 
@@ -97,7 +99,12 @@ interface SimpleInfo {
   readonly category: "string" | "number" | "boolean";
   /** String values allowed besides the category (with `number`) or instead of it (with `string`). */
   readonly literals?: readonly string[];
+  /** A space-separated list of such values (`xs:list`). */
+  readonly list?: boolean;
 }
+
+/** Built-in types that are lists of names. */
+const LIST_TYPES: ReadonlySet<string> = new Set(["NMTOKENS", "IDREFS", "ENTITIES"]);
 
 const NUMBER_TYPES: ReadonlySet<string> = new Set([
   "float",
@@ -124,15 +131,24 @@ function builtInInfo(local: string): SimpleInfo {
   if (NUMBER_TYPES.has(local)) {
     return { category: "number" };
   }
+  if (LIST_TYPES.has(local)) {
+    return { category: "string", list: true };
+  }
   return { category: local === "boolean" ? "boolean" : "string" };
 }
 
 function expressionOf(info: SimpleInfo): string {
   const literals = (info.literals ?? []).map((literal) => JSON.stringify(literal));
-  if (literals.length === 0) {
-    return info.category;
+  const item =
+    literals.length === 0
+      ? info.category
+      : info.category === "number"
+        ? ["number", ...literals].join(" | ")
+        : literals.join(" | ");
+  if (info.list !== true) {
+    return item;
   }
-  return info.category === "number" ? ["number", ...literals].join(" | ") : literals.join(" | ");
+  return item.includes(" | ") ? `readonly (${item})[]` : `readonly ${item}[]`;
 }
 
 function occursOf(particle: {
@@ -199,9 +215,12 @@ function propTags(
     case "text":
       return ["@xmlText"];
     case "element":
-      return prop.members !== undefined || prop.xmlName === prop.name
-        ? []
-        : [`@xmlElement ${prop.xmlName ?? ""}`];
+      return [
+        ...(prop.members !== undefined || prop.xmlName === prop.name
+          ? []
+          : [`@xmlElement ${prop.xmlName ?? ""}`]),
+        ...(prop.tokens === true ? ["@xmlTokens"] : []),
+      ];
     case "any":
       return ["@xmlAny"];
     case "anyAttribute":
@@ -910,7 +929,12 @@ class Generator {
         tag: "element",
         xmlName: local,
         namespace,
-        type: this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
+        ...this.listAware(
+          node,
+          context,
+          shape.array,
+          this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
+        ),
         ...shape,
         doc,
       });
@@ -939,10 +963,14 @@ class Generator {
         tag: "element",
         xmlName: local,
         namespace,
-        type:
-          global.node.typeDefinition?.kind === "complexType"
-            ? this.ensureElement(key)
-            : this.elementValueType(global.node, globalContext, pascalCase(local)),
+        ...(global.node.typeDefinition?.kind === "complexType"
+          ? { type: this.ensureElement(key) }
+          : this.listAware(
+              global.node,
+              globalContext,
+              shape.array,
+              this.elementValueType(global.node, globalContext, pascalCase(local)),
+            )),
         ...shape,
         doc: doc ?? documentationOf(global.node.annotation),
       });
@@ -1127,6 +1155,58 @@ class Generator {
     return name;
   }
 
+  /**
+   * The type of an element property, marked as a list when the element's
+   * value is one. Repeated lists would be arrays of arrays, which xml-docs
+   * does not read: each is then one string.
+   */
+  private listAware(
+    node: Element,
+    context: Context,
+    repeated: boolean,
+    type: string,
+  ): { readonly type: string; readonly tokens?: boolean } {
+    if (!this.hasListValue(node, context, 0)) {
+      return { type };
+    }
+    if (repeated) {
+      this.warn(
+        context,
+        `element "${node.name ?? node.ref ?? ""}" repeats and has a list value; each is read as one string`,
+      );
+      return { type: "string" };
+    }
+    return { type, tokens: true };
+  }
+
+  private hasListValue(node: Element, context: Context, depth: number): boolean {
+    if (node.typeDefinition !== undefined) {
+      return (
+        node.typeDefinition.kind === "simpleType" &&
+        this.simpleInfoOfNode(node.typeDefinition, context).list === true
+      );
+    }
+    if (node.type !== undefined) {
+      const key = this.set.resolveQName(node.type, context.document);
+      if (key === undefined) {
+        return false;
+      }
+      const { namespace, local } = splitClarkName(key);
+      if (namespace === XSD_NAMESPACE) {
+        return builtInInfo(local).list === true;
+      }
+      return (
+        this.set.types.get(key)?.node.kind === "simpleType" &&
+        this.simpleInfoOfKey(key, context).list === true
+      );
+    }
+    const head = depth > 16 ? undefined : this.headOf(node, context.document);
+    return (
+      head !== undefined &&
+      this.hasListValue(head.node, { ...context, document: head.document }, depth + 1)
+    );
+  }
+
   private textProp(type: string): Prop {
     return { name: "value", tag: "text", type, optional: false, array: false };
   }
@@ -1143,6 +1223,11 @@ class Generator {
       if (same !== undefined) {
         same.array = true;
         same.optional &&= prop.optional;
+        if (same.tokens === true) {
+          // Repeated lists would be arrays of arrays: read each as one string.
+          same.tokens = false;
+          same.type = "string";
+        }
         return;
       }
     }
@@ -1199,7 +1284,7 @@ class Generator {
     const values = (facets ?? []).flatMap((facet) =>
       facet.kind === "enumeration" && typeof facet.value === "string" ? [facet.value] : [],
     );
-    if (values.length === 0) {
+    if (values.length === 0 || base.list === true) {
       return base;
     }
     return base.category === "string"
@@ -1219,8 +1304,15 @@ class Generator {
               : { category: "string" as const };
         return this.restrict(base, derivation.facets);
       }
-      case "list":
-        return { category: "string" };
+      case "list": {
+        const item =
+          derivation.itemType !== undefined
+            ? this.simpleInfoOfRef(derivation.itemType, context)
+            : derivation.simpleType !== undefined
+              ? this.simpleInfoOfNode(derivation.simpleType, context)
+              : { category: "string" as const };
+        return item.list === true ? { category: "string", list: true } : { ...item, list: true };
+      }
       case "union": {
         const members = [
           ...(derivation.memberTypes?.split(/\s+/).filter(Boolean) ?? []).map((qname) =>
@@ -1229,6 +1321,9 @@ class Generator {
           ...(derivation.simpleTypes ?? []).map((member) => this.simpleInfoOfNode(member, context)),
         ];
         const literals = [...new Set(members.flatMap((member) => member.literals ?? []))];
+        if (members.some((member) => member.list === true)) {
+          return { category: "string" };
+        }
         const isEnum = (member: SimpleInfo): boolean =>
           member.category === "string" && (member.literals?.length ?? 0) > 0;
         if (members.length > 0 && members.every(isEnum)) {

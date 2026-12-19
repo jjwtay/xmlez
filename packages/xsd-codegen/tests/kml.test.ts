@@ -116,7 +116,8 @@ export interface Kml extends KmlType {`);
             id: "p1",
             name: "Start",
             visibility: true,
-            AbstractGeometryGroup: { kind: "Point", coordinates: "-122.08,37.42,0" },
+            // <coordinates> is a space-separated list of tuples.
+            AbstractGeometryGroup: { kind: "Point", coordinates: ["-122.08,37.42,0"] },
           },
           { kind: "Folder", name: "Empty" },
         ],

@@ -3,7 +3,9 @@ export type ScalarType =
   | { readonly kind: "number" }
   | { readonly kind: "boolean" }
   /** String literals, optionally also accepting any number (`number | "unbounded"`). */
-  | { readonly kind: "enum"; readonly values: readonly string[]; readonly allowNumber: boolean };
+  | { readonly kind: "enum"; readonly values: readonly string[]; readonly allowNumber: boolean }
+  /** A whitespace-separated list of values, such as `"1 2 3"` (XSD's list types). */
+  | { readonly kind: "tokens"; readonly item: ScalarType };
 
 export type ValueType = ScalarType | { readonly kind: "object"; readonly name: string };
 
