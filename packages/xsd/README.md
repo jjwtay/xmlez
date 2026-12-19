@@ -184,24 +184,28 @@ with spaces or special characters is a JSON string: `doc="Some text"`.
 | `@xsdImport <uri> [location]`     | holder                 | An `xs:import`                                                                           |
 | `@xsdAppinfo <text>`              | holder                 | An `xs:appinfo`                                                                          |
 | `@xsdElement name=… k=v …`        | holder                 | A global element with no type of its own in TypeScript (`type=""`: no type)              |
+| `@xsdAttribute name=… k=v …`      | holder                 | A global attribute: `type` or `simpleType`, `default`, `fixed`, `doc`                    |
 | `@xsdElement k=v …`               | type                   | The type is a global element: `type`, `substitutionGroup`, `abstract`, `default` …       |
 | `@xsdComplexType <QName>`         | type                   | The complex type's name                                                                  |
 | `@xsdContent <model>`             | type                   | The content model, in the grammar below                                                  |
 | `@xsdRestriction <QName>`         | type or alias          | Derives by restriction from the base                                                     |
-| `@xsdAnonymous`                   | type                   | Written inline where it is used                                                          |
+| `@xsdAnonymous`                   | type or alias          | Written inline where it is used (an alias, where `simpleType=` names it)                 |
 | `@xsdWrapper`                     | type                   | TypeScript only (no schema component); uses of it mean its base                          |
 | `@xsdAttributes k=v …`            | holder, type, property | Schema, type (`abstract`, `mixed` …), attribute or element (`type`, `default`, `form` …) |
 | `@xsdAttributeGroup <QName>`      | attribute property     | The attribute belongs to this attribute group                                            |
+| `@xsdAttributeGroupDef <QName>`   | type                   | The type's attributes define the attribute group (it is not a complex type)              |
 | `@xsdSimpleType <QName>`          | alias                  | The simple type's name                                                                   |
 | `@xsdEnumeration`                 | alias                  | With `@xsdRestriction`: the union's values are its enumeration                           |
 | `@xsdFacets k=v …`                | alias                  | Facets, such as `minInclusive=0 pattern="[a-z]+"`                                        |
 | `@xsdList <QName>`                | alias                  | An `xs:list` of the item type                                                            |
+| `@xsdListItem <alias>`            | alias                  | An `xs:list` of an inline item type, from an `@xsdAnonymous` alias                       |
 | `@xsdUnion <QName …>`             | alias                  | An `xs:union` of the member types                                                        |
+| `@xsdUnionMember <alias>`         | alias                  | An inline member of the union, from an `@xsdAnonymous` alias (repeatable)                |
 
 `@xsdContent` writes a content model:
 
 ```text
-particle = model | "ref" QName occurs? | "element" property occurs? | "any" attrs? occurs?
+particle = model | "ref" QName occurs? | "element" name attrs? occurs? | "any" attrs? occurs?
 model    = ("sequence" | "choice" | "all") occurs? doc? "(" [particle {"," particle}] ")"
 occurs   = "{" min "," (max | "*") "}"
 attrs    = "[" key=value {" " key=value} "]"
@@ -209,7 +213,11 @@ attrs    = "[" key=value {" " key=value} "]"
 
 For example `sequence(ref kml:name{0,1}, choice "Docs." (ref kml:Point,
 ref kml:Polygon), element icon{0,*}, any[namespace=##other processContents=lax]{0,*})`.
-`element` names a property, whose tags give the local element's type.
+`element` names a property, whose tags give the local element's type; with
+attributes (`element extra[type=xs:int default=2]`) it describes a local
+element that has no property of its own, such as one inside mixed content. An
+`all` group must be a type's whole content. Attributes, elements and text can
+name an `@xsdAnonymous` alias with `simpleType=` for an inline simple type.
 `formatContent`, `parseContent`, `formatAttributes`, `parseAttributes` and
 `quote` read and write this syntax. Unknown attributes, unknown prefixes and
 malformed tags are reported as warnings.

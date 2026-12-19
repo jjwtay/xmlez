@@ -53,6 +53,13 @@ new XMLParser({
 It also makes the normalizations every adapter makes: CDATA and adjacent text
 are merged into one `#text` node.
 
+A DOCTYPE's internal subset may declare `#FIXED` attribute defaults and
+parameter entities (`<!ENTITY % p "">`), which fast-xml-validator 1.4 and
+fast-xml-parser 5.12 reject. The adapter blanks unused parameter entity
+declarations, and validates `#FIXED` defaults as plain defaults, so such
+documents (the W3C XML Signature schema, for one) are read. A document that
+references a parameter entity (`%p;`) is still an error.
+
 Malformed XML throws `XmlParseError`. The message includes the line and
 column, and `cause` holds the original fast-xml-validator error:
 

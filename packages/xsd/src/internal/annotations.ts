@@ -62,7 +62,14 @@ export type ContentParticle =
       readonly particles: readonly ContentParticle[];
     }
   | { readonly kind: "ref"; readonly name: string; readonly occurs: Occurs }
-  | { readonly kind: "element"; readonly property: string; readonly occurs: Occurs }
+  | {
+      readonly kind: "element";
+      /** A property of the type; or, with attributes, a local element's name. */
+      readonly property: string;
+      /** For an element without a property: `type`, `default`, `doc` … */
+      readonly attributes: ReadonlyMap<string, string>;
+      readonly occurs: Occurs;
+    }
   | {
       readonly kind: "any";
       readonly attributes: ReadonlyMap<string, string>;
@@ -112,6 +119,30 @@ export function parseContent(text: string): ContentParticle | string {
     return { min, max };
   };
 
+  /** Optional `[key=value …]`. */
+  const bracketed = (): ReadonlyMap<string, string> => {
+    if (peek() !== "[") {
+      return new Map();
+    }
+    next();
+    const parts: string[] = [];
+    while (peek() !== "]" && peek() !== undefined) {
+      parts.push(next() ?? "");
+    }
+    expect("]");
+    const parsed = parseAttributes(
+      parts.reduce(
+        (joined, part) =>
+          joined === "" || joined.endsWith("=") ? joined + part : `${joined} ${part}`,
+        "",
+      ),
+    );
+    if (typeof parsed === "string") {
+      throw new SyntaxError(parsed);
+    }
+    return parsed;
+  };
+
   const particle = (): ContentParticle => {
     const word = next();
     switch (word) {
@@ -144,31 +175,14 @@ export function parseContent(text: string): ContentParticle | string {
         if (name === undefined || /^[(){}[\],*"]/.test(name)) {
           throw new SyntaxError(`Expected a name after "${word}" but found ${describe(name)}`);
         }
-        return word === "ref"
-          ? { kind: "ref", name, occurs: occurs() }
-          : { kind: "element", property: name, occurs: occurs() };
+        if (word === "ref") {
+          return { kind: "ref", name, occurs: occurs() };
+        }
+        const attributes = bracketed();
+        return { kind: "element", property: name, attributes, occurs: occurs() };
       }
       case "any": {
-        let attributes: ReadonlyMap<string, string> = new Map();
-        if (peek() === "[") {
-          next();
-          const parts: string[] = [];
-          while (peek() !== "]" && peek() !== undefined) {
-            parts.push(next() ?? "");
-          }
-          expect("]");
-          const parsed = parseAttributes(
-            parts.reduce(
-              (joined, part) =>
-                joined === "" || joined.endsWith("=") ? joined + part : `${joined} ${part}`,
-              "",
-            ),
-          );
-          if (typeof parsed === "string") {
-            throw new SyntaxError(parsed);
-          }
-          attributes = parsed;
-        }
+        const attributes = bracketed();
         return { kind: "any", attributes, occurs: occurs() };
       }
       default:
@@ -191,6 +205,10 @@ function describe(token: string | undefined): string {
   return token === undefined ? "the end" : `"${token}"`;
 }
 
+function formatBracketed(attributes: ReadonlyMap<string, string>): string {
+  return attributes.size === 0 ? "" : `[${formatAttributes([...attributes])}]`;
+}
+
 function formatOccurs({ min, max }: Occurs): string {
   return min === 1 && max === 1 ? "" : `{${min},${max === undefined ? "*" : max}}`;
 }
@@ -207,10 +225,8 @@ export function formatContent(particle: ContentParticle): string {
     case "ref":
       return `ref ${particle.name}${formatOccurs(particle.occurs)}`;
     case "element":
-      return `element ${particle.property}${formatOccurs(particle.occurs)}`;
+      return `element ${particle.property}${formatBracketed(particle.attributes)}${formatOccurs(particle.occurs)}`;
     case "any":
-      return `any${
-        particle.attributes.size === 0 ? "" : `[${formatAttributes([...particle.attributes])}]`
-      }${formatOccurs(particle.occurs)}`;
+      return `any${formatBracketed(particle.attributes)}${formatOccurs(particle.occurs)}`;
   }
 }

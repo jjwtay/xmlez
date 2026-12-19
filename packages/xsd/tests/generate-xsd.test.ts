@@ -387,6 +387,159 @@ export interface Note {
 `);
   });
 
+  it("writes all groups", async () => {
+    const result = await generateFrom(`
+/**
+ * @xmlRoot a
+ * @xsdElement
+ * @xsdContent all(element b, element c{0,1})
+ */
+export interface A {
+  /** @xmlKind */
+  kind: "a";
+  b: string;
+  c?: string;
+}`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents[0]?.xml).toContain(`    <xs:complexType>
+      <xs:all>
+        <xs:element name="b" type="xs:string"/>
+        <xs:element name="c" type="xs:string" minOccurs="0"/>
+      </xs:all>
+    </xs:complexType>`);
+  });
+
+  it("writes local elements described in @xsdContent", async () => {
+    const result = await generateFrom(`
+/**
+ * @xmlRoot a
+ * @xsdElement
+ * @xsdContent sequence(element b, element extra[type=xs:int default=2 doc="Not in TypeScript."]{0,1})
+ */
+export interface A {
+  /** @xmlKind */
+  kind: "a";
+  b: string;
+}`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents[0]?.xml).toContain(`        <xs:element name="b" type="xs:string"/>
+        <xs:element name="extra" type="xs:int" minOccurs="0" default="2">
+          <xs:annotation>
+            <xs:documentation>Not in TypeScript.</xs:documentation>
+          </xs:annotation>
+        </xs:element>`);
+  });
+
+  it("writes global attributes, attribute groups and inline simple types", async () => {
+    const result = await generateFrom(`
+/**
+ * @xsdSchema g.xsd
+ * @xsdTargetNamespace urn:g g
+ * @xsdAttribute name=lang simpleType=LangValue doc="A language."
+ * @xsdAttribute name=base type=xs:anyURI
+ */
+export interface GSchema {}
+
+/**
+ * Attributes for everything.
+ *
+ * @xsdAttributeGroupDef g:common
+ */
+export interface Common {
+  /**
+   * @xmlAttribute
+   * @xsdAttributes ref=g:lang
+   */
+  lang?: string;
+  /**
+   * @xmlAttribute
+   * @xsdAttributes simpleType=Size
+   */
+  size?: "s" | "m";
+}
+
+/**
+ * @xsdAnonymous
+ * @xsdUnion xs:language
+ * @xsdUnionMember Empty
+ */
+export type LangValue = string;
+
+/**
+ * @xsdAnonymous
+ * @xsdRestriction xs:string
+ * @xsdEnumeration
+ */
+export type Empty = "";
+
+/**
+ * @xsdAnonymous
+ * @xsdRestriction xs:token
+ * @xsdEnumeration
+ */
+export type Size = "s" | "m";
+
+/**
+ * @xsdSimpleType g:dates
+ * @xsdList xs:date
+ */
+export type Dates = readonly string[];
+
+/**
+ * @xsdSimpleType g:codes
+ * @xsdListItem Size
+ */
+export type Codes = readonly Size[];
+`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents[0]?.xml).toBe(`<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:g" xmlns:g="urn:g">
+  <xs:attribute name="lang">
+    <xs:annotation>
+      <xs:documentation>A language.</xs:documentation>
+    </xs:annotation>
+    <xs:simpleType>
+      <xs:union memberTypes="xs:language">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value=""/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:union>
+    </xs:simpleType>
+  </xs:attribute>
+  <xs:attribute name="base" type="xs:anyURI"/>
+  <xs:attributeGroup name="common">
+    <xs:annotation>
+      <xs:documentation>Attributes for everything.</xs:documentation>
+    </xs:annotation>
+    <xs:attribute ref="g:lang"/>
+    <xs:attribute name="size">
+      <xs:simpleType>
+        <xs:restriction base="xs:token">
+          <xs:enumeration value="s"/>
+          <xs:enumeration value="m"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:attributeGroup>
+  <xs:simpleType name="dates">
+    <xs:list itemType="xs:date"/>
+  </xs:simpleType>
+  <xs:simpleType name="codes">
+    <xs:list>
+      <xs:simpleType>
+        <xs:restriction base="xs:token">
+          <xs:enumeration value="s"/>
+          <xs:enumeration value="m"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:list>
+  </xs:simpleType>
+</xs:schema>
+`);
+  });
+
   it("reports annotations it cannot read", async () => {
     const result = await generateFrom(`
 /**
@@ -442,5 +595,28 @@ describe("annotation values", () => {
     expect(content).not.toMatch(/\s@|\*\//);
     const parsed = parseContent(content);
     expect(typeof parsed !== "string" && parsed.kind === "sequence" && parsed.doc).toBe(value);
+  });
+
+  it("reads and writes element attributes in content models", () => {
+    const text = 'sequence(element a[type=p:T default="x y"]{0,1}, element b)';
+    const parsed = parseContent(text);
+    expect(parsed).toEqual({
+      kind: "sequence",
+      occurs: { min: 1, max: 1 },
+      doc: undefined,
+      particles: [
+        {
+          kind: "element",
+          property: "a",
+          attributes: new Map([
+            ["type", "p:T"],
+            ["default", "x y"],
+          ]),
+          occurs: { min: 0, max: 1 },
+        },
+        { kind: "element", property: "b", attributes: new Map(), occurs: { min: 1, max: 1 } },
+      ],
+    });
+    expect(typeof parsed === "string" ? parsed : formatContent(parsed)).toBe(text);
   });
 });

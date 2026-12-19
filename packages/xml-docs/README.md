@@ -373,7 +373,8 @@ the files, not only those reachable from an `@xmlRoot`:
   namespace, `base` (the type it extends), `isClass`, `doc` (its JSDoc text)
   and `annotations`;
 - `aliases`: exported aliases of scalar types, such as
-  `type Format = "hardcover" | "paperback"`;
+  `type Format = "hardcover" | "paperback"`; string literals keep the order
+  they are written in;
 - `roots`: the `@xmlRoot` names, by type.
 
 A field records the type that declares it (`declaredBy`), the alias its type

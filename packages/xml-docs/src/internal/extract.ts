@@ -5,9 +5,11 @@ import {
   isClassDeclaration,
   isInterfaceDeclaration,
   isIntersectionTypeNode,
+  isLiteralTypeNode,
   isParenthesizedTypeNode,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
+  isStringLiteral as isStringLiteralNode,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeOperatorNode,
@@ -137,6 +139,13 @@ function scalarOf(type: Type): ScalarType | undefined {
   return undefined;
 }
 
+/** The type written on a property, if any. */
+function typeNodeOf(node: Node): TypeNode | undefined {
+  return isPropertySignatureDeclaration(node) || isPropertyDeclaration(node)
+    ? node.type
+    : undefined;
+}
+
 /** Tags that may appear on at most one property of a type. */
 function singletonTagOf(field: FieldModel): string | undefined {
   switch (field.kind) {
@@ -227,6 +236,60 @@ export function extract(
 
   const declarationOf = (symbol: TsSymbol): DeclarationNode | undefined =>
     symbol.declarations[0]?.resolve(project);
+
+  /**
+   * The string literals of a type as written, following aliases: the checker
+   * orders union members by when each literal type was first created.
+   */
+  const literalOrder = (typeNode: TypeNode | undefined, depth = 0): string[] => {
+    if (typeNode === undefined || depth > 16) {
+      return [];
+    }
+    if (isParenthesizedTypeNode(typeNode) || isTypeOperatorNode(typeNode)) {
+      return literalOrder(typeNode.type, depth);
+    }
+    if (isArrayTypeNode(typeNode)) {
+      return literalOrder(typeNode.elementType, depth);
+    }
+    if (isUnionTypeNode(typeNode)) {
+      return typeNode.types.flatMap((member) => literalOrder(member, depth));
+    }
+    if (isLiteralTypeNode(typeNode)) {
+      return isStringLiteralNode(typeNode.literal) ? [typeNode.literal.text] : [];
+    }
+    if (isTypeReferenceNode(typeNode)) {
+      let symbol = checker.getSymbolAtLocation(typeNode.typeName);
+      if (symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0) {
+        symbol = checker.getAliasedSymbol(symbol);
+      }
+      const declaration = symbol === undefined ? undefined : declarationOf(symbol);
+      if (declaration !== undefined && isTypeAliasDeclaration(declaration)) {
+        return literalOrder(declaration.type, depth + 1);
+      }
+      // `Array<T>`, `ReadonlyArray<T>`
+      return literalOrder(typeNode.typeArguments?.[0], depth + 1);
+    }
+    return [];
+  };
+
+  /** A scalar whose string literals are in source order, when its type node is known. */
+  const literalsInSourceOrder = (
+    scalar: ScalarType,
+    typeNode: TypeNode | undefined,
+  ): ScalarType => {
+    if (scalar.kind === "tokens") {
+      return { ...scalar, item: literalsInSourceOrder(scalar.item, typeNode) };
+    }
+    if (scalar.kind !== "enum") {
+      return scalar;
+    }
+    const order = literalOrder(typeNode);
+    const position = (value: string): number => {
+      const index = order.indexOf(value);
+      return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+    };
+    return { ...scalar, values: scalar.values.toSorted((a, b) => position(a) - position(b)) };
+  };
 
   /** Checks that a named object type can be imported by generated code, then queues it. */
   const requireNamedType = (type: Type, node: Node): string | undefined => {
@@ -352,7 +415,7 @@ export function extract(
     }
     const scalar = scalarOf(type);
     if (scalar !== undefined) {
-      return scalar;
+      return literalsInSourceOrder(scalar, typeNodeOf(node));
     }
     if (isObject(type)) {
       const name = requireNamedType(type, node);
@@ -693,7 +756,9 @@ export function extract(
       case "xmlAttribute":
       case "xmlText": {
         const item = arrayElementOf(type);
-        const scalar = item === undefined ? scalarOf(type) : tokensOf(item);
+        const read = item === undefined ? scalarOf(type) : tokensOf(item);
+        const scalar =
+          read === undefined ? undefined : literalsInSourceOrder(read, typeNodeOf(node));
         if (scalar === undefined) {
           report(node, `@${kind} ${SCALAR_REQUIREMENT}`);
           return undefined;
@@ -1004,7 +1069,8 @@ export function extract(
       if (!isTypeLiteralNode(typeNode) && !isIntersectionTypeNode(typeNode)) {
         const type = checker.getDeclaredTypeOfSymbol(symbol);
         const item = arrayElementOf(type);
-        const scalar = item === undefined ? scalarOf(type) : tokensOf(item);
+        const read = item === undefined ? scalarOf(type) : tokensOf(item);
+        const scalar = read === undefined ? undefined : literalsInSourceOrder(read, statement.type);
         if (scalar !== undefined) {
           aliases.push({
             name: symbol.name,

@@ -36,9 +36,11 @@ export function components(set: SchemaSet): Record<string, unknown> {
           ? [{ namespace: item.namespace, location: item.schemaLocation }]
           : [],
       ),
-      annotations: schema.content.flatMap((item) =>
-        item.kind === "annotation" ? [annotation(item)] : [],
-      ),
+      // The schema's annotations are compared as one: its holder has one comment.
+      annotation: annotation({
+        kind: "annotation",
+        items: schema.content.flatMap((item) => (item.kind === "annotation" ? item.items : [])),
+      }),
     };
   }
   const canon = new Canonical(set);
@@ -64,19 +66,43 @@ export function components(set: SchemaSet): Record<string, unknown> {
   return result;
 }
 
-function text(nodes: readonly XmlNode[] | undefined): string {
+/** All text inside the nodes, nested elements (such as XHTML) included. */
+function textOf(nodes: readonly XmlNode[] | undefined): string {
   return (nodes ?? [])
-    .map((node) => ("#text" in node ? String(node["#text"]) : ""))
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
+    .map((node) => {
+      if ("#text" in node) {
+        return String(node["#text"]);
+      }
+      const children = Object.entries(node).find(([key]) => key !== ":@")?.[1];
+      return Array.isArray(children) ? textOf(children) : "";
+    })
+    .join("");
 }
 
+function text(nodes: readonly XmlNode[] | undefined): string {
+  return textOf(nodes).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * An annotation's appinfo and its documentation. The `<documentation>`
+ * elements of one annotation are compared as one text: TypeScript has one
+ * comment for them.
+ */
 function annotation(node: Annotation | undefined): unknown {
   if (node === undefined) {
     return undefined;
   }
-  return node.items.map((item) => ({ [item.kind]: text(item.content) }));
+  const docs = node.items.filter((item) => item.kind === "documentation");
+  const documentation = docs
+    .map((item) => text(item.content))
+    .filter((doc) => doc !== "")
+    .join(" ");
+  return [
+    ...node.items
+      .filter((item) => item.kind === "appinfo")
+      .map((item) => ({ appinfo: text(item.content) })),
+    ...(documentation === "" ? [] : [{ documentation }]),
+  ];
 }
 
 class Canonical {

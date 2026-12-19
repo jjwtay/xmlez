@@ -967,6 +967,77 @@ describe.each(["interface", "type", "class"] as const)(
   },
 );
 
+describe("roundTrip declarations", () => {
+  it("tags global attributes, attribute groups and inline simple types", async () => {
+    const xsd = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:g="urn:g" targetNamespace="urn:g">
+  <xs:attribute name="lang">
+    <xs:annotation><xs:documentation>A language.</xs:documentation></xs:annotation>
+    <xs:simpleType>
+      <xs:union memberTypes="xs:language">
+        <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value=""/></xs:restriction></xs:simpleType>
+      </xs:union>
+    </xs:simpleType>
+  </xs:attribute>
+  <xs:attributeGroup name="common">
+    <xs:attribute ref="g:lang"/>
+    <xs:attribute name="size">
+      <xs:simpleType><xs:restriction base="xs:token"><xs:enumeration value="s"/><xs:enumeration value="m"/></xs:restriction></xs:simpleType>
+    </xs:attribute>
+  </xs:attributeGroup>
+</xs:schema>`;
+    const { code } = generateTypes(await schemaSet(xsd), { roundTrip: true });
+    expect(code).toContain(` * @xsdSchema main.xsd
+ * @xsdTargetNamespace urn:g g
+ * @xsdAttribute name=lang simpleType=LangSimpleType doc="A language."`);
+    expect(code).toContain(`/**
+ * @xsdAnonymous
+ * @xsdUnion xs:language
+ * @xsdUnionMember LangSimpleTypeMember
+ */
+export type LangSimpleType = string;`);
+    expect(code).toContain(`/**
+ * @xsdAnonymous
+ * @xsdRestriction xs:string
+ * @xsdEnumeration
+ */
+export type LangSimpleTypeMember = "";`);
+    expect(code).toContain(`/** @xsdAttributeGroupDef g:common */
+export interface Common {
+  /**
+   * A language.
+   *
+   * @xmlAttribute
+   * @xmlNamespace urn:g g
+   * @xsdAttributes ref=g:lang
+   */
+  readonly lang?: string;
+  /**
+   * @xmlAttribute
+   * @xsdAttributes simpleType=CommonSizeSimpleType
+   */
+  readonly size?: "s" | "m";
+}`);
+  });
+});
+
+describe("names", () => {
+  it("does not shadow the globals that generated code uses", async () => {
+    const xsd = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:t="urn:t" targetNamespace="urn:t">
+  <xs:element name="Object" type="t:Record"/>
+  <xs:complexType name="Record">
+    <xs:sequence><xs:element name="Readonly" type="xs:string"/></xs:sequence>
+    <xs:anyAttribute processContents="lax"/>
+  </xs:complexType>
+</xs:schema>`;
+    for (const style of ["interface", "type", "class"] as const) {
+      const { code } = generateTypes(await schemaSet(xsd), { style });
+      expect(code).not.toMatch(/(class|interface|type) (Object|Record|Readonly)\b/);
+      const project = await createTestProject({ "model.ts": code });
+      expect(project.typeErrors(["model.ts"])).toEqual([]);
+    }
+  });
+});
+
 describe("roundTrip", () => {
   it("records what the declarations cannot say in @xsd* tags", async () => {
     const { code } = generateTypes(await schemaSet(LIBRARY_XSD), { roundTrip: true });

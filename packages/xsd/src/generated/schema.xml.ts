@@ -366,7 +366,7 @@ function readAny(element: XmlElement, path: string, scope: Scope): $model.Any {
   const v2 = attribute(element, "namespace", path, scalarString);
   const v3 = attribute(element, "notNamespace", path, scalarString);
   const v4 = attribute(element, "notQName", path, scalarString);
-  const v5 = attribute(element, "processContents", path, scalarEnum(["lax","skip","strict"]));
+  const v5 = attribute(element, "processContents", path, scalarEnum(["skip","lax","strict"]));
   const v6 = attribute(element, "minOccurs", path, scalarNumber);
   const v7 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]));
   const v8 = otherAttributes(element, ["id","namespace","notNamespace","notQName","processContents","minOccurs","maxOccurs"]);
@@ -423,7 +423,7 @@ function readAnyAttribute(element: XmlElement, path: string, scope: Scope): $mod
   const v2 = attribute(element, "namespace", path, scalarString);
   const v3 = attribute(element, "notNamespace", path, scalarString);
   const v4 = attribute(element, "notQName", path, scalarString);
-  const v5 = attribute(element, "processContents", path, scalarEnum(["lax","skip","strict"]));
+  const v5 = attribute(element, "processContents", path, scalarEnum(["skip","lax","strict"]));
   const v6 = otherAttributes(element, ["id","namespace","notNamespace","notQName","processContents"]);
   const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation);
   return {
@@ -1326,7 +1326,7 @@ function writeEnumeration(value: $model.Enumeration, name: string): XmlElement {
 
 function readExplicitTimezone(element: XmlElement, path: string, scope: Scope): $model.ExplicitTimezone {
   const v1 = attribute(element, "id", path, scalarString);
-  const v2 = required(attribute(element, "value", path, scalarEnum(["optional","prohibited","required"])), path + "/@value");
+  const v2 = required(attribute(element, "value", path, scalarEnum(["optional","required","prohibited"])), path + "/@value");
   const v3 = attribute(element, "fixed", path, scalarBoolean);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation);
@@ -1988,7 +1988,7 @@ function writeNotation(value: $model.Notation, name: string): XmlElement {
 
 function readOpenContent(element: XmlElement, path: string, scope: Scope): $model.OpenContent {
   const v1 = attribute(element, "id", path, scalarString);
-  const v2 = attribute(element, "mode", path, scalarEnum(["interleave","none","suffix"]));
+  const v2 = attribute(element, "mode", path, scalarEnum(["none","interleave","suffix"]));
   const v3 = otherAttributes(element, ["id","mode"]);
   const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}any", readAny);
@@ -2831,7 +2831,7 @@ function writeUnique(value: $model.Unique, name: string): XmlElement {
 
 function readWhiteSpace(element: XmlElement, path: string, scope: Scope): $model.WhiteSpace {
   const v1 = attribute(element, "id", path, scalarString);
-  const v2 = required(attribute(element, "value", path, scalarEnum(["collapse","preserve","replace"])), path + "/@value");
+  const v2 = required(attribute(element, "value", path, scalarEnum(["preserve","replace","collapse"])), path + "/@value");
   const v3 = attribute(element, "fixed", path, scalarBoolean);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation);

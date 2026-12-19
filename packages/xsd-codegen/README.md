@@ -210,7 +210,9 @@ XML names that are not identifiers are camel-cased (`first-name` →
 `firstName`), and properties that would clash are renamed (an element `id`
 beside an attribute `id` becomes `idElement`; `kind` becomes `kindValue`). The
 original names are kept in the tags. Element declarations take the plain name
-when an element and a type share one; the type gets a `Type` suffix.
+when an element and a type share one; the type gets a `Type` suffix. Names
+of globals that the generated code uses, such as `Object`, `Record` and `Map`,
+get a suffix too (an element `Object` becomes `ObjectElement`).
 
 ## Diagnostics
 
@@ -275,8 +277,25 @@ The [OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd),
 with the Atom schema it imports, generates without errors, and the xml-docs
 parser generated from the result reads KML documents, `<atom:author>`
 included. With xAL (which KML also imports) available too, the whole set
-generates without a single warning. With `roundTrip`, in each of the three
-styles, `generateXsd` writes KML and Atom back with the same components:
-every element, type, attribute group and simple type, compared by resolved
-names, content models, occurrences, attributes, facets and documentation.
-Enumeration order, comments and prefixes are not kept.
+generates without a single warning.
+
+With `roundTrip`, in each of the three styles, `generateXsd` writes these
+schemas back with the same components, and the declarations type-check and
+generate an xml-docs parser:
+
+- [OGC KML 2.2](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd) with Atom
+- [GPX 1.1](https://www.topografix.com/GPX/1/1/gpx.xsd)
+- [Maven POM 4.0.0](https://maven.apache.org/xsd/maven-4.0.0.xsd) (`xs:all`,
+  `anyAttribute`)
+- [Sitemaps 0.9](https://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd)
+  (unions of inline types)
+- [W3C XML Signature](https://www.w3.org/TR/xmldsig-core/xmldsig-core-schema.xsd)
+  (mixed content, a DTD with entities)
+- [W3C `xml:` attributes](https://www.w3.org/2001/xml.xsd) (global attributes,
+  an attribute group; it declares no elements, so there is no parser)
+
+Every element, type, attribute, attribute group and simple type is compared
+by resolved names, content models, occurrences, attributes, facets and
+documentation. Comments and prefixes are not kept; several `<documentation>`
+elements (and the `source` and `xml:lang` they carry) become one comment, and
+named model groups (`xs:group`) are written inline.

@@ -23,6 +23,7 @@ import {
 
 import { buildSchema } from "../generated/schema.xml.js";
 import type {
+  AllParticle,
   Annotation,
   AnyAttribute,
   Attribute,
@@ -79,6 +80,7 @@ const TYPE_KEYS = new Set(["abstract", "final", "block", "mixed"]);
 const ELEMENT_KEYS = new Set([
   "name",
   "type",
+  "simpleType",
   "substitutionGroup",
   "default",
   "fixed",
@@ -89,7 +91,8 @@ const ELEMENT_KEYS = new Set([
   "form",
   "doc",
 ]);
-const ATTRIBUTE_KEYS = new Set(["type", "use", "default", "fixed", "form", "ref"]);
+const ATTRIBUTE_KEYS = new Set(["type", "simpleType", "use", "default", "fixed", "form", "ref"]);
+const GLOBAL_ATTRIBUTE_KEYS = new Set(["name", "type", "simpleType", "default", "fixed", "doc"]);
 const SCHEMA_KEYS = new Set([
   "elementFormDefault",
   "attributeFormDefault",
@@ -199,6 +202,13 @@ class Writer {
     }
     this.document(this.mainNamespace);
 
+    // Groups with a definition are written from it, not from where they are used.
+    for (const type of this.model.types) {
+      const definition = tag(type.annotations, "xsdAttributeGroupDef");
+      if (definition !== undefined) {
+        this.attributeGroups.add(groupKey(this.resolve(definition, `type ${type.name}`)));
+      }
+    }
     for (const type of this.model.types) {
       this.writeType(type);
     }
@@ -390,6 +400,32 @@ class Writer {
         document.imports.push({ namespace, location });
       }
     }
+    for (const text of tags(holder.annotations, "xsdAttribute")) {
+      const context = `schema ${document.location}`;
+      const parsed = this.parse(text, GLOBAL_ATTRIBUTE_KEYS, context);
+      const name = parsed.get("name");
+      if (name === undefined) {
+        this.warn(`${context}: @xsdAttribute needs a name`);
+        continue;
+      }
+      const type = parsed.get("type");
+      const inline = parsed.get("simpleType");
+      document.content.push({
+        kind: "attribute",
+        name,
+        ...optional(
+          "type",
+          type === undefined || type === "" ? undefined : this.rewrite(type, document, context),
+        ),
+        ...optional("default", parsed.get("default")),
+        ...optional("fixed", parsed.get("fixed")),
+        ...optional("annotation", annotationOf(parsed.get("doc"))),
+        ...optional(
+          "simpleType",
+          inline === undefined ? undefined : this.inlineSimpleType(inline, document, context),
+        ),
+      });
+    }
     for (const text of tags(holder.annotations, "xsdElement")) {
       const context = `schema ${document.location}`;
       const parsed = this.parse(text, ELEMENT_KEYS, context);
@@ -487,6 +523,11 @@ class Writer {
   }
 
   private writeType(type: TypeModel): void {
+    const groupDefinition = tag(type.annotations, "xsdAttributeGroupDef");
+    if (groupDefinition !== undefined) {
+      this.writeAttributeGroup(type, groupDefinition);
+      return;
+    }
     if (this.isSkipped(type)) {
       return;
     }
@@ -525,6 +566,38 @@ class Writer {
     }
   }
 
+  /** An attribute group defined by a type's attributes. */
+  private writeAttributeGroup(type: TypeModel, qname: string): void {
+    const context = `type ${type.name}`;
+    const name = this.resolve(qname, context);
+    const document = this.document(name.namespace);
+    const anyAttribute = this.anyAttribute(type.fields, context);
+    document.content.push({
+      kind: "attributeGroup",
+      name: name.local,
+      ...optional("annotation", annotationOf(type.doc)),
+      attributes: this.attributeDeclarations(type.fields, document, context),
+      ...optional("anyAttribute", anyAttribute),
+    });
+  }
+
+  /** A simple type written inline from an `@xsdAnonymous` alias. */
+  private inlineSimpleType(
+    aliasName: string,
+    document: DocumentBuilder,
+    context: string,
+  ): SimpleType | undefined {
+    const alias = this.aliases.get(aliasName);
+    if (alias === undefined) {
+      this.warn(`${context}: simple type "${aliasName}" is not an exported type alias`);
+      return undefined;
+    }
+    return {
+      ...this.simpleType(alias.type, alias.annotations, document, `type ${alias.name}`),
+      ...optional("annotation", annotationOf(alias.doc)),
+    };
+  }
+
   private elementDeclaration(
     name: string,
     attributes: ReadonlyMap<string, string>,
@@ -543,6 +616,9 @@ class Writer {
     const flag = (key: string): boolean | undefined =>
       text(key) === undefined ? undefined : text(key) === "true";
     const annotation = annotationOf(text("doc") ?? doc);
+    const inline = text("simpleType");
+    const simpleType =
+      inline === undefined ? undefined : this.inlineSimpleType(inline, document, context);
     const element: Element = {
       kind: "element",
       name,
@@ -559,6 +635,7 @@ class Writer {
       ...(content === undefined
         ? {}
         : { typeDefinition: this.complexType(content, document, false) }),
+      ...optional("typeDefinition", simpleType),
     };
     return element;
   }
@@ -702,7 +779,7 @@ class Writer {
       }
       const name = this.resolve(group.name, context);
       result.push({ kind: "attributeGroup", ref: this.write(name, document) });
-      const key = `${name.namespace ?? ""} ${name.local}`;
+      const key = groupKey(name);
       if (!this.attributeGroups.has(key)) {
         this.attributeGroups.add(key);
         const home = this.document(name.namespace);
@@ -750,7 +827,6 @@ class Writer {
         kind: "attribute",
         ref: ref === undefined ? field.xmlName : this.rewrite(ref, document, where),
         ...(field.optional ? {} : { use: "required" }),
-        ...optional("annotation", annotation),
       };
     }
     const qualified = field.namespace !== undefined;
@@ -780,7 +856,12 @@ class Writer {
   }
 
   private anyAttribute(fields: readonly FieldModel[], context: string): AnyAttribute | undefined {
-    const field = fields.find((candidate) => candidate.kind === "anyAttribute");
+    // One that came from an attribute group belongs to the group.
+    const field = fields.find(
+      (candidate) =>
+        candidate.kind === "anyAttribute" &&
+        tag(candidate.annotations, "xsdAttributeGroup") === undefined,
+    );
     if (field === undefined) {
       return undefined;
     }
@@ -816,6 +897,21 @@ class Writer {
         this.warn(`${context}: @xsdContent: ${parsed}`);
         return undefined;
       }
+      if (parsed.kind === "all") {
+        return {
+          kind: "all",
+          ...occursAttributes(parsed.occurs),
+          ...optional("annotation", annotationOf(parsed.doc)),
+          particles: parsed.particles.flatMap((child): AllParticle[] => {
+            const written = this.contentParticle(child, type, document, context);
+            if (written.kind === "sequence" || written.kind === "choice") {
+              this.warn(`${context}: @xsdContent: an all group holds only elements and any`);
+              return [];
+            }
+            return [written];
+          }),
+        };
+      }
       const particle = this.contentParticle(parsed, type, document, context);
       return particle.kind === "element" || particle.kind === "any"
         ? { kind: "sequence", particles: [particle] }
@@ -843,6 +939,8 @@ class Writer {
           ),
         };
       case "all":
+        // Only a type's whole content can be an all group.
+        this.warn(`${context}: @xsdContent: an all group must be the whole content`);
         return {
           kind: "sequence",
           ...occursAttributes(particle.occurs),
@@ -857,6 +955,12 @@ class Writer {
           ...occursAttributes(particle.occurs),
         };
       case "element": {
+        if (particle.attributes.size > 0) {
+          return {
+            ...this.describedElement(particle.property, particle.attributes, document, context),
+            ...occursAttributes(particle.occurs),
+          };
+        }
         const field = type.fields.find((candidate) => candidate.property === particle.property);
         if (field === undefined || (field.kind !== "element" && field.kind !== "typed")) {
           this.warn(
@@ -958,6 +1062,41 @@ class Writer {
     }
   }
 
+  /** A local element described entirely by its attributes in `@xsdContent`. */
+  private describedElement(
+    name: string,
+    attributes: ReadonlyMap<string, string>,
+    document: DocumentBuilder,
+    context: string,
+  ): Element {
+    const where = `${context}, element ${name}`;
+    for (const key of attributes.keys()) {
+      if (!ELEMENT_KEYS.has(key) || key === "name") {
+        this.warn(`${where}: unknown attribute "${key}"`);
+      }
+    }
+    const type = attributes.get("type");
+    const form = attributes.get("form");
+    const nillable = attributes.get("nillable");
+    const inlineOf = (alias: string | undefined): SimpleType | undefined =>
+      alias === undefined ? undefined : this.inlineSimpleType(alias, document, where);
+    return {
+      kind: "element",
+      name,
+      ...optional(
+        "type",
+        type === undefined || type === "" ? undefined : this.rewrite(type, document, where),
+      ),
+      ...optional("default", attributes.get("default")),
+      ...optional("fixed", attributes.get("fixed")),
+      ...optional("nillable", nillable === undefined ? undefined : nillable === "true"),
+      ...optional("block", attributes.get("block")),
+      ...(form === "qualified" || form === "unqualified" ? { form } : {}),
+      ...optional("annotation", annotationOf(attributes.get("doc"))),
+      ...optional("typeDefinition", inlineOf(attributes.get("simpleType"))),
+    };
+  }
+
   private localElement(
     field: FieldModel & { kind: "element" | "typed" },
     document: DocumentBuilder,
@@ -976,8 +1115,12 @@ class Writer {
           ? "qualified"
           : "unqualified");
     const declaredType = attributes.get("type");
+    const inline = attributes.get("simpleType");
     let type: TypeReference;
-    if (declaredType !== undefined) {
+    if (inline !== undefined) {
+      const simpleType = this.inlineSimpleType(inline, document, where);
+      type = simpleType === undefined ? {} : { typeDefinition: simpleType };
+    } else if (declaredType !== undefined) {
       type = declaredType === "" ? {} : { type: this.rewrite(declaredType, document, where) };
     } else if (field.kind === "typed") {
       const member =
@@ -1037,11 +1180,17 @@ class Writer {
     document: DocumentBuilder,
     context: string,
   ): TypeReference {
-    const declared = this.attributesOf(
+    const attributes = this.attributesOf(
       field.annotations,
       new Set([...ATTRIBUTE_KEYS, ...ELEMENT_KEYS]),
       context,
-    ).get("type");
+    );
+    const inline = attributes.get("simpleType");
+    if (inline !== undefined) {
+      const simpleType = this.inlineSimpleType(inline, document, context);
+      return simpleType === undefined ? {} : { typeDefinition: simpleType };
+    }
+    const declared = attributes.get("type");
     if (declared !== undefined) {
       return declared === "" ? {} : { type: this.rewrite(declared, document, context) };
     }
@@ -1075,6 +1224,9 @@ class Writer {
   }
 
   private writeAlias(alias: AliasModel): void {
+    if (tag(alias.annotations, "xsdAnonymous") !== undefined) {
+      return;
+    }
     const name = this.simpleTypeName(alias);
     const document = this.document(name.namespace);
     const context = `type ${alias.name}`;
@@ -1098,26 +1250,37 @@ class Writer {
     context: string,
   ): SimpleType {
     const list = tag(annotations, "xsdList");
-    if (list !== undefined || scalar.kind === "tokens") {
+    const listItem = tag(annotations, "xsdListItem");
+    if (list !== undefined || listItem !== undefined || scalar.kind === "tokens") {
+      const inlineItem =
+        listItem === undefined ? undefined : this.inlineSimpleType(listItem, document, context);
       const itemType =
-        list !== undefined
-          ? { itemType: this.rewrite(list, document, context) }
-          : scalar.kind === "tokens"
-            ? this.listItem(scalar.item, document, context)
-            : {};
+        listItem !== undefined
+          ? optional("simpleType", inlineItem)
+          : list !== undefined
+            ? { itemType: this.rewrite(list, document, context) }
+            : scalar.kind === "tokens"
+              ? this.listItem(scalar.item, document, context)
+              : {};
       return { kind: "simpleType", derivation: { kind: "list", ...itemType } };
     }
     const union = tag(annotations, "xsdUnion");
-    if (union !== undefined) {
+    const unionMembers = tags(annotations, "xsdUnionMember");
+    if (union !== undefined || unionMembers.length > 0) {
+      const memberTypes = (union ?? "")
+        .split(/\s+/)
+        .filter((member) => member !== "")
+        .map((member) => this.rewrite(member, document, context))
+        .join(" ");
+      const simpleTypes = unionMembers.flatMap(
+        (member) => this.inlineSimpleType(member.trim(), document, context) ?? [],
+      );
       return {
         kind: "simpleType",
         derivation: {
           kind: "union",
-          memberTypes: union
-            .split(/\s+/)
-            .filter((member) => member !== "")
-            .map((member) => this.rewrite(member, document, context))
-            .join(" "),
+          ...(memberTypes === "" ? {} : { memberTypes }),
+          ...(simpleTypes.length === 0 ? {} : { simpleTypes }),
         },
       };
     }
@@ -1230,6 +1393,11 @@ function builtinOf(scalar: ScalarType): string | undefined {
     default:
       return undefined;
   }
+}
+
+/** Identifies an attribute group. */
+function groupKey(name: QName): string {
+  return `${name.namespace ?? ""} ${name.local}`;
 }
 
 /** `{ [key]: value }`, or nothing when the value is `undefined`. */

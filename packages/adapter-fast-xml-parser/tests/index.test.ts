@@ -71,6 +71,36 @@ describe("fastXmlParserAdapter", () => {
     });
   });
 
+  it("reads documents whose DTD declares #FIXED attribute defaults", () => {
+    // fast-xml-validator 1.4.4 rejects #FIXED, which is well-formed XML; the
+    // W3C XML Signature schema uses it.
+    const xml = `<?xml version="1.0"?>
+<!DOCTYPE note [
+  <!ATTLIST note version CDATA #FIXED "1">
+  <!ENTITY who "Ada">
+]>
+<note version="1">&who;</note>`;
+    expect(fastXmlParserAdapter.parse(xml)).toEqual([
+      { note: [{ "#text": "Ada" }], ":@": { "@_version": "1" } },
+    ]);
+  });
+
+  it("reads documents whose DTD declares unused parameter entities", () => {
+    const xml = `<!DOCTYPE note [
+  <!ENTITY % p ''>
+  <!ENTITY % q "a > b">
+  <!ENTITY who "Ada">
+]>
+<note>&who;</note>`;
+    expect(fastXmlParserAdapter.parse(xml)).toEqual([{ note: [{ "#text": "Ada" }] }]);
+  });
+
+  it("still rejects a malformed DTD", () => {
+    expect(() =>
+      fastXmlParserAdapter.parse(`<!DOCTYPE note [ <!ATTLIST note version CDATA #FIXED> ]><note/>`),
+    ).toThrow(XmlParseError);
+  });
+
   it("creates independent adapters", () => {
     expect(createFastXmlParserAdapter()).not.toBe(fastXmlParserAdapter);
   });

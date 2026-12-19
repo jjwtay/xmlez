@@ -112,10 +112,45 @@ function positionOf(error: unknown): string {
     : "";
 }
 
+/** The internal subset of a DOCTYPE, e.g. `<!DOCTYPE a [ … ]>`. */
+const INTERNAL_SUBSET = /<!DOCTYPE[^[>]*\[[\s\S]*?\]\s*>/;
+
+/** A parameter entity declaration, `<!ENTITY % name "value">`. */
+const PARAMETER_ENTITY = /<!ENTITY\s+%(?:"[^"]*"|'[^']*'|[^>"'])*>/g;
+
+/** A parameter entity reference, `%name;`. */
+const PARAMETER_REFERENCE = /%[A-Za-z_:][\w.:-]*;/;
+
+/** `text` as spaces, keeping line breaks so that reported positions do not move. */
+function blank(text: string): string {
+  return text.replaceAll(/[^\n]/g, " ");
+}
+
+/**
+ * Works around what fast-xml-parser (5.12) and fast-xml-validator (1.4) reject
+ * in a well-formed internal DTD subset. Neither reads parameter entities, so
+ * declarations of unused ones are blanked; a subset that references one is
+ * left as it is, to be reported.
+ */
+function withoutParameterEntities(xml: string): string {
+  return xml.replace(INTERNAL_SUBSET, (subset) => {
+    const declarations = subset.replaceAll(PARAMETER_ENTITY, blank);
+    return PARAMETER_REFERENCE.test(declarations) ? subset : declarations;
+  });
+}
+
+/**
+ * fast-xml-validator (1.4.4) rejects `#FIXED "value"` attribute defaults,
+ * which are well-formed. For validation only, they become plain defaults.
+ */
+function withoutFixed(xml: string): string {
+  return xml.replace(INTERNAL_SUBSET, (subset) => subset.replaceAll(/#FIXED(?=\s)/g, blank));
+}
+
 /** Checks well-formedness, which XMLParser itself does not. */
 function validate(xml: string): void {
   try {
-    SyntaxValidator.validate(xml);
+    SyntaxValidator.validate(withoutFixed(xml));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new XmlParseError(`${message}${positionOf(error)}`, { cause: error });
@@ -146,8 +181,9 @@ export function createFastXmlParserAdapter(): XmlAdapter {
 
   return {
     parse(xml: string): XmlDocument {
-      validate(xml);
-      const roots = normalizeChildren(asRawNodes(parser.parse(xml))).filter(
+      const readable = withoutParameterEntities(xml);
+      validate(readable);
+      const roots = normalizeChildren(asRawNodes(parser.parse(readable))).filter(
         (node): node is XmlElement => !isXmlText(node),
       );
       const [root] = roots;

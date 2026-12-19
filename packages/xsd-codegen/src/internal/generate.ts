@@ -141,6 +141,33 @@ const NUMBER_TYPES: ReadonlySet<string> = new Set([
 
 const ANY_TYPE = "AnyType";
 
+/**
+ * Globals that generated code (these declarations, and the xml-docs parser
+ * that imports them) refers to: a declaration must not shadow them.
+ */
+const GLOBAL_NAMES: readonly string[] = [
+  "Array",
+  "Boolean",
+  "Date",
+  "Error",
+  "Iterable",
+  "JSON",
+  "Map",
+  "Math",
+  "NonNullable",
+  "Number",
+  "Object",
+  "Partial",
+  "Promise",
+  "Readonly",
+  "ReadonlyArray",
+  "Record",
+  "RegExp",
+  "Set",
+  "String",
+  "Symbol",
+];
+
 function builtInInfo(local: string): SimpleInfo {
   if (NUMBER_TYPES.has(local)) {
     return { category: "number" };
@@ -263,7 +290,7 @@ function propTags(
 class Generator {
   readonly diagnostics: CodegenDiagnostic[] = [];
   private readonly decls: Decl[] = [];
-  private readonly names = new Set<string>([ANY_TYPE, "XmlNode"]);
+  private readonly names = new Set<string>([ANY_TYPE, "XmlNode", ...GLOBAL_NAMES]);
   private readonly elementNames = new Map<string, string>();
   private readonly typeNames = new Map<string, string>();
   private readonly built = new Map<string, Decl>();
@@ -278,6 +305,8 @@ class Generator {
   private readonly prefixes = new Map<string, string>();
   private readonly simpleInfos = new Map<string, SimpleInfo>();
   private readonly warnedChoices = new Set<string>();
+  /** Aliases for inline simple types, with `roundTrip`. */
+  private readonly anonymousSimpleTypes = new Map<object, string>();
   private usesXmlNode = false;
   /** While above zero, diagnostics are suppressed (when re-reading inherited attributes). */
   private quiet = 0;
@@ -325,6 +354,7 @@ class Generator {
       }
     }
     if (this.roundTrip) {
+      this.addAttributeGroups();
       this.addHolders();
     }
     return this.print();
@@ -891,16 +921,18 @@ class Generator {
         type: "",
         optional: true,
         array: false,
-        xsd: this.roundTrip
-          ? [
-              `@xsdAttributes ${formatAttributes([
-                ...(anyAttribute.namespace === undefined
-                  ? []
-                  : [["namespace", anyAttribute.namespace] as const]),
-                ["processContents", anyAttribute.processContents ?? "strict"],
-              ])}`,
-            ]
-          : undefined,
+        xsd: !this.roundTrip
+          ? undefined
+          : outerGroup !== undefined
+            ? [`@xsdAttributeGroup ${this.qname(outerGroup, context.document)}`]
+            : [
+                `@xsdAttributes ${formatAttributes([
+                  ...(anyAttribute.namespace === undefined
+                    ? []
+                    : [["namespace", anyAttribute.namespace] as const]),
+                  ["processContents", anyAttribute.processContents ?? "strict"],
+                ])}`,
+              ],
       });
     }
     return prohibited;
@@ -1558,6 +1590,7 @@ class Generator {
     node: Element,
     document: SchemaDocument,
     global = true,
+    owner = "",
   ): [string, string][] {
     const entries: [string, string][] = [];
     const add = (key: string, value: string | boolean | undefined): void => {
@@ -1569,6 +1602,15 @@ class Generator {
       add("type", this.qnameOf(node.type, document));
     } else if (node.typeDefinition === undefined) {
       add("type", "");
+    } else if (node.typeDefinition.kind === "simpleType") {
+      add(
+        "simpleType",
+        this.anonymousSimpleType(
+          node.typeDefinition,
+          document,
+          `${owner}${pascalCase(node.name ?? "")}SimpleType`,
+        ),
+      );
     }
     if (global) {
       add(
@@ -1595,11 +1637,34 @@ class Generator {
     if (!this.roundTrip) {
       return undefined;
     }
-    const entries = this.elementEntries(node, context.document, false);
+    const entries = this.elementEntries(node, context.document, false, context.owner);
     if (node.form !== undefined) {
       entries.push(["form", node.form]);
     }
     return entries.length === 0 ? [] : [`@xsdAttributes ${formatAttributes(entries)}`];
+  }
+
+  private globalAttributeEntries(node: Attribute, document: SchemaDocument): [string, string][] {
+    const entries: [string, string][] = [];
+    if (node.simpleType !== undefined) {
+      entries.push([
+        "simpleType",
+        this.anonymousSimpleType(
+          node.simpleType,
+          document,
+          `${pascalCase(node.name ?? "")}SimpleType`,
+        ),
+      ]);
+    } else if (node.type !== undefined) {
+      entries.push(["type", this.qnameOf(node.type, document)]);
+    }
+    for (const key of ["default", "fixed"] as const) {
+      const value = node[key];
+      if (value !== undefined) {
+        entries.push([key, value]);
+      }
+    }
+    return entries;
   }
 
   private attributeXsd(
@@ -1617,6 +1682,15 @@ class Generator {
       entries.push([
         "type",
         declaration.type === undefined ? "" : this.qnameOf(declaration.type, context.document),
+      ]);
+    } else {
+      entries.push([
+        "simpleType",
+        this.anonymousSimpleType(
+          declaration.simpleType,
+          context.document,
+          `${context.owner}${pascalCase(declaration.name ?? "")}SimpleType`,
+        ),
       ]);
     }
     for (const key of ["default", "fixed", "form"] as const) {
@@ -1699,13 +1773,28 @@ class Generator {
             candidate.members === undefined &&
             candidate.xmlName === particle.name,
         );
-        if (prop === undefined) {
+        if (prop !== undefined) {
+          return { kind: "element", property: prop.name, attributes: new Map(), occurs };
+        }
+        // An element inside an ordered union (mixed content, repeated
+        // choices) has no property: the content model describes it.
+        if (particle.typeDefinition?.kind === "complexType") {
           this.warn(
             context,
-            `element "${particle.name ?? ""}" has no property of its own and cannot be written back`,
+            `element "${particle.name ?? ""}" has an anonymous type and no property of its own; its type cannot be written back`,
           );
         }
-        return { kind: "element", property: prop?.name ?? particle.name ?? "", occurs };
+        const doc = documentationOf(particle.annotation);
+        return {
+          kind: "element",
+          property: particle.name ?? "",
+          attributes: new Map([
+            ...this.elementEntries(particle, context.document, false, context.owner),
+            ...(particle.form === undefined ? [] : [["form", particle.form] as const]),
+            ...(doc === undefined ? [] : [["doc", doc] as const]),
+          ]),
+          occurs,
+        };
       }
       case "group": {
         // Groups are written inline: their content, with the reference's occurrences.
@@ -1742,7 +1831,16 @@ class Generator {
   }
 
   private simpleTypeXsd(key: string, node: SimpleType, document: SchemaDocument): string[] {
-    const tags = [`@xsdSimpleType ${this.qname(key, document)}`];
+    const local = splitClarkName(key).local;
+    return [
+      `@xsdSimpleType ${this.qname(key, document)}`,
+      ...this.derivationXsd(node, document, `${pascalCase(local)}SimpleType`),
+    ];
+  }
+
+  /** The tags of a simple type's derivation; inline simple types become anonymous aliases. */
+  private derivationXsd(node: SimpleType, document: SchemaDocument, hint: string): string[] {
+    const tags: string[] = [];
     if (node.final !== undefined) {
       tags.push(`@xsdAttributes ${formatAttributes([["final", node.final]])}`);
     }
@@ -1751,6 +1849,11 @@ class Generator {
       case "restriction":
         if (derivation.base !== undefined) {
           tags.push(`@xsdRestriction ${this.qnameOf(derivation.base, document)}`);
+        } else if (derivation.simpleType !== undefined) {
+          this.warn(
+            document,
+            `${hint}: a restriction of an inline simple type is not written back`,
+          );
         }
         if ((derivation.facets ?? []).some((facet) => facet.kind === "enumeration")) {
           tags.push("@xsdEnumeration");
@@ -1764,19 +1867,77 @@ class Generator {
       case "list":
         if (derivation.itemType !== undefined) {
           tags.push(`@xsdList ${this.qnameOf(derivation.itemType, document)}`);
+        } else if (derivation.simpleType !== undefined) {
+          tags.push(
+            `@xsdListItem ${this.anonymousSimpleType(derivation.simpleType, document, `${hint}Item`)}`,
+          );
         }
         break;
-      case "union":
-        tags.push(
-          `@xsdUnion ${(derivation.memberTypes ?? "")
-            .split(/\s+/)
-            .filter(Boolean)
-            .map((member) => this.qnameOf(member, document))
-            .join(" ")}`,
+      case "union": {
+        const members = (derivation.memberTypes ?? "")
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((member) => this.qnameOf(member, document));
+        const inline = (derivation.simpleTypes ?? []).map(
+          (member) =>
+            `@xsdUnionMember ${this.anonymousSimpleType(member, document, `${hint}Member`)}`,
         );
+        tags.push(`@xsdUnion ${members.join(" ")}`.trimEnd(), ...inline);
         break;
+      }
     }
     return tags;
+  }
+
+  /** An `@xsdAnonymous` alias standing for an inline simple type; returns its name. */
+  private anonymousSimpleType(node: SimpleType, document: SchemaDocument, hint: string): string {
+    const existing = this.anonymousSimpleTypes.get(node);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const name = this.reserve(hint, "Type");
+    this.anonymousSimpleTypes.set(node, name);
+    const context: Context = {
+      document,
+      label: `simpleType "${name}"`,
+      owner: name,
+      order: Number.MAX_SAFE_INTEGER,
+    };
+    const decl = this.addDecl<AliasDecl>({
+      seq: this.decls.length,
+      form: "alias",
+      name,
+      order: context.order,
+      doc: documentationOf(node.annotation),
+      type: expressionOf(this.simpleInfoOfNode(node, context)),
+    });
+    decl.xsd = ["@xsdAnonymous", ...this.derivationXsd(node, document, name)];
+    return name;
+  }
+
+  /** In round trips, a declaration per attribute group, its attributes as properties. */
+  private addAttributeGroups(): void {
+    for (const { key, node, document } of this.set.attributeGroups.values()) {
+      const { local } = splitClarkName(key);
+      const name = this.reserve(pascalCase(local), "Group");
+      const context: Context = {
+        document,
+        label: `attributeGroup "${local}"`,
+        owner: name,
+        order: this.orderOf(node),
+      };
+      const props: Prop[] = [];
+      this.attributes(node.attributes, node.anyAttribute, context, props);
+      this.addDecl<ObjectDecl>({
+        seq: this.decls.length,
+        form: "object",
+        name,
+        order: context.order,
+        doc: documentationOf(node.annotation),
+        props,
+        xsd: [`@xsdAttributeGroupDef ${this.qname(key, document)}`],
+      });
+    }
   }
 
   /**
@@ -1821,6 +1982,18 @@ class Generator {
       for (const item of schema.content) {
         if (item.kind === "import" && item.namespace !== undefined) {
           tags.push(`@xsdImport ${item.namespace} ${item.schemaLocation ?? ""}`.trimEnd());
+        }
+      }
+      for (const { key, node, document: home } of this.set.attributes.values()) {
+        if (home === document) {
+          const doc = documentationOf(node.annotation);
+          tags.push(
+            `@xsdAttribute ${formatAttributes([
+              ["name", splitClarkName(key).local],
+              ...this.globalAttributeEntries(node, document),
+              ...(doc === undefined ? [] : [["doc", doc] as [string, string]]),
+            ])}`,
+          );
         }
       }
       for (const { key, node, document: home } of this.set.elements.values()) {

@@ -157,6 +157,35 @@ describe("extractModel", () => {
     expect(fieldNamed(shape, "id").alias).toBeUndefined();
   });
 
+  it("keeps string literals in the order they are written", async () => {
+    // The checker orders union members by when each literal type was first
+    // created: "m" (in Labels) before "s".
+    const project = await createTestProject({
+      "model.ts": `
+export interface Labels {
+  /** @xmlAttribute */
+  m?: "m";
+  /** @xmlAttribute */
+  size?: "s" | "m";
+  codes?: readonly Size[];
+}
+
+export type Size = "s" | "m";
+
+export type Codes = readonly Size[];
+`,
+    });
+    const { model } = project.withProgram(["model.ts"], (program) => extractModel(program));
+    const labels = typeNamed(model, "Labels");
+    const sizeOrder = { kind: "enum", values: ["s", "m"], allowNumber: false };
+    expect(fieldNamed(labels, "size")).toMatchObject({ type: sizeOrder });
+    expect(fieldNamed(labels, "codes")).toMatchObject({ type: sizeOrder });
+    expect(model.aliases.map((alias) => [alias.name, alias.type])).toEqual([
+      ["Size", sizeOrder],
+      ["Codes", { kind: "tokens", item: sizeOrder }],
+    ]);
+  });
+
   it("has public types for the model", () => {
     expectTypeOf<ExtractModelResult["model"]>().toEqualTypeOf<DocumentModel>();
     expectTypeOf<TypeModel["annotations"]>().toEqualTypeOf<readonly Annotation[]>();
