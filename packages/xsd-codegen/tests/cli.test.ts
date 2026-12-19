@@ -54,11 +54,16 @@ async function noteProject(): Promise<TestProject> {
   });
 }
 
-async function expectedCode(project: TestProject, style: CodegenStyle = "interface") {
+async function expectedCode(
+  project: TestProject,
+  style: CodegenStyle = "interface",
+  roundTrip = false,
+) {
   const { code } = await generateTypesFromXsd(project.file("schemas/note.xsd"), {
     adapter: fastXmlParserAdapter,
     load: (location) => readFile(location, "utf8"),
     style,
+    roundTrip,
   });
   return code;
 }
@@ -81,6 +86,16 @@ describe("xsd-codegen", () => {
     expect(await readFile(project.file("note.ts"), "utf8")).toBe(
       await expectedCode(project, "type"),
     );
+  });
+
+  it("writes @xsd* tags with --round-trip", async () => {
+    const project = await noteProject();
+    expect((await run(project, ["schemas/note.xsd", "-o", "note.ts", "--round-trip"])).code).toBe(
+      0,
+    );
+    const written = await readFile(project.file("note.ts"), "utf8");
+    expect(written).toBe(await expectedCode(project, "interface", true));
+    expect(written).toContain("@xsdSchema note.xsd");
   });
 
   it("writes classes with --style class", async () => {

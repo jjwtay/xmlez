@@ -9,9 +9,21 @@ export type ScalarType =
 
 export type ValueType = ScalarType | { readonly kind: "object"; readonly name: string };
 
+/** A JSDoc tag that is not an `@xml*` tag, kept for other tools (such as `@xsd*` tags). */
+export interface Annotation {
+  readonly name: string;
+  readonly text: string;
+}
+
 interface FieldBase {
   readonly property: string;
   readonly optional: boolean;
+  /** The type whose declaration declares the property, which may be a base type. */
+  readonly declaredBy: string;
+  /** The type alias the property's type (or its array's item type) refers to, if any. */
+  readonly alias: string | undefined;
+  readonly doc: string | undefined;
+  readonly annotations: readonly Annotation[];
 }
 
 export interface AttributeField extends FieldBase {
@@ -135,10 +147,25 @@ export interface TypeModel {
   readonly fields: readonly FieldModel[];
   /** A class: readers construct it with `new Type(fields)`. */
   readonly isClass: boolean;
+  /** The type it extends: `extends Base`, or the first member of `Base & { … }`. */
+  readonly base: string | undefined;
+  readonly doc: string | undefined;
+  readonly annotations: readonly Annotation[];
+}
+
+/** An exported type alias of a scalar value, such as `type Size = number`. */
+export interface AliasModel {
+  readonly name: string;
+  readonly fileName: string;
+  readonly type: ScalarType;
+  readonly doc: string | undefined;
+  readonly annotations: readonly Annotation[];
 }
 
 export interface DocumentModel {
   readonly types: readonly TypeModel[];
+  /** Scalar type aliases; only {@link extractModel} collects them. */
+  readonly aliases: readonly AliasModel[];
   /** Root type name → root element name. */
   readonly roots: ReadonlyMap<string, string>;
 }

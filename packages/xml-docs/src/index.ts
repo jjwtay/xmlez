@@ -1,12 +1,42 @@
 /**
  * Public API entry point for @xmlez/xml-docs. Re-exports only.
  */
-export { generate, generateFromProgram } from "./internal/generate.js";
+export {
+  extractModel,
+  extractModelFromFiles,
+  generate,
+  generateFromProgram,
+} from "./internal/generate.js";
 export { runCli, type CliIo } from "./internal/cli.js";
 export type {
+  AliasModel,
+  Annotation,
+  AnyAttributeField,
+  AnyField,
+  AttributeField,
+  ChoiceField,
+  ChoiceMember,
+  DocumentModel,
+  ElementField,
+  FieldModel,
+  KindField,
+  ListField,
+  Namespace,
+  ScalarType,
+  TextField,
+  TypedField,
+  TypedMember,
+  TypeModel,
+  TypeNameField,
+  ValueType,
+} from "./internal/model.js";
+export type {
   EmitOptions,
+  ExtractModelOptions,
+  ExtractModelResult,
   GenerateFromProgramOptions,
   GenerateOptions,
   GenerateResult,
+  ProgramOptions,
   XmlDocsDiagnostic,
 } from "./types.js";

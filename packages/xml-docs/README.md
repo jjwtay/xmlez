@@ -362,6 +362,25 @@ const { code, diagnostics } = generate({
 Both generators return `{ code, diagnostics }`. When there are diagnostics,
 `code` is empty.
 
+### Reading the model
+
+`extractModel(program, { files? })` and `extractModelFromFiles({ files,
+project })` return `{ model, diagnostics }` without generating code. The
+`DocumentModel` describes every exported interface, class and object type in
+the files, not only those reachable from an `@xmlRoot`:
+
+- `types`: each type's fields (attributes, elements, text, unions …) with its
+  namespace, `base` (the type it extends), `isClass`, `doc` (its JSDoc text)
+  and `annotations`;
+- `aliases`: exported aliases of scalar types, such as
+  `type Format = "hardcover" | "paperback"`;
+- `roots`: the `@xmlRoot` names, by type.
+
+A field records the type that declares it (`declaredBy`), the alias its type
+refers to (`alias`), its `doc` and its `annotations`. `annotations` keeps the
+JSDoc tags that do not start with `xml`, as `{ name, text }`, for tools built
+on xml-docs: [`@xmlez/xsd`](../xsd) reads its `@xsd*` tags from them.
+
 ## Limitations
 
 - Put each annotated member on its own line. TypeScript 7 does not attach a

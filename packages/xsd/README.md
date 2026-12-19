@@ -2,7 +2,8 @@
 
 XML Schema documents as typed objects. One model covers XSD 1.1, which is a
 superset of XSD 1.0, so it reads both. `findXsd11Features` tells you whether a
-schema uses anything 1.1-only.
+schema uses anything 1.1-only. `generateXsd` goes the other way: it writes
+schemas for TypeScript types annotated for [`@xmlez/xml-docs`](../xml-docs).
 
 The model is a set of TypeScript interfaces in [`src/model.ts`](src/model.ts)
 annotated for [`@xmlez/xml-docs`](../xml-docs). The parser and builder in
@@ -16,6 +17,9 @@ npm install @xmlez/xsd @xmlez/adapter-fast-xml-parser
 
 Use any [`XmlAdapter`](../adapter), for example
 [`@xmlez/adapter-domparser`](../adapter-domparser) in a browser.
+`generateXsdFromFiles` reads TypeScript through
+[`@xmlez/xml-docs`](../xml-docs) (a dependency) and needs the `typescript`
+peer dependency (7.1 or later).
 
 ## Example
 
@@ -126,6 +130,89 @@ document order:
   `defaultAttributesApply`, `targetNamespace` on local elements and attributes,
   `inheritable`, `notNamespace`, `notQName`, `ref` on identity constraints,
   and `xpathDefaultNamespace` on `selector` and `field`.
+
+## Writing schemas from TypeScript
+
+`generateXsdFromFiles({ files, adapter })` reads annotated TypeScript with
+`extractModelFromFiles` from `@xmlez/xml-docs`; `generateXsd(model, { adapter
+})` takes a model you extracted. Both return `{ documents, diagnostics }`, one
+document per target namespace, each with its `location`, `targetNamespace`, the
+`schema` object and its indented `xml`. Problems reading the TypeScript are
+error diagnostics, and no documents are written.
+
+```ts
+import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+import { generateXsdFromFiles } from "@xmlez/xsd";
+
+const { documents } = generateXsdFromFiles({
+  files: ["src/library.ts"],
+  adapter: fastXmlParserAdapter,
+});
+// documents[0].location === "lib.xsd" for `@xmlNamespace urn:lib lib`
+```
+
+Without `@xsd*` tags, the types map like this:
+
+- An `@xmlRoot` type becomes a global element. A root that only adds `@xmlKind`
+  to the type it extends becomes an element of that type; otherwise it gets a
+  complex type of its own name.
+- Other object types become complex types; `extends` becomes a
+  `complexContent` extension with only the type's own fields; a type with text
+  and no elements becomes `simpleContent`.
+- Elements become local elements in a sequence (`minOccurs="0"` when optional,
+  `maxOccurs="unbounded"` when an array); unions become choices; `@xmlAny`
+  becomes a lax `xs:any`. `string`, `number` and `boolean` become `xs:string`,
+  `xs:double` and `xs:boolean`; a string-literal union becomes an enumeration,
+  an `@xmlTokens` array an `xs:list`, and an exported alias a named simple
+  type.
+- Documentation comments become `xs:documentation`.
+- A namespace's document is named after its prefix (`lib.xsd`), or
+  `schema.xsd` without a namespace, and has `elementFormDefault="qualified"`.
+
+### `@xsd*` tags
+
+A schema says more than TypeScript can. These tags record the rest;
+[`@xmlez/xsd-codegen`](../xsd-codegen) writes them with `roundTrip`, so that
+the OGC KML schema comes back from TypeScript with the same components. A value
+with spaces or special characters is a JSON string: `doc="Some text"`.
+
+| Tag                               | On                     | Meaning                                                                                  |
+| --------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| `@xsdSchema <location>`           | an empty type (holder) | Describes one schema document; the holder's comment is its documentation                 |
+| `@xsdTargetNamespace <uri> <pfx>` | holder                 | The document's namespace and prefix                                                      |
+| `@xsdPrefix <pfx> <uri>`          | holder                 | A prefix the tags use                                                                    |
+| `@xsdImport <uri> [location]`     | holder                 | An `xs:import`                                                                           |
+| `@xsdAppinfo <text>`              | holder                 | An `xs:appinfo`                                                                          |
+| `@xsdElement name=… k=v …`        | holder                 | A global element with no type of its own in TypeScript (`type=""`: no type)              |
+| `@xsdElement k=v …`               | type                   | The type is a global element: `type`, `substitutionGroup`, `abstract`, `default` …       |
+| `@xsdComplexType <QName>`         | type                   | The complex type's name                                                                  |
+| `@xsdContent <model>`             | type                   | The content model, in the grammar below                                                  |
+| `@xsdRestriction <QName>`         | type or alias          | Derives by restriction from the base                                                     |
+| `@xsdAnonymous`                   | type                   | Written inline where it is used                                                          |
+| `@xsdWrapper`                     | type                   | TypeScript only (no schema component); uses of it mean its base                          |
+| `@xsdAttributes k=v …`            | holder, type, property | Schema, type (`abstract`, `mixed` …), attribute or element (`type`, `default`, `form` …) |
+| `@xsdAttributeGroup <QName>`      | attribute property     | The attribute belongs to this attribute group                                            |
+| `@xsdSimpleType <QName>`          | alias                  | The simple type's name                                                                   |
+| `@xsdEnumeration`                 | alias                  | With `@xsdRestriction`: the union's values are its enumeration                           |
+| `@xsdFacets k=v …`                | alias                  | Facets, such as `minInclusive=0 pattern="[a-z]+"`                                        |
+| `@xsdList <QName>`                | alias                  | An `xs:list` of the item type                                                            |
+| `@xsdUnion <QName …>`             | alias                  | An `xs:union` of the member types                                                        |
+
+`@xsdContent` writes a content model:
+
+```text
+particle = model | "ref" QName occurs? | "element" property occurs? | "any" attrs? occurs?
+model    = ("sequence" | "choice" | "all") occurs? doc? "(" [particle {"," particle}] ")"
+occurs   = "{" min "," (max | "*") "}"
+attrs    = "[" key=value {" " key=value} "]"
+```
+
+For example `sequence(ref kml:name{0,1}, choice "Docs." (ref kml:Point,
+ref kml:Polygon), element icon{0,*}, any[namespace=##other processContents=lax]{0,*})`.
+`element` names a property, whose tags give the local element's type.
+`formatContent`, `parseContent`, `formatAttributes`, `parseAttributes` and
+`quote` read and write this syntax. Unknown attributes, unknown prefixes and
+malformed tags are reported as warnings.
 
 ## Development
 

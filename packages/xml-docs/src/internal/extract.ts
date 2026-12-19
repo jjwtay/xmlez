@@ -4,10 +4,12 @@ import {
   isArrayTypeNode,
   isClassDeclaration,
   isInterfaceDeclaration,
+  isIntersectionTypeNode,
   isParenthesizedTypeNode,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
   isTypeAliasDeclaration,
+  isTypeLiteralNode,
   isTypeOperatorNode,
   isTypeReferenceNode,
   isUnionTypeNode,
@@ -30,6 +32,8 @@ import {
 import type { XmlDocsDiagnostic } from "../types.js";
 import { clark, elementNamesOf, namespacesOf } from "./model.js";
 import type {
+  AliasModel,
+  Annotation,
   ChoiceField,
   ChoiceMember,
   TypedField,
@@ -41,6 +45,12 @@ import type {
   TypeModel,
   ValueType,
 } from "./model.js";
+
+/** What every field model has besides its kind. */
+type FieldCommon = Pick<
+  ChoiceField,
+  "property" | "optional" | "declaredBy" | "alias" | "doc" | "annotations"
+>;
 
 const TYPE_TAGS: ReadonlySet<string> = new Set(["xmlRoot", "xmlNamespace"]);
 const PROPERTY_TAGS: ReadonlySet<string> = new Set([
@@ -159,8 +169,17 @@ function tagText(tag: JSDocTagInfo | undefined): string {
   return tag?.text?.trim() ?? "";
 }
 
+export interface ExtractOptions {
+  /** Describe every exported type and scalar alias of the files, not only `@xmlRoot` types and what they use. */
+  readonly all?: boolean;
+}
+
 /** Reads `@xml*` annotations from a program into a {@link DocumentModel}. */
-export function extract(program: Program, files: readonly string[]): ExtractResult {
+export function extract(
+  program: Program,
+  files: readonly string[],
+  options: ExtractOptions = {},
+): ExtractResult {
   const project: Project = program.getProject();
   const checker: Checker = project.checker;
   const diagnostics: XmlDocsDiagnostic[] = [];
@@ -426,7 +445,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
 
   const choiceOf = (
     members: readonly Type[],
-    base: { readonly property: string; readonly optional: boolean },
+    base: FieldCommon,
     repeated: boolean,
     text: boolean,
     namespace: Namespace | undefined,
@@ -509,7 +528,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
 
   const typedOf = (
     members: readonly Type[],
-    base: { readonly property: string; readonly optional: boolean },
+    base: FieldCommon,
     repeated: boolean,
     xmlName: string,
     namespace: Namespace | undefined,
@@ -571,6 +590,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     property: TsSymbol,
     fallback: Node,
     readingNamespace: Namespace | undefined,
+    ownerName: string,
   ): FieldModel | undefined => {
     const node: Node = declarationOf(property) ?? fallback;
     const tags = xmlTags(property);
@@ -600,7 +620,16 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
     // getNonNullableType would turn `unknown` into `{}`.
     const type = isUnion(declared) ? checker.getNonNullableType(declared) : declared;
     const xmlName = tagText(kindTag) || property.name;
-    const base = { property: property.name, optional };
+    const declaringSymbol =
+      declarationOf(property) === undefined ? undefined : declaringTypeOf(node);
+    const base = {
+      property: property.name,
+      optional,
+      declaredBy: declaringSymbol?.name ?? ownerName,
+      alias: aliasOfProperty(node),
+      doc: docOf(property),
+      annotations: annotationsOf(property),
+    };
     const tokensTag = tags.find((tag) => tag.name === "xmlTokens");
     if (tokensTag !== undefined && kind !== "xmlElement") {
       report(
@@ -770,6 +799,72 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
         };
   };
 
+  const docOf = (symbol: TsSymbol): string | undefined => {
+    const text = checker.getDocumentationCommentOfSymbol(symbol).trim();
+    return text === "" ? undefined : text;
+  };
+
+  const annotationsOf = (symbol: TsSymbol): readonly Annotation[] =>
+    checker
+      .getJsDocTagsOfSymbol(symbol)
+      .filter((tag) => !tag.name.startsWith("xml"))
+      .map((tag) => ({ name: tag.name, text: tagText(tag) }));
+
+  /** The type alias a type node refers to, through parentheses, `readonly` and arrays. */
+  const aliasOfTypeNode = (typeNode: TypeNode | undefined): string | undefined => {
+    if (typeNode === undefined) {
+      return undefined;
+    }
+    if (isParenthesizedTypeNode(typeNode) || isTypeOperatorNode(typeNode)) {
+      return aliasOfTypeNode(typeNode.type);
+    }
+    if (isArrayTypeNode(typeNode)) {
+      return aliasOfTypeNode(typeNode.elementType);
+    }
+    if (!isTypeReferenceNode(typeNode)) {
+      return undefined;
+    }
+    let symbol = checker.getSymbolAtLocation(typeNode.typeName);
+    if (symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0) {
+      symbol = checker.getAliasedSymbol(symbol);
+    }
+    const declaration = symbol === undefined ? undefined : declarationOf(symbol);
+    return declaration !== undefined && isTypeAliasDeclaration(declaration)
+      ? symbol?.name
+      : undefined;
+  };
+
+  const aliasOfProperty = (node: Node): string | undefined =>
+    isPropertySignatureDeclaration(node) || isPropertyDeclaration(node)
+      ? aliasOfTypeNode(node.type)
+      : undefined;
+
+  /** The name of the type a declaration extends, or of the first member of its intersection. */
+  const baseOf = (node: Node): string | undefined => {
+    let reference: Node | undefined;
+    if (isInterfaceDeclaration(node) || isClassDeclaration(node)) {
+      const heritage = node.heritageClauses?.[0]?.types[0];
+      reference =
+        heritage === undefined
+          ? undefined
+          : isTypeReferenceNode(heritage)
+            ? heritage.typeName
+            : heritage.expression;
+    } else if (isTypeAliasDeclaration(node)) {
+      let typeNode: TypeNode = node.type;
+      while (isParenthesizedTypeNode(typeNode)) {
+        typeNode = typeNode.type;
+      }
+      const first = isIntersectionTypeNode(typeNode) ? typeNode.types[0] : undefined;
+      reference = first !== undefined && isTypeReferenceNode(first) ? first.typeName : undefined;
+    }
+    let symbol = reference === undefined ? undefined : checker.getSymbolAtLocation(reference);
+    if (symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0) {
+      symbol = checker.getAliasedSymbol(symbol);
+    }
+    return symbol?.name;
+  };
+
   /** How many types `symbol`'s properties are declared in, itself included. */
   const ancestry = new Map<TsSymbol, number>();
   const ancestryOf = (symbol: TsSymbol): number => {
@@ -819,7 +914,7 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       if ((property.flags & (SymbolFlags.Method | SymbolFlags.Accessor)) !== 0) {
         continue;
       }
-      const field = fieldOf(property, node, namespace);
+      const field = fieldOf(property, node, namespace, name);
       if (field === undefined) {
         continue;
       }
@@ -883,7 +978,49 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       namespace,
       fields,
       isClass: isClassDeclaration(node),
+      base: baseOf(node),
+      doc: docOf(symbol),
+      annotations: annotationsOf(symbol),
     };
+  };
+
+  const aliases: AliasModel[] = [];
+  /** With `all`: queues an exported object type, or records a scalar alias. */
+  const collect = (statement: Node, symbol: TsSymbol, sourceFile: SourceFile): void => {
+    if (
+      !exportedNames(sourceFile).has(symbol.name) ||
+      ((isInterfaceDeclaration(statement) ||
+        isTypeAliasDeclaration(statement) ||
+        isClassDeclaration(statement)) &&
+        (statement.typeParameters?.length ?? 0) > 0)
+    ) {
+      return;
+    }
+    if (isTypeAliasDeclaration(statement)) {
+      let typeNode: TypeNode = statement.type;
+      while (isParenthesizedTypeNode(typeNode)) {
+        typeNode = typeNode.type;
+      }
+      if (!isTypeLiteralNode(typeNode) && !isIntersectionTypeNode(typeNode)) {
+        const type = checker.getDeclaredTypeOfSymbol(symbol);
+        const item = arrayElementOf(type);
+        const scalar = item === undefined ? scalarOf(type) : tokensOf(item);
+        if (scalar !== undefined) {
+          aliases.push({
+            name: symbol.name,
+            fileName: sourceFile.fileName,
+            type: scalar,
+            doc: docOf(symbol),
+            annotations: annotationsOf(symbol),
+          });
+        }
+        return;
+      }
+    }
+    if (!declarations.has(symbol.name)) {
+      declarations.set(symbol.name, statement);
+      queue.push({ name: symbol.name, symbol, node: statement });
+    }
   };
 
   for (const file of files) {
@@ -916,6 +1053,9 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
       }
       const rootTag = tags.find((tag) => tag.name === "xmlRoot");
       if (rootTag === undefined) {
+        if (options.all === true) {
+          collect(statement, symbol, sourceFile);
+        }
         continue;
       }
       const rootName = tagText(rootTag) || symbol.name;
@@ -972,9 +1112,14 @@ export function extract(program: Program, files: readonly string[]): ExtractResu
   }
 
   const [firstFile] = files;
-  if (roots.size === 0 && diagnostics.length === 0 && firstFile !== undefined) {
+  if (
+    options.all !== true &&
+    roots.size === 0 &&
+    diagnostics.length === 0 &&
+    firstFile !== undefined
+  ) {
     diagnostics.push({ file: firstFile, line: 1, column: 1, message: "No @xmlRoot types found" });
   }
 
-  return { model: { types: [...types.values()], roots }, diagnostics };
+  return { model: { types: [...types.values()], aliases, roots }, diagnostics };
 }

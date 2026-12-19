@@ -4,8 +4,12 @@ import {
   clarkName,
   loadSchemaSet,
   splitClarkName,
+  formatAttributes,
+  formatContent,
   type AllParticle,
+  type Attribute,
   type AttributeDeclaration,
+  type ContentParticle,
   type AnyAttribute,
   type ComplexType,
   type Element,
@@ -17,6 +21,8 @@ import {
   type SimpleType,
   type TypeDefParticle,
 } from "@xmlez/xsd";
+
+import type { XmlNode } from "@xmlez/adapter";
 
 import type { CodegenDiagnostic, CodegenOptions, CodegenResult, CodegenStyle } from "../types.js";
 import { documentationOf, jsDoc, pascalCase, propertyName } from "./text.js";
@@ -58,6 +64,8 @@ interface Prop {
   /** An element whose text is a space-separated list. */
   tokens?: boolean;
   readonly doc?: string | undefined;
+  /** `@xsd*` tags, with `roundTrip`. */
+  readonly xsd?: readonly string[] | undefined;
 }
 
 interface ObjectDecl {
@@ -70,6 +78,8 @@ interface ObjectDecl {
   namespace?: string | undefined;
   extends?: string;
   props: Prop[];
+  /** `@xsd*` tags, with `roundTrip`. */
+  xsd?: readonly string[];
 }
 
 interface AliasDecl {
@@ -79,6 +89,8 @@ interface AliasDecl {
   readonly seq: number;
   doc?: string | undefined;
   type: string;
+  /** `@xsd*` tags, with `roundTrip`. */
+  xsd?: readonly string[];
 }
 
 type Decl = ObjectDecl | AliasDecl;
@@ -273,6 +285,7 @@ class Generator {
   constructor(
     private readonly set: SchemaSet,
     private readonly style: CodegenStyle,
+    private readonly roundTrip: boolean,
   ) {
     let index = 0;
     for (const document of set.documents) {
@@ -310,6 +323,9 @@ class Generator {
       } else {
         this.ensureType(key);
       }
+    }
+    if (this.roundTrip) {
+      this.addHolders();
     }
     return this.print();
   }
@@ -371,6 +387,7 @@ class Generator {
           form: "object",
           name: ANY_TYPE,
           order: Number.MAX_SAFE_INTEGER,
+          ...this.wrapperXsd(),
           props: [
             { name: "content", tag: "any", type: "XmlNode", optional: true, array: true },
             {
@@ -412,7 +429,11 @@ class Generator {
       });
       this.built.set(key, decl);
       decl.type = expressionOf(this.simpleInfoOfKey(key, context));
-      if (node.derivation.kind === "list" && decl.doc === undefined) {
+      if (this.roundTrip) {
+        decl.xsd = this.simpleTypeXsd(key, node, document);
+      }
+      // A note for readers, left out when it would become schema documentation.
+      if (node.derivation.kind === "list" && decl.doc === undefined && !this.roundTrip) {
         decl.doc = "A space-separated list.";
       }
       return name;
@@ -427,6 +448,12 @@ class Generator {
     });
     this.built.set(key, decl);
     this.fillComplex(decl, node, context);
+    if (this.roundTrip) {
+      decl.xsd = [
+        `@xsdComplexType ${this.qname(key, document)}`,
+        ...this.complexXsd(node, context, decl.props),
+      ];
+    }
     return name;
   }
 
@@ -446,6 +473,9 @@ class Generator {
     });
     this.anonymous.set(node, decl);
     this.fillComplex(decl, node, { ...context, owner: name });
+    if (this.roundTrip) {
+      decl.xsd = ["@xsdAnonymous", ...this.complexXsd(node, context, decl.props)];
+    }
     return name;
   }
 
@@ -556,6 +586,14 @@ class Generator {
       decl.extends = content.extends;
     }
     decl.props.push(...content.props);
+    if (this.roundTrip) {
+      decl.xsd = [
+        `@xsdElement ${formatAttributes(this.elementEntries(node, document))}`.trimEnd(),
+        ...(node.typeDefinition?.kind === "complexType"
+          ? this.complexXsd(node.typeDefinition, context, decl.props)
+          : []),
+      ];
+    }
     return name;
   }
 
@@ -644,7 +682,18 @@ class Generator {
           derivation.kind === "restriction"
             ? this.restrict(this.simpleInfoOfRef(derivation.base, context), derivation.facets)
             : undefined;
-        props.push(this.textProp(info === undefined ? type.name : expressionOf(info)));
+        props.push({
+          ...this.textProp(info === undefined ? type.name : expressionOf(info)),
+          ...(this.roundTrip
+            ? {
+                xsd: [
+                  `@xsdAttributes ${formatAttributes([
+                    ["type", this.qnameOf(derivation.base, context.document)],
+                  ])}`,
+                ],
+              }
+            : {}),
+        });
       }
       return base === undefined ? { props } : { extends: base, props };
     }
@@ -757,6 +806,7 @@ class Generator {
     context: Context,
     props: Prop[],
     seen: Set<string> = new Set(),
+    outerGroup?: string,
   ): Set<string> {
     const prohibited = new Set<string>();
     for (const declaration of declarations ?? []) {
@@ -780,6 +830,7 @@ class Generator {
             { ...context, document: group.document },
             props,
             new Set([...seen, key]),
+            outerGroup ?? key,
           );
           for (const name of inner) {
             prohibited.add(name);
@@ -830,6 +881,7 @@ class Generator {
         optional: declaration.use !== "required",
         array: false,
         doc,
+        xsd: this.attributeXsd(declaration, outerGroup, context),
       });
     }
     if (anyAttribute !== undefined && !props.some((prop) => prop.tag === "anyAttribute")) {
@@ -839,6 +891,16 @@ class Generator {
         type: "",
         optional: true,
         array: false,
+        xsd: this.roundTrip
+          ? [
+              `@xsdAttributes ${formatAttributes([
+                ...(anyAttribute.namespace === undefined
+                  ? []
+                  : [["namespace", anyAttribute.namespace] as const]),
+                ["processContents", anyAttribute.processContents ?? "strict"],
+              ])}`,
+            ]
+          : undefined,
       });
     }
     return prohibited;
@@ -961,6 +1023,7 @@ class Generator {
           )),
         ...shape,
         doc,
+        xsd: this.localElementXsd(node, context),
       });
       return;
     }
@@ -1162,6 +1225,7 @@ class Generator {
       props: [
         { name: "kind", tag: "kind", type: JSON.stringify(local), optional: false, array: false },
       ],
+      ...this.wrapperXsd(),
     });
     if (namespace !== undefined) {
       decl.namespace = namespace;
@@ -1258,6 +1322,7 @@ class Generator {
       name,
       order: component === undefined ? 0 : this.orderOf(component.node),
       extends: typeName,
+      ...this.wrapperXsd(),
       props: [
         {
           name: "xsiType",
@@ -1461,6 +1526,336 @@ class Generator {
     }
   }
 
+  // --- round trip -------------------------------------------------------------
+
+  /** A QName for a Clark name, in the prefixes the `@xsd*` tags use. */
+  private qname(key: string, document: SchemaDocument): string {
+    const { namespace, local } = splitClarkName(key);
+    if (namespace === undefined) {
+      return local;
+    }
+    if (namespace === XSD_NAMESPACE) {
+      return `xs:${local}`;
+    }
+    if (namespace === XML_NAMESPACE) {
+      return `xml:${local}`;
+    }
+    return `${this.prefixFor(namespace, document)}:${local}`;
+  }
+
+  /** A QName from the schema, rewritten in the tags' prefixes. */
+  private qnameOf(qname: string, document: SchemaDocument): string {
+    const key = this.set.resolveQName(qname, document);
+    return key === undefined ? qname : this.qname(key, document);
+  }
+
+  private wrapperXsd(): { xsd?: readonly string[] } {
+    return this.roundTrip ? { xsd: ["@xsdWrapper"] } : {};
+  }
+
+  /** The attributes of an element as the tags write them; `global` adds those only global elements have. */
+  private elementEntries(
+    node: Element,
+    document: SchemaDocument,
+    global = true,
+  ): [string, string][] {
+    const entries: [string, string][] = [];
+    const add = (key: string, value: string | boolean | undefined): void => {
+      if (value !== undefined) {
+        entries.push([key, String(value)]);
+      }
+    };
+    if (node.type !== undefined) {
+      add("type", this.qnameOf(node.type, document));
+    } else if (node.typeDefinition === undefined) {
+      add("type", "");
+    }
+    if (global) {
+      add(
+        "substitutionGroup",
+        node.substitutionGroup
+          ?.split(/\s+/)
+          .filter(Boolean)
+          .map((qname) => this.qnameOf(qname, document))
+          .join(" "),
+      );
+    }
+    add("default", node.default);
+    add("fixed", node.fixed);
+    add("nillable", node.nillable);
+    if (global) {
+      add("abstract", node.abstract);
+      add("final", node.final);
+    }
+    add("block", node.block);
+    return entries;
+  }
+
+  private localElementXsd(node: Element, context: Context): string[] | undefined {
+    if (!this.roundTrip) {
+      return undefined;
+    }
+    const entries = this.elementEntries(node, context.document, false);
+    if (node.form !== undefined) {
+      entries.push(["form", node.form]);
+    }
+    return entries.length === 0 ? [] : [`@xsdAttributes ${formatAttributes(entries)}`];
+  }
+
+  private attributeXsd(
+    declaration: Attribute,
+    group: string | undefined,
+    context: Context,
+  ): string[] | undefined {
+    if (!this.roundTrip) {
+      return undefined;
+    }
+    const entries: [string, string][] = [];
+    if (declaration.ref !== undefined) {
+      entries.push(["ref", this.qnameOf(declaration.ref, context.document)]);
+    } else if (declaration.simpleType === undefined) {
+      entries.push([
+        "type",
+        declaration.type === undefined ? "" : this.qnameOf(declaration.type, context.document),
+      ]);
+    }
+    for (const key of ["default", "fixed", "form"] as const) {
+      const value = declaration[key];
+      if (value !== undefined) {
+        entries.push([key, value]);
+      }
+    }
+    return [
+      ...(entries.length === 0 ? [] : [`@xsdAttributes ${formatAttributes(entries)}`]),
+      ...(group === undefined ? [] : [`@xsdAttributeGroup ${this.qname(group, context.document)}`]),
+    ];
+  }
+
+  /** The tags of a complex type: its attributes, derivation by restriction and content model. */
+  private complexXsd(node: ComplexType, context: Context, props: readonly Prop[]): string[] {
+    const content = node.content;
+    const entries: [string, string][] = [];
+    if (node.abstract !== undefined) {
+      entries.push(["abstract", String(node.abstract)]);
+    }
+    for (const key of ["final", "block"] as const) {
+      const value = node[key];
+      if (value !== undefined) {
+        entries.push([key, value]);
+      }
+    }
+    const mixed = node.mixed ?? (content?.kind === "complexContent" ? content.mixed : undefined);
+    if (mixed !== undefined) {
+      entries.push(["mixed", String(mixed)]);
+    }
+    const tags = entries.length === 0 ? [] : [`@xsdAttributes ${formatAttributes(entries)}`];
+    if (content?.kind === "complexContent" && content.derivation.kind === "restriction") {
+      tags.push(`@xsdRestriction ${this.qnameOf(content.derivation.base, context.document)}`);
+    }
+    const particle =
+      content === undefined
+        ? node.particle
+        : content.kind === "complexContent"
+          ? content.derivation.particle
+          : undefined;
+    if (particle !== undefined) {
+      tags.push(
+        `@xsdContent ${formatContent(this.contentOf(particle, context, props, new Set()))}`,
+      );
+    }
+    return tags;
+  }
+
+  /** A content model in the `@xsdContent` grammar; local elements name their properties. */
+  private contentOf(
+    particle: TypeDefParticle | GroupParticle | NestedParticle | AllParticle,
+    context: Context,
+    props: readonly Prop[],
+    groups: ReadonlySet<string>,
+  ): ContentParticle {
+    const occurs = {
+      min: particle.minOccurs ?? 1,
+      max: particle.maxOccurs === "unbounded" ? undefined : (particle.maxOccurs ?? 1),
+    };
+    switch (particle.kind) {
+      case "sequence":
+      case "choice":
+      case "all":
+        return {
+          kind: particle.kind,
+          occurs,
+          doc: documentationOf(particle.annotation),
+          particles: particle.particles.map((child) =>
+            this.contentOf(child, context, props, groups),
+          ),
+        };
+      case "element": {
+        if (particle.ref !== undefined) {
+          return { kind: "ref", name: this.qnameOf(particle.ref, context.document), occurs };
+        }
+        const prop = props.find(
+          (candidate) =>
+            candidate.tag === "element" &&
+            candidate.members === undefined &&
+            candidate.xmlName === particle.name,
+        );
+        if (prop === undefined) {
+          this.warn(
+            context,
+            `element "${particle.name ?? ""}" has no property of its own and cannot be written back`,
+          );
+        }
+        return { kind: "element", property: prop?.name ?? particle.name ?? "", occurs };
+      }
+      case "group": {
+        // Groups are written inline: their content, with the reference's occurrences.
+        const key =
+          particle.ref === undefined
+            ? undefined
+            : this.set.resolveQName(particle.ref, context.document);
+        const group = key === undefined ? undefined : this.set.groups.get(key);
+        const inner =
+          key === undefined || group?.node.particle === undefined || groups.has(key)
+            ? []
+            : [
+                this.contentOf(
+                  group.node.particle,
+                  { ...context, document: group.document },
+                  props,
+                  new Set([...groups, key]),
+                ),
+              ];
+        return { kind: "sequence", occurs, doc: undefined, particles: inner };
+      }
+      case "any":
+        return {
+          kind: "any",
+          attributes: new Map([
+            ...(particle.namespace === undefined
+              ? []
+              : [["namespace", particle.namespace] as const]),
+            ["processContents", particle.processContents ?? "strict"],
+          ]),
+          occurs,
+        };
+    }
+  }
+
+  private simpleTypeXsd(key: string, node: SimpleType, document: SchemaDocument): string[] {
+    const tags = [`@xsdSimpleType ${this.qname(key, document)}`];
+    if (node.final !== undefined) {
+      tags.push(`@xsdAttributes ${formatAttributes([["final", node.final]])}`);
+    }
+    const derivation = node.derivation;
+    switch (derivation.kind) {
+      case "restriction":
+        if (derivation.base !== undefined) {
+          tags.push(`@xsdRestriction ${this.qnameOf(derivation.base, document)}`);
+        }
+        if ((derivation.facets ?? []).some((facet) => facet.kind === "enumeration")) {
+          tags.push("@xsdEnumeration");
+        }
+        for (const facet of derivation.facets ?? []) {
+          if (facet.kind !== "enumeration" && "value" in facet) {
+            tags.push(`@xsdFacets ${formatAttributes([[facet.kind, String(facet.value)]])}`);
+          }
+        }
+        break;
+      case "list":
+        if (derivation.itemType !== undefined) {
+          tags.push(`@xsdList ${this.qnameOf(derivation.itemType, document)}`);
+        }
+        break;
+      case "union":
+        tags.push(
+          `@xsdUnion ${(derivation.memberTypes ?? "")
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((member) => this.qnameOf(member, document))
+            .join(" ")}`,
+        );
+        break;
+    }
+    return tags;
+  }
+
+  /**
+   * One empty declaration per schema document, holding what belongs to the
+   * document itself, and the global elements no declaration stands for.
+   */
+  private addHolders(): void {
+    const holders = this.set.documents.map((document, index) => {
+      const { schema } = document;
+      const location = document.location.split("/").at(-1) ?? document.location;
+      const name = this.reserve(`${pascalCase(location.replace(/\.xsd$/, ""))}Schema`, "Holder");
+      const tags = [`@xsdSchema ${location}`];
+      if (document.targetNamespace !== undefined) {
+        tags.push(
+          `@xsdTargetNamespace ${document.targetNamespace} ${this.prefixFor(document.targetNamespace, document)}`,
+        );
+      }
+      const attributes: [string, string][] = [];
+      for (const key of [
+        "elementFormDefault",
+        "attributeFormDefault",
+        "version",
+        "finalDefault",
+        "blockDefault",
+      ] as const) {
+        const value = schema[key];
+        if (value !== undefined) {
+          attributes.push([key, value]);
+        }
+      }
+      if (attributes.length > 0) {
+        tags.push(`@xsdAttributes ${formatAttributes(attributes)}`);
+      }
+      const annotations = schema.content.filter((item) => item.kind === "annotation");
+      for (const annotation of annotations) {
+        for (const item of annotation.items) {
+          if (item.kind === "appinfo") {
+            tags.push(`@xsdAppinfo ${appinfoText(item.content)}`);
+          }
+        }
+      }
+      for (const item of schema.content) {
+        if (item.kind === "import" && item.namespace !== undefined) {
+          tags.push(`@xsdImport ${item.namespace} ${item.schemaLocation ?? ""}`.trimEnd());
+        }
+      }
+      for (const { key, node, document: home } of this.set.elements.values()) {
+        if (home === document && !this.built.has(`element ${key}`)) {
+          const entries = this.elementEntries(node, document);
+          const doc = documentationOf(node.annotation);
+          tags.push(
+            `@xsdElement ${formatAttributes([
+              ["name", splitClarkName(key).local],
+              ...entries,
+              ...(doc === undefined ? [] : [["doc", doc] as [string, string]]),
+            ])}`,
+          );
+        }
+      }
+      const docs = annotations
+        .map((annotation) => documentationOf(annotation))
+        .filter((doc) => doc !== undefined);
+      return {
+        seq: index,
+        form: "object" as const,
+        name,
+        order: -1,
+        doc: docs.length === 0 ? undefined : docs.join("\n\n"),
+        props: [],
+        xsd: tags,
+      };
+    });
+    // Prefixes are complete once every holder has its tags.
+    const prefixTags = [...this.prefixes].map(([uri, prefix]) => `@xsdPrefix ${prefix} ${uri}`);
+    for (const holder of holders) {
+      this.addDecl<ObjectDecl>({ ...holder, xsd: [...holder.xsd, ...prefixTags] });
+    }
+  }
+
   // --- printing -------------------------------------------------------------
 
   private print(): string {
@@ -1477,7 +1872,10 @@ class Generator {
   }
 
   private printAlias(decl: AliasDecl): string {
-    return [...jsDoc("", decl.doc, []), `export type ${decl.name} = ${decl.type};`].join("\n");
+    return [
+      ...jsDoc("", decl.doc, decl.xsd ?? []),
+      `export type ${decl.name} = ${decl.type};`,
+    ].join("\n");
   }
 
   private printObject(decl: ObjectDecl): string {
@@ -1488,12 +1886,16 @@ class Generator {
     if (decl.namespace !== undefined) {
       tags.push(`@xmlNamespace ${decl.namespace} ${this.prefixes.get(decl.namespace) ?? ""}`);
     }
+    tags.push(...(decl.xsd ?? []));
     const props = decl.props.toSorted(
       (a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag),
     );
     const modifiers = this.style === "class" ? "declare readonly" : "readonly";
     const lines = props.flatMap((prop) => [
-      ...jsDoc("  ", prop.doc, propTags(prop, decl.namespace, this.prefixes)),
+      ...jsDoc("  ", prop.doc, [
+        ...propTags(prop, decl.namespace, this.prefixes),
+        ...(prop.xsd ?? []),
+      ]),
       `  ${modifiers} ${prop.name}${prop.optional ? "?" : ""}: ${typeExpression(prop)};`,
     ]);
     if (this.style === "class") {
@@ -1556,7 +1958,7 @@ function basesFirst(decls: readonly Decl[]): Decl[] {
  * warnings.
  */
 export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): CodegenResult {
-  const generator = new Generator(set, options.style ?? "interface");
+  const generator = new Generator(set, options.style ?? "interface", options.roundTrip ?? false);
   const code = generator.run();
   return { code, diagnostics: generator.diagnostics };
 }
@@ -1569,4 +1971,13 @@ export async function generateTypesFromXsd(
   const set = await loadSchemaSet(location, options);
   const result = generateTypes(set, options);
   return { code: result.code, diagnostics: [...set.diagnostics, ...result.diagnostics] };
+}
+
+/** The text of an `<appinfo>`, on one line. */
+function appinfoText(nodes: readonly XmlNode[] | undefined): string {
+  return (nodes ?? [])
+    .map((node) => ("#text" in node ? String(node["#text"]) : ""))
+    .join("")
+    .replaceAll(/\s+/g, " ")
+    .trim();
 }

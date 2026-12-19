@@ -22,9 +22,10 @@
     "generate": "xml-docs src/model.ts --out src/generated/schema.xml.ts"
   },
   "dependencies": {
-    "@xmlez/adapter": "0.0.0"
-  },
-  "devDependencies": {
+    "@xmlez/adapter": "0.0.0",
     "@xmlez/xml-docs": "0.0.0"
+  },
+  "peerDependencies": {
+    "typescript": ">=7.1"
   }
 }

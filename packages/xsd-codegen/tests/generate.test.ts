@@ -967,6 +967,52 @@ describe.each(["interface", "type", "class"] as const)(
   },
 );
 
+describe("roundTrip", () => {
+  it("records what the declarations cannot say in @xsd* tags", async () => {
+    const { code } = generateTypes(await schemaSet(LIBRARY_XSD), { roundTrip: true });
+    expect(code).toContain(`/**
+ * @xsdSchema main.xsd
+ * @xsdTargetNamespace urn:lib lib
+ * @xsdAttributes elementFormDefault=qualified
+ * @xsdPrefix lib urn:lib
+ */
+export interface MainSchema {}`);
+    expect(code).toContain(`/**
+ * A collection of books.
+ *
+ * @xmlNamespace urn:lib lib
+ * @xsdComplexType lib:Library
+ * @xsdContent sequence(element book{0,*})
+ */
+export interface LibraryType {`);
+    expect(code).toContain(`  /**
+   * @xmlAttribute
+   * @xsdAttributes type=lib:Isbn
+   */
+  readonly isbn: Isbn;`);
+    expect(code).toContain(`  /** @xsdAttributes type=xs:gYear */
+  readonly year?: string;`);
+    expect(code).toContain(` * @xsdElement type=lib:Library
+ */
+export interface Library extends LibraryType {`);
+    expect(code).toContain(`/** @xsdAnonymous */
+export interface BookAuthor {`);
+    expect(code).toContain(`  /**
+   * @xmlText
+   * @xsdAttributes type=xs:string
+   */
+  readonly value: string;`);
+    expect(code).toContain(`/** @xsdWrapper */
+export interface BookDefault extends Book {`);
+    expect(code).toContain(`/**
+ * @xsdSimpleType lib:Format
+ * @xsdRestriction xs:token
+ * @xsdEnumeration
+ */
+export type Format = "hardcover" | "paperback";`);
+  });
+});
+
 describe("README example", () => {
   it("generates the documented module", async () => {
     const result = generateTypes(await schemaSet(README_XSD));

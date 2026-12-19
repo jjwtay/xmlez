@@ -1,0 +1,446 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
+import { describe, expect, expectTypeOf, it } from "vitest";
+
+import {
+  formatAttributes,
+  formatContent,
+  generateXsdFromFiles,
+  parseAttributes,
+  parseContent,
+  loadSchemaSet,
+  type GeneratedSchema,
+  type GenerateXsdResult,
+  type Schema,
+  type SchemaSet,
+} from "@xmlez/xsd";
+
+const TEMP_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), ".tmp");
+
+/** Writes `source` as a module and generates schemas from it. */
+async function generateFrom(source: string): Promise<GenerateXsdResult> {
+  await mkdir(TEMP_ROOT, { recursive: true });
+  const dir = await mkdtemp(path.join(TEMP_ROOT, "xsd-"));
+  const file = path.join(dir, "model.ts");
+  await writeFile(file, source);
+  return generateXsdFromFiles({ files: [file], adapter: fastXmlParserAdapter });
+}
+
+/** Loads generated documents as a schema set, from memory. */
+async function load(documents: readonly GeneratedSchema[]): Promise<SchemaSet> {
+  const [main] = documents;
+  if (main === undefined) {
+    throw new Error("no documents");
+  }
+  const files = new Map(documents.map((document) => [document.location, document.xml]));
+  return loadSchemaSet(main.location, {
+    adapter: fastXmlParserAdapter,
+    load: (location) => {
+      const xml = files.get(location);
+      return xml === undefined ? Promise.reject(new Error(`no ${location}`)) : Promise.resolve(xml);
+    },
+  });
+}
+
+const LIBRARY = `
+/**
+ * A library.
+ *
+ * @xmlRoot library
+ * @xmlNamespace urn:lib lib
+ */
+export interface Library extends LibraryType {
+  /** @xmlKind */
+  kind: "library";
+}
+
+/** @xmlNamespace urn:lib lib */
+export interface LibraryType {
+  /** @xmlAttribute */
+  name: string;
+  book?: Book[];
+}
+
+/** @xmlNamespace urn:lib lib */
+export interface Book {
+  /** @xmlAttribute */
+  format?: Format;
+  /** The title. */
+  title: string;
+  pages?: number;
+  tags?: Tag[];
+}
+
+/** @xmlNamespace urn:lib lib */
+export interface Ebook extends Book {
+  url: string;
+}
+
+export interface Tag {
+  /** @xmlKind */
+  kind: "tag";
+  /** @xmlText */
+  value: string;
+}
+
+export type Format = "hardcover" | "paperback";
+`;
+
+const LIBRARY_XSD = `<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:lib" elementFormDefault="qualified" xmlns:lib="urn:lib">
+  <xs:element name="library" type="lib:LibraryType">
+    <xs:annotation>
+      <xs:documentation>A library.</xs:documentation>
+    </xs:annotation>
+  </xs:element>
+  <xs:complexType name="LibraryType">
+    <xs:sequence>
+      <xs:element name="book" type="lib:Book" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="Book">
+    <xs:sequence>
+      <xs:element name="title" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>The title.</xs:documentation>
+        </xs:annotation>
+      </xs:element>
+      <xs:element name="pages" type="xs:double" minOccurs="0"/>
+      <xs:element name="tags" type="lib:Tag" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="format" type="lib:Format"/>
+  </xs:complexType>
+  <xs:complexType name="Ebook">
+    <xs:complexContent>
+      <xs:extension base="lib:Book">
+        <xs:sequence>
+          <xs:element name="url" type="xs:string"/>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:complexType name="Tag">
+    <xs:simpleContent>
+      <xs:extension base="xs:string"/>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:simpleType name="Format">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="hardcover"/>
+      <xs:enumeration value="paperback"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>
+`;
+
+const ANNOTATED = `
+/**
+ * A test schema.
+ *
+ * @xsdSchema main.xsd
+ * @xsdTargetNamespace urn:m m
+ * @xsdPrefix o urn:other
+ * @xsdAttributes elementFormDefault=qualified version=1.0
+ * @xsdAppinfo main.xsd 2024
+ * @xsdImport urn:other other.xsd
+ * @xsdElement name=AbstractGroup type=m:AbstractType abstract=true
+ * @xsdElement name=label type=xs:string default="no label" doc="A label."
+ * @xsdElement name=Extension abstract=true substitutionGroup=m:AbstractGroup
+ */
+export interface MainSchema {}
+
+/**
+ * @xsdComplexType m:AbstractType
+ * @xsdAttributes abstract=true
+ * @xsdContent sequence(ref m:Extension{0,*})
+ */
+export interface AbstractType {
+  /**
+   * @xmlAttribute
+   * @xsdAttributeGroup m:idAttributes
+   * @xsdAttributes type=xs:ID
+   */
+  id?: string;
+  /**
+   * @xmlAttribute
+   * @xsdAttributeGroup m:idAttributes
+   * @xsdAttributes type=xs:NCName
+   */
+  targetId?: string;
+}
+
+/**
+ * @xmlNamespace urn:m m
+ * @xsdComplexType m:ThingType
+ * @xsdAttributes final=#all
+ * @xsdContent sequence(ref m:label{0,1}, choice "Old or new." (ref m:Old{0,1}, ref m:New{0,1}), element icon{0,1}, ref o:foreign{0,1}, any[namespace=##other processContents=lax]{0,*})
+ */
+export interface ThingType extends AbstractType {
+  label?: string;
+  /** @xsdAttributes type=m:IconType */
+  icon?: IconType;
+  /**
+   * @xmlAttribute
+   * @xsdAttributes type=xs:int default=2
+   */
+  count?: number;
+}
+
+/**
+ * @xmlRoot Thing
+ * @xmlNamespace urn:m m
+ * @xsdElement type=m:ThingType substitutionGroup=m:AbstractGroup
+ */
+export interface Thing extends ThingType {
+  /** @xmlKind */
+  kind: "Thing";
+}
+
+/** @xsdComplexType m:IconType */
+export interface IconType {
+  /**
+   * @xmlText
+   * @xsdAttributes type=xs:anyURI
+   */
+  value: string;
+}
+
+/** @xsdWrapper */
+export interface ThingTyped extends ThingType {
+  /** @xmlType urn:m m */
+  xsiType: "ThingType";
+}
+
+/**
+ * @xsdSimpleType m:angleType
+ * @xsdRestriction xs:double
+ * @xsdFacets minInclusive=-90 maxInclusive=90.0
+ */
+export type AngleType = number;
+
+/** @xsdSimpleType m:modeType */
+export type ModeType = "a" | "b";
+
+/**
+ * @xsdSimpleType m:statesType
+ * @xsdList m:modeType
+ */
+export type StatesType = readonly ModeType[];
+
+/**
+ * @xsdSimpleType m:dateType
+ * @xsdUnion xs:date xs:gYear
+ */
+export type DateType = string;
+`;
+
+const ANNOTATED_XSD = `<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:m" version="1.0" elementFormDefault="qualified" xmlns:m="urn:m" xmlns:o="urn:other">
+  <xs:annotation>
+    <xs:appinfo>main.xsd 2024</xs:appinfo>
+    <xs:documentation>A test schema.</xs:documentation>
+  </xs:annotation>
+  <xs:import namespace="urn:other" schemaLocation="other.xsd"/>
+  <xs:element name="AbstractGroup" type="m:AbstractType" abstract="true"/>
+  <xs:element name="label" type="xs:string" default="no label">
+    <xs:annotation>
+      <xs:documentation>A label.</xs:documentation>
+    </xs:annotation>
+  </xs:element>
+  <xs:element name="Extension" substitutionGroup="m:AbstractGroup" abstract="true"/>
+  <xs:attributeGroup name="idAttributes">
+    <xs:attribute name="id" type="xs:ID"/>
+    <xs:attribute name="targetId" type="xs:NCName"/>
+  </xs:attributeGroup>
+  <xs:complexType name="AbstractType" abstract="true">
+    <xs:sequence>
+      <xs:element ref="m:Extension" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attributeGroup ref="m:idAttributes"/>
+  </xs:complexType>
+  <xs:complexType name="ThingType" final="#all">
+    <xs:complexContent>
+      <xs:extension base="m:AbstractType">
+        <xs:sequence>
+          <xs:element ref="m:label" minOccurs="0"/>
+          <xs:choice>
+            <xs:annotation>
+              <xs:documentation>Old or new.</xs:documentation>
+            </xs:annotation>
+            <xs:element ref="m:Old" minOccurs="0"/>
+            <xs:element ref="m:New" minOccurs="0"/>
+          </xs:choice>
+          <xs:element name="icon" type="m:IconType" minOccurs="0"/>
+          <xs:element ref="o:foreign" minOccurs="0"/>
+          <xs:any namespace="##other" processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="count" type="xs:int" default="2"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:element name="Thing" type="m:ThingType" substitutionGroup="m:AbstractGroup"/>
+  <xs:complexType name="IconType">
+    <xs:simpleContent>
+      <xs:extension base="xs:anyURI"/>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:simpleType name="angleType">
+    <xs:restriction base="xs:double">
+      <xs:minInclusive value="-90"/>
+      <xs:maxInclusive value="90.0"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="modeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="a"/>
+      <xs:enumeration value="b"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="statesType">
+    <xs:list itemType="m:modeType"/>
+  </xs:simpleType>
+  <xs:simpleType name="dateType">
+    <xs:union memberTypes="xs:date xs:gYear"/>
+  </xs:simpleType>
+</xs:schema>
+`;
+
+describe("generateXsd", () => {
+  it("maps annotated types to a schema", async () => {
+    const result = await generateFrom(LIBRARY);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents.map((document) => document.location)).toEqual(["lib.xsd"]);
+    expect(result.documents[0]?.xml).toBe(LIBRARY_XSD);
+  });
+
+  it("follows @xsd* annotations", async () => {
+    const result = await generateFrom(ANNOTATED);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents.map((document) => document.location)).toEqual(["main.xsd"]);
+    expect(result.documents[0]?.xml).toBe(ANNOTATED_XSD);
+  });
+
+  it("writes restrictions, mixed content and inline types as tagged", async () => {
+    const result = await generateFrom(`
+/**
+ * @xsdSchema s.xsd
+ * @xsdTargetNamespace urn:s s
+ */
+export interface SSchema {}
+
+/**
+ * @xsdSimpleType s:Wide
+ * @xsdRestriction xs:token
+ * @xsdEnumeration
+ */
+export type Wide = "a" | "b";
+
+/**
+ * A restriction that adds no facets, so its values are not enumerated again.
+ *
+ * @xsdSimpleType s:Same
+ * @xsdRestriction s:Wide
+ */
+export type Same = "a" | "b";
+
+/**
+ * A note.
+ *
+ * @xmlRoot note
+ * @xmlNamespace urn:s s
+ * @xsdElement
+ * @xsdAttributes mixed=true
+ */
+export interface Note {
+  /** @xmlKind */
+  kind: "note";
+  /** @xmlText */
+  text?: string;
+}
+`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents[0]?.xml).toBe(`<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:s" xmlns:s="urn:s">
+  <xs:element name="note">
+    <xs:annotation>
+      <xs:documentation>A note.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType mixed="true"/>
+  </xs:element>
+  <xs:simpleType name="Wide">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="a"/>
+      <xs:enumeration value="b"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Same">
+    <xs:annotation>
+      <xs:documentation>A restriction that adds no facets, so its values are not enumerated again.</xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="s:Wide"/>
+  </xs:simpleType>
+</xs:schema>
+`);
+  });
+
+  it("reports annotations it cannot read", async () => {
+    const result = await generateFrom(`
+/**
+ * @xmlRoot a
+ * @xsdContent sequence(ref
+ * @xsdAttributes colour=red
+ */
+export interface A {
+  /**
+   * @xmlAttribute
+   * @xsdAttributes type=q:Missing
+   */
+  b: string;
+}`);
+    expect(result.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      'type A: unknown attribute "colour"',
+      'type A, attribute b: unknown prefix "q" in "q:Missing"',
+      'type A: @xsdContent: Expected a name after "ref" but found the end',
+    ]);
+  });
+
+  it("writes schemas that load", async () => {
+    const set = await load((await generateFrom(LIBRARY)).documents);
+    expect(set.diagnostics).toEqual([]);
+    expect([...set.elements.keys()]).toEqual(["{urn:lib}library"]);
+    expect([...set.types.keys()]).toEqual([
+      "{urn:lib}LibraryType",
+      "{urn:lib}Book",
+      "{urn:lib}Ebook",
+      "{urn:lib}Tag",
+      "{urn:lib}Format",
+    ]);
+  });
+
+  it("has typed results", () => {
+    expectTypeOf<GeneratedSchema["schema"]>().toEqualTypeOf<Schema>();
+    expectTypeOf<GeneratedSchema["targetNamespace"]>().toEqualTypeOf<string | undefined>();
+  });
+});
+
+describe("annotation values", () => {
+  it("quotes values so that JSDoc keeps them in one tag", () => {
+    const value = "one @ two */ three";
+    const written = formatAttributes([["doc", value]]);
+    expect(written).not.toMatch(/\s@|\*\//);
+    expect(parseAttributes(written)).toEqual(new Map([["doc", value]]));
+    const content = formatContent({
+      kind: "sequence",
+      occurs: { min: 1, max: 1 },
+      doc: value,
+      particles: [],
+    });
+    expect(content).not.toMatch(/\s@|\*\//);
+    const parsed = parseContent(content);
+    expect(typeof parsed !== "string" && parsed.kind === "sequence" && parsed.doc).toBe(value);
+  });
+});

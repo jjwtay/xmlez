@@ -10,6 +10,12 @@ export interface CodegenOptions {
    * `class X extends Base { … }`, constructed with `new X(fields)`.
    */
   readonly style?: CodegenStyle;
+  /**
+   * Also write `@xsd*` tags recording what TypeScript cannot say (content
+   * models, schema types, attribute groups, global elements, documents), so
+   * that `generateXsd` from `@xmlez/xsd` writes the schema back.
+   */
+  readonly roundTrip?: boolean;
 }
 
 /** A schema construct the generated types cannot represent exactly. */

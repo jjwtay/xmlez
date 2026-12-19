@@ -1,5 +1,7 @@
 import type { RawCompilerOptions } from "typescript/sync";
 
+import type { DocumentModel } from "./internal/model.js";
+
 /** A problem with the annotations, located in the annotated source. */
 export interface XmlDocsDiagnostic {
   readonly file: string;
@@ -31,9 +33,10 @@ export interface GenerateFromProgramOptions extends EmitOptions {
   readonly files?: readonly string[];
 }
 
-export interface GenerateOptions extends EmitOptions {
+/** How to create the TypeScript program that annotated files are read from. */
+export interface ProgramOptions {
   /**
-   * Files to scan for `@xmlRoot` types; they are also root files of the program.
+   * Files to scan for annotated types; they are also root files of the program.
    * Defaults to the files of {@link project}. At least one of the two is required.
    */
   readonly files?: readonly string[];
@@ -43,4 +46,20 @@ export interface GenerateOptions extends EmitOptions {
   readonly compilerOptions?: RawCompilerOptions;
   /** Working directory of the TypeScript API process. */
   readonly cwd?: string;
+}
+
+export interface GenerateOptions extends EmitOptions, ProgramOptions {}
+
+export interface ExtractModelOptions {
+  /** Files whose exported types and aliases are described. Defaults to the program's root files. */
+  readonly files?: readonly string[];
+}
+
+/**
+ * The annotations of every exported type and scalar alias of some files, as
+ * read by xml-docs; for tools that build on them, such as `@xmlez/xsd`.
+ */
+export interface ExtractModelResult {
+  readonly model: DocumentModel;
+  readonly diagnostics: readonly XmlDocsDiagnostic[];
 }

@@ -69,3 +69,24 @@ export interface LoadSchemaSetOptions {
   /** Returns the XML of a schema document, given its resolved location. */
   readonly load: (location: string) => string | Promise<string>;
 }
+
+export interface GenerateXsdOptions {
+  /** Serializes the schema documents. */
+  readonly adapter: XmlAdapter;
+}
+
+/** A schema document written from annotated TypeScript. */
+export interface GeneratedSchema {
+  /** Its location: from `@xsdSchema`, or the namespace's prefix with `.xsd`. */
+  readonly location: string;
+  readonly targetNamespace: string | undefined;
+  readonly schema: Schema;
+  /** The document's XML, indented, with an XML declaration. */
+  readonly xml: string;
+}
+
+export interface GenerateXsdResult {
+  /** One document per target namespace; the first holds the first root element. */
+  readonly documents: readonly GeneratedSchema[];
+  readonly diagnostics: readonly SchemaDiagnostic[];
+}

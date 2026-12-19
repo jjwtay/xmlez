@@ -13,6 +13,9 @@
   "references": [
     {
       "path": "../adapter/tsconfig.build.json"
+    },
+    {
+      "path": "../xml-docs/tsconfig.build.json"
     }
   ]
 }

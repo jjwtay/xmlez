@@ -109,6 +109,8 @@ xsd-codegen [options] <schema>
 
   -o, --out <file>       TypeScript module to write (required)
       --style <style>    interface, type or class (default: interface)
+      --round-trip       Also write @xsd* tags, so that generateXsd from
+                         @xmlez/xsd can write the schema back
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -157,6 +159,21 @@ export class Ebook extends Book {
     super(init);
   }
 }
+```
+
+With `roundTrip: true` (`--round-trip`), the declarations also carry
+[`@xsd*` tags](../xsd#xsd-tags) for what TypeScript cannot say: content
+models, schema type names, attribute groups, defaults, global elements without
+a declaration of their own, and one empty holder type per schema document.
+`generateXsd` from `@xmlez/xsd` then writes the schema back:
+
+```ts
+import { extractModel } from "@xmlez/xml-docs";
+import { generateXsd } from "@xmlez/xsd";
+
+const { code } = generateTypes(set, { roundTrip: true });
+// …write code to kml.ts, create a Program for it, then:
+const { documents } = generateXsd(extractModel(program).model, { adapter });
 ```
 
 ## How XSD maps to TypeScript
@@ -258,4 +275,8 @@ The [OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd),
 with the Atom schema it imports, generates without errors, and the xml-docs
 parser generated from the result reads KML documents, `<atom:author>`
 included. With xAL (which KML also imports) available too, the whole set
-generates without a single warning.
+generates without a single warning. With `roundTrip`, in each of the three
+styles, `generateXsd` writes KML and Atom back with the same components:
+every element, type, attribute group and simple type, compared by resolved
+names, content models, occurrences, attributes, facets and documentation.
+Enumeration order, comments and prefixes are not kept.
