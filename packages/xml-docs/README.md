@@ -109,7 +109,8 @@ from the XML; required ones produce an error when missing.
 Supported property types are `string`, `number`, `boolean`, string literal
 unions (validated on parse), `number` unioned with string literals (such as
 `number | "unbounded"`), exported named interfaces or type aliases (nested
-elements), and arrays of these. Booleans parse `true`/`false`/`1`/`0`.
+elements; an alias may be an intersection such as `Base & { … }`), and arrays
+of these. Booleans parse `true`/`false`/`1`/`0`.
 
 ### Unions of elements
 
@@ -211,5 +212,5 @@ Both generators return `{ code, diagnostics }`. When there are diagnostics,
   Attribute names, such as `xml:lang`, are always matched as written. XML names
   are limited to ASCII.
 - Generic types and anonymous object types are not supported. Unions must be
-  string literals, `number` with string literals, or interfaces with
-  `@xmlKind`.
+  string literals, `number` with string literals, or object types (interfaces
+  or intersections) with `@xmlKind`.

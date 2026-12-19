@@ -1,0 +1,1129 @@
+import {
+  XML_NAMESPACE,
+  XSD_NAMESPACE,
+  loadSchemaSet,
+  splitClarkName,
+  type AllParticle,
+  type AttributeDeclaration,
+  type AnyAttribute,
+  type ComplexType,
+  type Element,
+  type GroupParticle,
+  type LoadSchemaSetOptions,
+  type NestedParticle,
+  type SchemaDocument,
+  type SchemaSet,
+  type SimpleType,
+  type TypeDefParticle,
+} from "@xmlez/xsd";
+
+import type { CodegenDiagnostic, CodegenOptions, CodegenResult, CodegenStyle } from "../types.js";
+import { documentationOf, jsDoc, pascalCase, propertyName } from "./text.js";
+
+type PropTag = "kind" | "attribute" | "text" | "element" | "any" | "anyAttribute";
+
+/** Print order of property kinds. */
+const TAG_ORDER: readonly PropTag[] = [
+  "kind",
+  "attribute",
+  "text",
+  "element",
+  "any",
+  "anyAttribute",
+];
+
+interface UnionMember {
+  readonly type: string;
+  readonly namespace: string | undefined;
+}
+
+interface Prop {
+  name: string;
+  readonly tag: PropTag;
+  /** The XML name, for attributes and (non-union) elements. */
+  readonly xmlName?: string;
+  readonly type: string;
+  optional: boolean;
+  array: boolean;
+  /** The namespace of an element. */
+  readonly namespace?: string | undefined;
+  /** For a union of elements. */
+  members?: UnionMember[];
+  readonly doc?: string | undefined;
+}
+
+interface ObjectDecl {
+  readonly form: "object";
+  readonly name: string;
+  readonly order: number;
+  readonly seq: number;
+  doc?: string | undefined;
+  root?: string;
+  namespace?: string | undefined;
+  extends?: string;
+  props: Prop[];
+  /** The namespace of the elements this type reads, own or inherited; `null` when it reads none. */
+  childNamespace?: string | undefined | null;
+}
+
+interface AliasDecl {
+  readonly form: "alias";
+  readonly name: string;
+  readonly order: number;
+  readonly seq: number;
+  doc?: string | undefined;
+  type: string;
+}
+
+type Decl = ObjectDecl | AliasDecl;
+
+interface Context {
+  readonly document: SchemaDocument;
+  /** Describes the component in diagnostics, e.g. `complexType "Book"`. */
+  readonly label: string;
+  /** Prefix for names of anonymous types. */
+  readonly owner: string;
+  readonly order: number;
+}
+
+interface Occurs {
+  readonly min: number;
+  readonly max: number;
+}
+
+interface SimpleInfo {
+  readonly category: "string" | "number" | "boolean";
+  /** String values allowed besides the category (with `number`) or instead of it (with `string`). */
+  readonly literals?: readonly string[];
+}
+
+const NUMBER_TYPES: ReadonlySet<string> = new Set([
+  "float",
+  "double",
+  "decimal",
+  "integer",
+  "nonPositiveInteger",
+  "negativeInteger",
+  "long",
+  "int",
+  "short",
+  "byte",
+  "nonNegativeInteger",
+  "unsignedLong",
+  "unsignedInt",
+  "unsignedShort",
+  "unsignedByte",
+  "positiveInteger",
+]);
+
+const ANY_TYPE = "AnyType";
+
+function builtInInfo(local: string): SimpleInfo {
+  if (NUMBER_TYPES.has(local)) {
+    return { category: "number" };
+  }
+  return { category: local === "boolean" ? "boolean" : "string" };
+}
+
+function expressionOf(info: SimpleInfo): string {
+  const literals = (info.literals ?? []).map((literal) => JSON.stringify(literal));
+  if (literals.length === 0) {
+    return info.category;
+  }
+  return info.category === "number" ? ["number", ...literals].join(" | ") : literals.join(" | ");
+}
+
+function occursOf(particle: {
+  readonly minOccurs?: number;
+  readonly maxOccurs?: number | "unbounded";
+}): Occurs {
+  return {
+    min: particle.minOccurs ?? 1,
+    max: particle.maxOccurs === "unbounded" ? Number.POSITIVE_INFINITY : (particle.maxOccurs ?? 1),
+  };
+}
+
+function times(outer: Occurs, inner: Occurs): Occurs {
+  return { min: outer.min * inner.min, max: outer.max * inner.max };
+}
+
+function clarkOrLocal(namespace: string | undefined, local: string): string {
+  return namespace === undefined ? local : `{${namespace}}${local}`;
+}
+
+function typeExpression(prop: Prop): string {
+  const single =
+    prop.members === undefined ? prop.type : prop.members.map((member) => member.type).join(" | ");
+  if (prop.tag === "anyAttribute") {
+    return "Readonly<Record<string, string>>";
+  }
+  if (!prop.array) {
+    return single;
+  }
+  return single.includes(" | ") ? `readonly (${single})[]` : `readonly ${single}[]`;
+}
+
+function propTags(prop: Prop): string[] {
+  switch (prop.tag) {
+    case "kind":
+      return ["@xmlKind"];
+    case "attribute":
+      return [prop.xmlName === prop.name ? "@xmlAttribute" : `@xmlAttribute ${prop.xmlName ?? ""}`];
+    case "text":
+      return ["@xmlText"];
+    case "element":
+      return prop.members !== undefined || prop.xmlName === prop.name
+        ? []
+        : [`@xmlElement ${prop.xmlName ?? ""}`];
+    case "any":
+      return ["@xmlAny"];
+    case "anyAttribute":
+      return ["@xmlAnyAttribute"];
+  }
+}
+
+class Generator {
+  readonly diagnostics: CodegenDiagnostic[] = [];
+  private readonly decls: Decl[] = [];
+  private readonly names = new Set<string>([ANY_TYPE, "XmlNode"]);
+  private readonly elementNames = new Map<string, string>();
+  private readonly typeNames = new Map<string, string>();
+  private readonly built = new Map<string, Decl>();
+  private readonly anonymous = new Map<object, ObjectDecl>();
+  private readonly order = new Map<object, number>();
+  private readonly prefixes = new Map<string, string>();
+  private readonly simpleInfos = new Map<string, SimpleInfo>();
+  private readonly warnedChoices = new Set<string>();
+  private usesXmlNode = false;
+  /** While above zero, diagnostics are suppressed (when re-reading inherited attributes). */
+  private quiet = 0;
+
+  constructor(
+    private readonly set: SchemaSet,
+    private readonly style: CodegenStyle,
+  ) {
+    let index = 0;
+    for (const document of set.documents) {
+      for (const item of document.schema.content) {
+        this.order.set(item, index++);
+        if (item.kind === "redefine" || item.kind === "override") {
+          for (const replacement of item.content) {
+            this.order.set(replacement, index++);
+          }
+        }
+      }
+    }
+    for (const { key, node } of set.elements.values()) {
+      if (node.abstract !== true) {
+        this.elementNames.set(key, this.reserve(pascalCase(splitClarkName(key).local), "Element"));
+      }
+    }
+    for (const { key } of set.types.values()) {
+      this.typeNames.set(key, this.reserve(pascalCase(splitClarkName(key).local), "Type"));
+    }
+  }
+
+  run(): string {
+    const components = [...this.set.elements.values(), ...this.set.types.values()].toSorted(
+      (a, b) => this.orderOf(a.node) - this.orderOf(b.node),
+    );
+    for (const { key, node } of components) {
+      if (node.kind === "element") {
+        if (
+          node.abstract !== true &&
+          this.isComplexElement(node, this.set.elements.get(key)?.document)
+        ) {
+          this.ensureElement(key);
+        }
+      } else {
+        this.ensureType(key);
+      }
+    }
+    return this.print();
+  }
+
+  // --- names and diagnostics ------------------------------------------------
+
+  private reserve(base: string, suffix: string): string {
+    let name = this.names.has(base) ? `${base}${suffix}` : base;
+    for (let n = 2; this.names.has(name); n++) {
+      name = `${base}${suffix}${n}`;
+    }
+    this.names.add(name);
+    return name;
+  }
+
+  private warn(context: Context | SchemaDocument, message: string): void {
+    if (this.quiet > 0) {
+      return;
+    }
+    const document = "document" in context ? context.document : context;
+    const text = "label" in context ? `${context.label}: ${message}` : message;
+    this.diagnostics.push({ severity: "warning", location: document.location, message: text });
+  }
+
+  private orderOf(node: object): number {
+    return this.order.get(node) ?? Number.MAX_SAFE_INTEGER;
+  }
+
+  private prefixFor(namespace: string, document: SchemaDocument): string {
+    const known = this.prefixes.get(namespace);
+    if (known !== undefined) {
+      return known;
+    }
+    const taken = new Set(this.prefixes.values());
+    let prefix = Object.entries(document.namespaces).find(
+      ([candidate, uri]) => uri === namespace && candidate !== "" && !taken.has(candidate),
+    )?.[0];
+    for (let n = 1; prefix === undefined || taken.has(prefix); n++) {
+      prefix = `ns${n}`;
+    }
+    this.prefixes.set(namespace, prefix);
+    return prefix;
+  }
+
+  private addDecl<T extends Decl>(decl: T): T {
+    this.decls.push(decl);
+    return decl;
+  }
+
+  // --- types ----------------------------------------------------------------
+
+  private ensureAnyType(): string {
+    if (!this.built.has(ANY_TYPE)) {
+      this.usesXmlNode = true;
+      this.built.set(
+        ANY_TYPE,
+        this.addDecl<ObjectDecl>({
+          seq: this.decls.length,
+          form: "object",
+          name: ANY_TYPE,
+          order: Number.MAX_SAFE_INTEGER,
+          props: [
+            { name: "content", tag: "any", type: "XmlNode", optional: true, array: true },
+            {
+              name: "otherAttributes",
+              tag: "anyAttribute",
+              type: "",
+              optional: true,
+              array: false,
+            },
+          ],
+          childNamespace: null,
+        }),
+      );
+    }
+    return ANY_TYPE;
+  }
+
+  /** The TypeScript name for a named type, building its declaration once. */
+  private ensureType(key: string): string {
+    const name = this.typeNames.get(key) ?? ANY_TYPE;
+    const component = this.set.types.get(key);
+    if (component === undefined || this.built.has(key)) {
+      return name;
+    }
+    const { node, document } = component;
+    const context: Context = {
+      document,
+      label: `${node.kind} "${splitClarkName(key).local}"`,
+      owner: name,
+      order: this.orderOf(node),
+    };
+    if (node.kind === "simpleType") {
+      const decl = this.addDecl<AliasDecl>({
+        seq: this.decls.length,
+        form: "alias",
+        name,
+        order: context.order,
+        doc: documentationOf(node.annotation),
+        type: "string",
+      });
+      this.built.set(key, decl);
+      decl.type = expressionOf(this.simpleInfoOfKey(key, context));
+      if (node.derivation.kind === "list" && decl.doc === undefined) {
+        decl.doc = "A space-separated list.";
+      }
+      return name;
+    }
+    const decl = this.addDecl<ObjectDecl>({
+      seq: this.decls.length,
+      form: "object",
+      name,
+      order: context.order,
+      doc: documentationOf(node.annotation),
+      props: [],
+    });
+    this.built.set(key, decl);
+    this.fillComplex(decl, node, context);
+    return name;
+  }
+
+  private ensureAnonymous(node: ComplexType, hint: string, context: Context): string {
+    const existing = this.anonymous.get(node);
+    if (existing !== undefined) {
+      return existing.name;
+    }
+    const name = this.reserve(hint, "Type");
+    const decl = this.addDecl<ObjectDecl>({
+      seq: this.decls.length,
+      form: "object",
+      name,
+      order: context.order,
+      doc: documentationOf(node.annotation),
+      props: [],
+    });
+    this.anonymous.set(node, decl);
+    this.fillComplex(decl, node, { ...context, owner: name });
+    return name;
+  }
+
+  /** Builds a type declaration and settles its namespace. */
+  private fillComplex(decl: ObjectDecl, node: ComplexType, context: Context): void {
+    const body = this.complexBody(node, context);
+    decl.props = body.props;
+    if (body.extends !== undefined) {
+      decl.extends = body.extends;
+    }
+    const own = this.elementNamespaces(decl.props);
+    if (own.length === 0) {
+      decl.childNamespace = this.childNamespaceOf(decl.extends);
+    } else {
+      const chosen = this.chooseNamespace(own);
+      this.dropForeign(decl.props, chosen, context);
+      decl.childNamespace = chosen;
+    }
+    if (decl.childNamespace !== null && decl.childNamespace !== undefined) {
+      decl.namespace = decl.childNamespace;
+      this.prefixFor(decl.namespace, context.document);
+    }
+  }
+
+  private childNamespaceOf(name: string | undefined): string | undefined | null {
+    if (name === undefined) {
+      return null;
+    }
+    const decl = this.decls.find((candidate) => candidate.name === name);
+    return decl?.form === "object" ? (decl.childNamespace ?? null) : null;
+  }
+
+  private elementNamespaces(props: readonly Prop[]): (string | undefined)[] {
+    return props
+      .filter((prop) => prop.tag === "element")
+      .flatMap((prop) => prop.members?.map((member) => member.namespace) ?? [prop.namespace]);
+  }
+
+  /** The most common namespace; the first one wins a tie. */
+  private chooseNamespace(namespaces: readonly (string | undefined)[]): string | undefined {
+    let best = namespaces[0];
+    let bestCount = 0;
+    for (const namespace of namespaces) {
+      const count = namespaces.filter((other) => other === namespace).length;
+      if (count > bestCount) {
+        best = namespace;
+        bestCount = count;
+      }
+    }
+    return best;
+  }
+
+  private dropForeign(props: Prop[], namespace: string | undefined, context: Context): void {
+    const omitted = (what: string): void =>
+      this.warn(
+        context,
+        `element "${what}" is in another namespace than its parent and is omitted (xml-docs reads one namespace per type)`,
+      );
+    for (let index = props.length - 1; index >= 0; index--) {
+      const prop = props[index];
+      if (prop === undefined || prop.tag !== "element") {
+        continue;
+      }
+      if (prop.members === undefined) {
+        if (prop.namespace !== namespace) {
+          omitted(clarkOrLocal(prop.namespace, prop.xmlName ?? prop.name));
+          props.splice(index, 1);
+        }
+        continue;
+      }
+      const kept = prop.members.filter((member) => member.namespace === namespace);
+      for (const member of prop.members.filter((candidate) => candidate.namespace !== namespace)) {
+        omitted(clarkOrLocal(member.namespace, member.type));
+      }
+      if (kept.length === 0) {
+        props.splice(index, 1);
+      } else {
+        prop.members = kept;
+      }
+    }
+  }
+
+  // --- elements -------------------------------------------------------------
+
+  private isComplexElement(
+    node: Element,
+    document: SchemaDocument | undefined,
+    depth = 0,
+  ): boolean {
+    if (node.typeDefinition !== undefined) {
+      return node.typeDefinition.kind === "complexType";
+    }
+    if (document === undefined || depth > 16) {
+      return false;
+    }
+    if (node.type !== undefined) {
+      const key = this.set.resolveQName(node.type, document);
+      return (
+        key === `{${XSD_NAMESPACE}}anyType` ||
+        this.set.types.get(key ?? "")?.node.kind === "complexType"
+      );
+    }
+    const head = this.headOf(node, document);
+    return head === undefined ? true : this.isComplexElement(head.node, head.document, depth + 1);
+  }
+
+  private headOf(node: Element, document: SchemaDocument) {
+    const [qname] = node.substitutionGroup?.split(/\s+/).filter(Boolean) ?? [];
+    const key = qname === undefined ? undefined : this.set.resolveQName(qname, document);
+    return key === undefined ? undefined : this.set.elements.get(key);
+  }
+
+  /** The declaration for a global element: its kind, its root name and its content. */
+  private ensureElement(key: string): string {
+    const name =
+      this.elementNames.get(key) ?? this.reserve(pascalCase(splitClarkName(key).local), "Element");
+    const component = this.set.elements.get(key);
+    const builtKey = `element ${key}`;
+    if (component === undefined || this.built.has(builtKey)) {
+      return name;
+    }
+    const { node, document } = component;
+    const { namespace, local } = splitClarkName(key);
+    const context: Context = {
+      document,
+      label: `element "${local}"`,
+      owner: name,
+      order: this.orderOf(node),
+    };
+    const decl = this.addDecl<ObjectDecl>({
+      seq: this.decls.length,
+      form: "object",
+      name,
+      order: context.order,
+      doc: documentationOf(node.annotation),
+      root: local,
+      props: [
+        { name: "kind", tag: "kind", type: JSON.stringify(local), optional: false, array: false },
+      ],
+    });
+    if (namespace !== undefined) {
+      decl.namespace = namespace;
+      this.prefixFor(namespace, document);
+    }
+    this.built.set(builtKey, decl);
+
+    const content = this.elementContent(node, context);
+    if (content.extends !== undefined) {
+      decl.extends = content.extends;
+    }
+    decl.props.push(...content.props);
+    const own = this.elementNamespaces(content.props);
+    const children =
+      own.length === 0 ? this.childNamespaceOf(decl.extends) : this.chooseNamespace(own);
+    if (children !== null && children !== namespace) {
+      this.warn(
+        context,
+        children === undefined
+          ? `its child elements are not in its namespace "${namespace ?? ""}" (elementFormDefault="unqualified"), which xml-docs cannot read`
+          : `its child elements are in namespace "${children}", not in its own, which xml-docs cannot read`,
+      );
+    }
+    return name;
+  }
+
+  /** What a global element's declaration contains: a base type, or properties. */
+  private elementContent(
+    node: Element,
+    context: Context,
+    depth = 0,
+  ): { extends?: string; props: Prop[] } {
+    if (node.typeDefinition?.kind === "complexType") {
+      return this.complexBody(node.typeDefinition, context);
+    }
+    if (node.typeDefinition?.kind === "simpleType") {
+      return {
+        props: [this.textProp(expressionOf(this.simpleInfoOfNode(node.typeDefinition, context)))],
+      };
+    }
+    if (node.type !== undefined) {
+      const type = this.typeReference(node.type, context);
+      return type.complex
+        ? { extends: type.name, props: [] }
+        : { props: [this.textProp(type.name)] };
+    }
+    const head = this.headOf(node, context.document);
+    if (head !== undefined && depth < 16) {
+      return this.elementContent(head.node, { ...context, document: head.document }, depth + 1);
+    }
+    return { extends: this.ensureAnyType(), props: [] };
+  }
+
+  /** The TypeScript type of a QName type reference, and whether it is an object type. */
+  private typeReference(
+    qname: string,
+    context: Context,
+  ): { readonly name: string; readonly complex: boolean } {
+    const key = this.set.resolveQName(qname, context.document);
+    if (key !== undefined) {
+      const { namespace, local } = splitClarkName(key);
+      if (namespace === XSD_NAMESPACE) {
+        return local === "anyType"
+          ? { name: this.ensureAnyType(), complex: true }
+          : { name: expressionOf(builtInInfo(local)), complex: false };
+      }
+      const component = this.set.types.get(key);
+      if (component !== undefined) {
+        return { name: this.ensureType(key), complex: component.node.kind === "complexType" };
+      }
+    }
+    this.warn(context, `type "${qname}" could not be resolved; using ${ANY_TYPE}`);
+    return { name: this.ensureAnyType(), complex: true };
+  }
+
+  /** The TypeScript type of a local or referenced element's value. */
+  private elementValueType(node: Element, context: Context, hint: string): string {
+    if (node.typeDefinition?.kind === "complexType") {
+      return this.ensureAnonymous(node.typeDefinition, hint, context);
+    }
+    if (node.typeDefinition?.kind === "simpleType") {
+      return expressionOf(this.simpleInfoOfNode(node.typeDefinition, context));
+    }
+    if (node.type !== undefined) {
+      return this.typeReference(node.type, context).name;
+    }
+    const head = this.headOf(node, context.document);
+    if (head !== undefined) {
+      return this.elementValueType(head.node, { ...context, document: head.document }, hint);
+    }
+    return this.ensureAnyType();
+  }
+
+  // --- complex type content -------------------------------------------------
+
+  private complexBody(node: ComplexType, context: Context): { extends?: string; props: Prop[] } {
+    const props: Prop[] = [];
+    let base: string | undefined;
+    const content = node.content;
+    if (content?.kind === "simpleContent") {
+      const derivation = content.derivation;
+      this.attributes(derivation.attributes, derivation.anyAttribute, context, props);
+      const type = this.typeReference(derivation.base, context);
+      if (type.complex) {
+        base = type.name;
+      } else {
+        const info =
+          derivation.kind === "restriction"
+            ? this.restrict(this.simpleInfoOfRef(derivation.base, context), derivation.facets)
+            : undefined;
+        props.push(this.textProp(info === undefined ? type.name : expressionOf(info)));
+      }
+      return base === undefined ? { props } : { extends: base, props };
+    }
+    const mixed =
+      node.mixed === true || (content?.kind === "complexContent" && content.mixed === true);
+    const particle = content === undefined ? node.particle : content.derivation.particle;
+    if (mixed && particle !== undefined) {
+      this.warn(
+        context,
+        "mixed content is not supported; text between child elements is not modelled",
+      );
+    }
+    if (content === undefined) {
+      this.attributes(node.attributes, node.anyAttribute, context, props);
+    } else {
+      const derivation = content.derivation;
+      const key = this.set.resolveQName(derivation.base, context.document);
+      const isAnyType = key === `{${XSD_NAMESPACE}}anyType`;
+      if (derivation.kind === "extension") {
+        if (!isAnyType) {
+          base = this.typeReference(derivation.base, context).name;
+        }
+        this.attributes(derivation.attributes, derivation.anyAttribute, context, props);
+      } else {
+        const prohibited = this.attributes(
+          derivation.attributes,
+          derivation.anyAttribute,
+          context,
+          props,
+        );
+        if (!isAnyType && key !== undefined) {
+          for (const inherited of this.inheritedAttributes(key)) {
+            if (
+              !prohibited.has(inherited.xmlName ?? "") &&
+              !props.some(
+                (prop) => prop.xmlName === inherited.xmlName && prop.tag === inherited.tag,
+              )
+            ) {
+              this.addProp(props, { ...inherited });
+            }
+          }
+        }
+      }
+    }
+    if (mixed && particle === undefined) {
+      props.push({ ...this.textProp("string"), optional: true });
+    }
+    if (particle !== undefined) {
+      this.particle(particle, { min: 1, max: 1 }, context, props, new Set());
+    }
+    return base === undefined ? { props } : { extends: base, props };
+  }
+
+  /** All attributes of a named complex type, inherited ones included, without diagnostics. */
+  private inheritedAttributes(key: string, depth = 0): Prop[] {
+    const component = this.set.types.get(key);
+    if (component?.node.kind !== "complexType" || depth > 16) {
+      return [];
+    }
+    const { node, document } = component;
+    const context: Context = { document, label: "", owner: "", order: 0 };
+    const props: Prop[] = [];
+    const derivation = node.content?.derivation;
+    this.quiet++;
+    try {
+      this.attributes(
+        derivation?.attributes ?? node.attributes,
+        derivation?.anyAttribute ?? node.anyAttribute,
+        context,
+        props,
+      );
+    } finally {
+      this.quiet--;
+    }
+    const baseKey =
+      derivation === undefined ? undefined : this.set.resolveQName(derivation.base, document);
+    if (baseKey !== undefined) {
+      for (const inherited of this.inheritedAttributes(baseKey, depth + 1)) {
+        if (
+          !props.some((prop) => prop.xmlName === inherited.xmlName && prop.tag === inherited.tag)
+        ) {
+          props.push(inherited);
+        }
+      }
+    }
+    return props;
+  }
+
+  /** Adds attribute properties; returns the names of prohibited attributes. */
+  private attributes(
+    declarations: readonly AttributeDeclaration[] | undefined,
+    anyAttribute: AnyAttribute | undefined,
+    context: Context,
+    props: Prop[],
+    seen: Set<string> = new Set(),
+  ): Set<string> {
+    const prohibited = new Set<string>();
+    for (const declaration of declarations ?? []) {
+      if (declaration.kind === "attributeGroup") {
+        const key =
+          declaration.ref === undefined
+            ? undefined
+            : this.set.resolveQName(declaration.ref, context.document);
+        const group = key === undefined ? undefined : this.set.attributeGroups.get(key);
+        if (key === undefined || group === undefined) {
+          this.warn(
+            context,
+            `attribute group "${declaration.ref ?? ""}" could not be resolved and is omitted`,
+          );
+          continue;
+        }
+        if (!seen.has(key)) {
+          const inner = this.attributes(
+            group.node.attributes,
+            group.node.anyAttribute,
+            { ...context, document: group.document },
+            props,
+            new Set([...seen, key]),
+          );
+          for (const name of inner) {
+            prohibited.add(name);
+          }
+        }
+        continue;
+      }
+      let local: string;
+      let namespace: string | undefined;
+      let type = "string";
+      let doc = documentationOf(declaration.annotation);
+      if (declaration.ref !== undefined) {
+        const key = this.set.resolveQName(declaration.ref, context.document);
+        const global = key === undefined ? undefined : this.set.attributes.get(key);
+        ({ namespace, local } = splitClarkName(key ?? declaration.ref));
+        if (global !== undefined) {
+          type = this.attributeType(global.node.type, global.node.simpleType, {
+            ...context,
+            document: global.document,
+          });
+          doc ??= documentationOf(global.node.annotation);
+        } else if (namespace !== XML_NAMESPACE) {
+          this.warn(context, `attribute "${declaration.ref}" could not be resolved and is omitted`);
+          continue;
+        }
+      } else {
+        local = declaration.name ?? "";
+        const form = declaration.form ?? context.document.schema.attributeFormDefault;
+        namespace = form === "qualified" ? context.document.targetNamespace : undefined;
+        type = this.attributeType(declaration.type, declaration.simpleType, context);
+      }
+      const xmlName =
+        namespace === undefined
+          ? local
+          : `${namespace === XML_NAMESPACE ? "xml" : this.prefixFor(namespace, context.document)}:${local}`;
+      if (declaration.use === "prohibited") {
+        prohibited.add(xmlName);
+        continue;
+      }
+      this.addProp(props, {
+        name: propertyName(local),
+        tag: "attribute",
+        xmlName,
+        type,
+        optional: declaration.use !== "required",
+        array: false,
+        doc,
+      });
+    }
+    if (anyAttribute !== undefined && !props.some((prop) => prop.tag === "anyAttribute")) {
+      this.addProp(props, {
+        name: "otherAttributes",
+        tag: "anyAttribute",
+        type: "",
+        optional: true,
+        array: false,
+      });
+    }
+    return prohibited;
+  }
+
+  private attributeType(
+    type: string | undefined,
+    simpleType: SimpleType | undefined,
+    context: Context,
+  ): string {
+    if (simpleType !== undefined) {
+      return expressionOf(this.simpleInfoOfNode(simpleType, context));
+    }
+    return type === undefined ? "string" : this.typeReference(type, context).name;
+  }
+
+  private particle(
+    particle: TypeDefParticle | GroupParticle | NestedParticle | AllParticle,
+    outer: Occurs,
+    context: Context,
+    props: Prop[],
+    groups: ReadonlySet<string>,
+  ): void {
+    const occurs = times(outer, occursOf(particle));
+    switch (particle.kind) {
+      case "sequence":
+      case "all":
+        for (const child of particle.particles) {
+          this.particle(child, occurs, context, props, groups);
+        }
+        break;
+      case "choice": {
+        if (
+          occurs.max > 1 &&
+          particle.particles.length > 1 &&
+          !this.warnedChoices.has(context.label)
+        ) {
+          this.warnedChoices.add(context.label);
+          this.warn(context, "the order of elements in a repeated choice is not kept");
+        }
+        for (const child of particle.particles) {
+          this.particle(child, { min: 0, max: occurs.max }, context, props, groups);
+        }
+        break;
+      }
+      case "group": {
+        const key =
+          particle.ref === undefined
+            ? undefined
+            : this.set.resolveQName(particle.ref, context.document);
+        const group = key === undefined ? undefined : this.set.groups.get(key);
+        if (key === undefined || group === undefined) {
+          this.warn(context, `group "${particle.ref ?? ""}" could not be resolved and is omitted`);
+        } else if (!groups.has(key) && group.node.particle !== undefined) {
+          this.particle(
+            group.node.particle,
+            occurs,
+            { ...context, document: group.document },
+            props,
+            new Set([...groups, key]),
+          );
+        }
+        break;
+      }
+      case "element":
+        this.elementParticle(particle, occurs, context, props);
+        break;
+      case "any":
+        if (!props.some((prop) => prop.tag === "any")) {
+          this.usesXmlNode = true;
+          this.addProp(props, {
+            name: "content",
+            tag: "any",
+            type: "XmlNode",
+            optional: true,
+            array: true,
+          });
+        }
+        break;
+    }
+  }
+
+  private elementParticle(node: Element, occurs: Occurs, context: Context, props: Prop[]): void {
+    const shape = { optional: occurs.min === 0, array: occurs.max > 1 };
+    const doc = documentationOf(node.annotation);
+    if (node.ref === undefined) {
+      const local = node.name ?? "";
+      const form = node.form ?? context.document.schema.elementFormDefault;
+      this.addProp(props, {
+        name: propertyName(local),
+        tag: "element",
+        xmlName: local,
+        namespace: form === "qualified" ? context.document.targetNamespace : undefined,
+        type: this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
+        ...shape,
+        doc,
+      });
+      return;
+    }
+    const key = this.set.resolveQName(node.ref, context.document);
+    const global = key === undefined ? undefined : this.set.elements.get(key);
+    if (key === undefined || global === undefined) {
+      this.warn(context, `element "${node.ref}" could not be resolved and is omitted`);
+      return;
+    }
+    const members = [key, ...(this.set.substitutionGroups.get(key) ?? [])].filter(
+      (member) => this.set.elements.get(member)?.node.abstract !== true,
+    );
+    const { namespace, local } = splitClarkName(key);
+    if (members.length === 0) {
+      return;
+    }
+    if (members.length === 1 && members[0] === key) {
+      const globalContext = { ...context, document: global.document };
+      this.addProp(props, {
+        name: propertyName(local),
+        tag: "element",
+        xmlName: local,
+        namespace,
+        type:
+          global.node.typeDefinition?.kind === "complexType"
+            ? this.ensureElement(key)
+            : this.elementValueType(global.node, globalContext, pascalCase(local)),
+        ...shape,
+        doc: doc ?? documentationOf(global.node.annotation),
+      });
+      return;
+    }
+    this.addProp(props, {
+      name: propertyName(local),
+      tag: "element",
+      type: "",
+      members: members.map((member) => ({
+        type: this.ensureElement(member),
+        namespace: splitClarkName(member).namespace,
+      })),
+      ...shape,
+      doc,
+    });
+  }
+
+  private textProp(type: string): Prop {
+    return { name: "value", tag: "text", type, optional: false, array: false };
+  }
+
+  private addProp(props: Prop[], prop: Prop): void {
+    if (prop.tag === "element" && prop.members === undefined) {
+      const same = props.find(
+        (other) =>
+          other.tag === "element" &&
+          other.members === undefined &&
+          other.xmlName === prop.xmlName &&
+          other.namespace === prop.namespace,
+      );
+      if (same !== undefined) {
+        same.array = true;
+        same.optional &&= prop.optional;
+        return;
+      }
+    }
+    const suffix = {
+      kind: "Value",
+      attribute: "Attribute",
+      text: "Text",
+      element: "Element",
+      any: "Nodes",
+      anyAttribute: "Attributes",
+    }[prop.tag];
+    const base = prop.name === "kind" && prop.tag !== "kind" ? "kindValue" : prop.name;
+    let name = props.some((other) => other.name === base) ? `${base}${suffix}` : base;
+    for (let n = 2; props.some((other) => other.name === name); n++) {
+      name = `${base}${suffix}${n}`;
+    }
+    prop.name = name;
+    props.push(prop);
+  }
+
+  // --- simple types ---------------------------------------------------------
+
+  private simpleInfoOfKey(key: string, context: Context): SimpleInfo {
+    const cached = this.simpleInfos.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const component = this.set.types.get(key);
+    if (component?.node.kind !== "simpleType") {
+      return { category: "string" };
+    }
+    this.simpleInfos.set(key, { category: "string" });
+    const info = this.simpleInfoOfNode(component.node, {
+      ...context,
+      document: component.document,
+    });
+    this.simpleInfos.set(key, info);
+    return info;
+  }
+
+  private simpleInfoOfRef(qname: string, context: Context): SimpleInfo {
+    const key = this.set.resolveQName(qname, context.document);
+    if (key === undefined) {
+      return { category: "string" };
+    }
+    const { namespace, local } = splitClarkName(key);
+    return namespace === XSD_NAMESPACE ? builtInInfo(local) : this.simpleInfoOfKey(key, context);
+  }
+
+  private restrict(
+    base: SimpleInfo,
+    facets: readonly { readonly kind: string; readonly value?: unknown }[] | undefined,
+  ): SimpleInfo {
+    const values = (facets ?? []).flatMap((facet) =>
+      facet.kind === "enumeration" && typeof facet.value === "string" ? [facet.value] : [],
+    );
+    if (values.length === 0) {
+      return base;
+    }
+    return base.category === "string"
+      ? { category: "string", literals: values }
+      : { category: base.category };
+  }
+
+  private simpleInfoOfNode(node: SimpleType, context: Context): SimpleInfo {
+    const derivation = node.derivation;
+    switch (derivation.kind) {
+      case "restriction": {
+        const base =
+          derivation.base !== undefined
+            ? this.simpleInfoOfRef(derivation.base, context)
+            : derivation.simpleType !== undefined
+              ? this.simpleInfoOfNode(derivation.simpleType, context)
+              : { category: "string" as const };
+        return this.restrict(base, derivation.facets);
+      }
+      case "list":
+        return { category: "string" };
+      case "union": {
+        const members = [
+          ...(derivation.memberTypes?.split(/\s+/).filter(Boolean) ?? []).map((qname) =>
+            this.simpleInfoOfRef(qname, context),
+          ),
+          ...(derivation.simpleTypes ?? []).map((member) => this.simpleInfoOfNode(member, context)),
+        ];
+        const literals = [...new Set(members.flatMap((member) => member.literals ?? []))];
+        const isEnum = (member: SimpleInfo): boolean =>
+          member.category === "string" && (member.literals?.length ?? 0) > 0;
+        if (members.length > 0 && members.every(isEnum)) {
+          return { category: "string", literals };
+        }
+        if (
+          members.some((member) => member.category === "number") &&
+          members.every((member) => member.category === "number" || isEnum(member))
+        ) {
+          return literals.length === 0 ? { category: "number" } : { category: "number", literals };
+        }
+        if (members.length > 0 && members.every((member) => member.category === "boolean")) {
+          return { category: "boolean" };
+        }
+        return { category: "string" };
+      }
+    }
+  }
+
+  // --- printing -------------------------------------------------------------
+
+  private print(): string {
+    const decls = this.decls.toSorted((a, b) => a.order - b.order || a.seq - b.seq);
+    const blocks = decls.map((decl) =>
+      decl.form === "alias" ? this.printAlias(decl) : this.printObject(decl),
+    );
+    const header = ["// Generated by @xmlez/xsd-codegen. Do not edit.", ""];
+    if (this.usesXmlNode) {
+      header.push(`import type { XmlNode } from "@xmlez/adapter";`, "");
+    }
+    return `${[...header, blocks.join("\n\n")].join("\n")}\n`;
+  }
+
+  private printAlias(decl: AliasDecl): string {
+    return [...jsDoc("", decl.doc, []), `export type ${decl.name} = ${decl.type};`].join("\n");
+  }
+
+  private printObject(decl: ObjectDecl): string {
+    const tags: string[] = [];
+    if (decl.root !== undefined) {
+      tags.push(`@xmlRoot ${decl.root}`);
+    }
+    if (decl.namespace !== undefined) {
+      tags.push(`@xmlNamespace ${decl.namespace} ${this.prefixes.get(decl.namespace) ?? ""}`);
+    }
+    const props = decl.props.toSorted(
+      (a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag),
+    );
+    const lines = props.flatMap((prop) => [
+      ...jsDoc("  ", prop.doc, propTags(prop)),
+      `  readonly ${prop.name}${prop.optional ? "?" : ""}: ${typeExpression(prop)};`,
+    ]);
+    const body = lines.length === 0 ? "{}" : `{\n${lines.join("\n")}\n}`;
+    const head =
+      this.style === "interface"
+        ? `export interface ${decl.name}${decl.extends === undefined ? "" : ` extends ${decl.extends}`} ${body}`
+        : `export type ${decl.name} = ${decl.extends === undefined ? "" : `${decl.extends} & `}${body};`;
+    return [...jsDoc("", decl.doc, tags), head].join("\n");
+  }
+}
+
+/**
+ * Generates TypeScript declarations for a schema set, annotated with
+ * `@xmlez/xml-docs` tags so that xml-docs can generate a parser and builder.
+ *
+ * Every non-abstract global element with complex content becomes a root
+ * declaration; named types become interfaces (or object types) and type
+ * aliases. Constructs the output cannot represent exactly are reported as
+ * warnings.
+ */
+export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): CodegenResult {
+  const generator = new Generator(set, options.style ?? "interface");
+  const code = generator.run();
+  return { code, diagnostics: generator.diagnostics };
+}
+
+/** Loads a schema with `loadSchemaSet` and generates declarations for it; diagnostics of both are returned. */
+export async function generateTypesFromXsd(
+  location: string,
+  options: CodegenOptions & LoadSchemaSetOptions,
+): Promise<CodegenResult> {
+  const set = await loadSchemaSet(location, options);
+  const result = generateTypes(set, options);
+  return { code: result.code, diagnostics: [...set.diagnostics, ...result.diagnostics] };
+}

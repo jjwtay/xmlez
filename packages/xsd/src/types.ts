@@ -1,7 +1,71 @@
+import type { XmlAdapter } from "@xmlez/adapter";
+
+import type {
+  Attribute,
+  AttributeGroup,
+  ComplexType,
+  Element,
+  Group,
+  Schema,
+  SimpleType,
+} from "./model.js";
+
 /** An XSD 1.1-only construct found by `findXsd11Features`. */
 export interface Xsd11Feature {
   /** Location, e.g. `/schema/complexType[2]/assert[0]` or `/schema/@defaultAttributes`. */
   readonly path: string;
   /** What was found, e.g. `assert element` or `notQName attribute`. */
   readonly feature: string;
+}
+
+/** A problem found while loading a schema set. */
+export interface SchemaDiagnostic {
+  readonly severity: "error" | "warning";
+  readonly message: string;
+  /** The schema document it concerns. */
+  readonly location?: string;
+}
+
+/** A loaded schema document and the context needed to resolve its QNames. */
+export interface SchemaDocument {
+  /** Where it was loaded from, resolved against the including document. */
+  readonly location: string;
+  readonly schema: Schema;
+  /** Its target namespace; for a chameleon include, the including schema's. */
+  readonly targetNamespace: string | undefined;
+  /** Namespace declarations on `<schema>`, by prefix (`""` for the default namespace). */
+  readonly namespaces: Readonly<Record<string, string>>;
+}
+
+/** A top-level schema component and the document that declares it. */
+export interface SchemaComponent<T> {
+  /** Its qualified name as a Clark name, `{namespace}local` or `local`. */
+  readonly key: string;
+  readonly node: T;
+  readonly document: SchemaDocument;
+}
+
+/**
+ * Schema documents loaded together, with their top-level components indexed by
+ * Clark name. Maps keep document order.
+ */
+export interface SchemaSet {
+  readonly documents: readonly SchemaDocument[];
+  readonly elements: ReadonlyMap<string, SchemaComponent<Element>>;
+  /** Simple and complex types, which share one symbol space. */
+  readonly types: ReadonlyMap<string, SchemaComponent<SimpleType | ComplexType>>;
+  readonly groups: ReadonlyMap<string, SchemaComponent<Group>>;
+  readonly attributeGroups: ReadonlyMap<string, SchemaComponent<AttributeGroup>>;
+  readonly attributes: ReadonlyMap<string, SchemaComponent<Attribute>>;
+  /** Direct and indirect members of each substitution group, by head element. */
+  readonly substitutionGroups: ReadonlyMap<string, readonly string[]>;
+  readonly diagnostics: readonly SchemaDiagnostic[];
+  /** Resolves a QName written in `document` to a Clark name, or `undefined` for an unknown prefix. */
+  resolveQName(qname: string, document: SchemaDocument): string | undefined;
+}
+
+export interface LoadSchemaSetOptions {
+  readonly adapter: XmlAdapter;
+  /** Returns the XML of a schema document, given its resolved location. */
+  readonly load: (location: string) => string | Promise<string>;
 }

@@ -1,0 +1,282 @@
+import { parseSchema } from "../generated/schema.xml.js";
+import type { Overridable, SchemaContent } from "../model.js";
+import type {
+  LoadSchemaSetOptions,
+  SchemaComponent,
+  SchemaDiagnostic,
+  SchemaDocument,
+  SchemaSet,
+} from "../types.js";
+import { XML_NAMESPACE, XSD_NAMESPACE } from "./namespace.js";
+
+/** Formats a qualified name in Clark notation: `{namespace}local`, or `local` without a namespace. */
+export function clarkName(namespace: string | undefined, local: string): string {
+  return namespace === undefined || namespace === "" ? local : `{${namespace}}${local}`;
+}
+
+/** Splits a Clark name into its namespace and local name. */
+export function splitClarkName(name: string): {
+  readonly namespace: string | undefined;
+  readonly local: string;
+} {
+  const end = name.startsWith("{") ? name.indexOf("}") : -1;
+  return end === -1
+    ? { namespace: undefined, local: name }
+    : { namespace: name.slice(1, end), local: name.slice(end + 1) };
+}
+
+/**
+ * The WHATWG URL class, available in browsers and Node.js. Declared here so the
+ * package needs neither the DOM nor Node.js typings.
+ */
+declare const URL: new (url: string, base: string) => { readonly href: string };
+
+/** A URI scheme; two characters or more so that Windows drive letters are paths. */
+const SCHEME = /^[a-z][a-z\d+.-]+:/i;
+
+/** Resolves `location` against the location of the document that refers to it. */
+function resolveLocation(location: string, base: string): string {
+  if (SCHEME.test(location)) {
+    return location;
+  }
+  if (SCHEME.test(base)) {
+    return new URL(location, base).href;
+  }
+  if (location.startsWith("/")) {
+    return location;
+  }
+  const parts = base.split("/").slice(0, -1);
+  for (const part of location.split("/")) {
+    if (part === "..") {
+      const last = parts.at(-1);
+      if (last === undefined || last === "..") {
+        parts.push(part);
+      } else if (last !== "") {
+        parts.pop();
+      }
+    } else if (part !== "." && part !== "") {
+      parts.push(part);
+    }
+  }
+  return parts.join("/");
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function namespacesOf(
+  attributes: Readonly<Record<string, string>> | undefined,
+): Record<string, string> {
+  const namespaces: Record<string, string> = {};
+  for (const [name, value] of Object.entries(attributes ?? {})) {
+    if (name === "xmlns") {
+      namespaces[""] = value;
+    } else if (name.startsWith("xmlns:")) {
+      namespaces[name.slice("xmlns:".length)] = value;
+    }
+  }
+  return namespaces;
+}
+
+/** Namespaces whose schemas are built in, so an import without a location is expected. */
+const BUILT_IN_NAMESPACES: ReadonlySet<string> = new Set([XSD_NAMESPACE, XML_NAMESPACE]);
+
+/**
+ * Loads a schema and every schema it includes, imports, redefines or
+ * overrides, and indexes their top-level components.
+ *
+ * Problems with documents other than the entry are reported in
+ * `diagnostics`, and loading continues. QNames are resolved with the
+ * namespace declarations on each document's `<schema>` element.
+ */
+export async function loadSchemaSet(
+  location: string,
+  options: LoadSchemaSetOptions,
+): Promise<SchemaSet> {
+  const documents: SchemaDocument[] = [];
+  const diagnostics: SchemaDiagnostic[] = [];
+  const chameleons = new WeakSet<SchemaDocument>();
+  const loaded = new Set<string>();
+  const elements = new Map<string, SchemaComponent<Extract<SchemaContent, { kind: "element" }>>>();
+  const types = new Map<
+    string,
+    SchemaComponent<Extract<SchemaContent, { kind: "simpleType" | "complexType" }>>
+  >();
+  const groups = new Map<string, SchemaComponent<Extract<SchemaContent, { kind: "group" }>>>();
+  const attributeGroups = new Map<
+    string,
+    SchemaComponent<Extract<SchemaContent, { kind: "attributeGroup" }>>
+  >();
+  const attributes = new Map<
+    string,
+    SchemaComponent<Extract<SchemaContent, { kind: "attribute" }>>
+  >();
+
+  const warn = (document: SchemaDocument, message: string): void => {
+    diagnostics.push({ severity: "warning", location: document.location, message });
+  };
+
+  const resolveQName = (qname: string, document: SchemaDocument): string | undefined => {
+    const colon = qname.indexOf(":");
+    const local = qname.slice(colon + 1);
+    if (colon === -1) {
+      const namespace = document.namespaces[""];
+      return clarkName(
+        namespace === undefined && chameleons.has(document) ? document.targetNamespace : namespace,
+        local,
+      );
+    }
+    const prefix = qname.slice(0, colon);
+    const namespace = prefix === "xml" ? XML_NAMESPACE : document.namespaces[prefix];
+    return namespace === undefined ? undefined : clarkName(namespace, local);
+  };
+
+  const register = (
+    item: SchemaContent | Overridable,
+    document: SchemaDocument,
+    replace: boolean,
+  ): void => {
+    if (!("name" in item) || item.name === undefined) {
+      return;
+    }
+    const key = clarkName(document.targetNamespace, item.name);
+    const add = <T>(map: Map<string, SchemaComponent<T>>, node: T, label: string): void => {
+      if (map.has(key) && !replace) {
+        warn(document, `Duplicate ${label} "${key}"`);
+        return;
+      }
+      map.set(key, { key, node, document });
+    };
+    switch (item.kind) {
+      case "element":
+        add(elements, item, "element");
+        break;
+      case "simpleType":
+      case "complexType":
+        add(types, item, "type");
+        break;
+      case "group":
+        add(groups, item, "group");
+        break;
+      case "attributeGroup":
+        add(attributeGroups, item, "attribute group");
+        break;
+      case "attribute":
+        add(attributes, item, "attribute");
+        break;
+      case "notation":
+        break;
+    }
+  };
+
+  const visit = async (
+    resolved: string,
+    from: SchemaDocument | undefined,
+    chameleonNamespace: string | undefined,
+  ): Promise<boolean> => {
+    const id = `${resolved}\n${chameleonNamespace ?? ""}`;
+    if (loaded.has(id)) {
+      return true;
+    }
+    loaded.add(id);
+    let document: SchemaDocument;
+    try {
+      const schema = parseSchema(await options.load(resolved), options.adapter);
+      document = {
+        location: resolved,
+        schema,
+        targetNamespace: schema.targetNamespace ?? chameleonNamespace,
+        namespaces: namespacesOf(schema.otherAttributes),
+      };
+    } catch (error) {
+      const message = `Could not load "${resolved}": ${messageOf(error)}`;
+      if (from === undefined) {
+        throw new Error(message, { cause: error });
+      }
+      warn(from, message);
+      return false;
+    }
+    if (document.schema.targetNamespace === undefined && chameleonNamespace !== undefined) {
+      chameleons.add(document);
+    }
+    documents.push(document);
+    for (const item of document.schema.content) {
+      switch (item.kind) {
+        case "include":
+          await visit(
+            resolveLocation(item.schemaLocation, resolved),
+            document,
+            document.targetNamespace,
+          );
+          break;
+        case "import":
+          if (item.schemaLocation !== undefined) {
+            await visit(resolveLocation(item.schemaLocation, resolved), document, undefined);
+          } else if (item.namespace === undefined || !BUILT_IN_NAMESPACES.has(item.namespace)) {
+            warn(document, `Import of "${item.namespace ?? "no namespace"}" has no schemaLocation`);
+          }
+          break;
+        case "redefine":
+        case "override":
+          await visit(
+            resolveLocation(item.schemaLocation, resolved),
+            document,
+            document.targetNamespace,
+          );
+          for (const replacement of item.content) {
+            register(replacement, document, true);
+          }
+          break;
+        default:
+          register(item, document, false);
+      }
+    }
+    return true;
+  };
+
+  await visit(location, undefined, undefined);
+
+  const substitutionGroups = new Map<string, string[]>();
+  for (const { key, node, document } of elements.values()) {
+    for (const qname of node.substitutionGroup?.split(/\s+/).filter(Boolean) ?? []) {
+      const head = resolveQName(qname, document);
+      if (head === undefined) {
+        warn(document, `Unknown prefix in QName "${qname}"`);
+        continue;
+      }
+      const members = substitutionGroups.get(head) ?? [];
+      members.push(key);
+      substitutionGroups.set(head, members);
+    }
+  }
+  // Members of a member are members too.
+  const transitive = new Map<string, readonly string[]>();
+  for (const head of substitutionGroups.keys()) {
+    const all: string[] = [];
+    const pending = [...(substitutionGroups.get(head) ?? [])];
+    for (let member = pending.shift(); member !== undefined; member = pending.shift()) {
+      if (!all.includes(member) && member !== head) {
+        all.push(member);
+        pending.push(...(substitutionGroups.get(member) ?? []));
+      }
+    }
+    const order = [...elements.keys()];
+    transitive.set(
+      head,
+      all.toSorted((a, b) => order.indexOf(a) - order.indexOf(b)),
+    );
+  }
+
+  return {
+    documents,
+    elements,
+    types,
+    groups,
+    attributeGroups,
+    attributes,
+    substitutionGroups: transitive,
+    diagnostics,
+    resolveQName,
+  };
+}

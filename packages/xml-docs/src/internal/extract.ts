@@ -10,15 +10,16 @@ import {
   isUnionTypeNode,
 } from "typescript/ast/is";
 import {
-  SymbolFlags,
-  TypeFlags,
   type Checker,
+  isIntersectionType,
   type JSDocTagInfo,
   type Program,
   type Project,
   type StringLiteralType,
   type Symbol as TsSymbol,
+  SymbolFlags,
   type Type,
+  TypeFlags,
   type TypeReference,
   type UnionType,
 } from "typescript/sync";
@@ -77,8 +78,12 @@ function isStringLiteral(type: Type): type is StringLiteralType {
   return (type.flags & TypeFlags.StringLiteral) !== 0;
 }
 
+/** An object type, or an intersection of object types such as `Base & { … }`. */
 function isObject(type: Type): boolean {
-  return (type.flags & TypeFlags.Object) !== 0;
+  if ((type.flags & TypeFlags.Object) !== 0) {
+    return true;
+  }
+  return isIntersectionType(type) && type.getTypes().every(isObject);
 }
 
 function scalarOf(type: Type): ScalarType | undefined {

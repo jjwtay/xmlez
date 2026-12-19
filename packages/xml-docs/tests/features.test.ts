@@ -203,6 +203,51 @@ describe("union children with @xmlKind", () => {
   });
 });
 
+const INTERSECTIONS = `
+export type Base = {
+  /** @xmlAttribute */
+  id?: string;
+};
+
+export type Circle = Base & {
+  /** @xmlKind */
+  kind: "circle";
+  /** @xmlAttribute */
+  r: number;
+};
+
+export type Square = Base & {
+  /** @xmlKind */
+  kind: "square";
+  /** @xmlAttribute */
+  side: number;
+};
+
+/** @xmlRoot drawing */
+export type Drawing = {
+  frame: Square;
+  shapes: (Circle | Square)[];
+};
+`;
+
+describe("intersection types", () => {
+  it("are object types, as properties and as union members", async () => {
+    const { project, generated } = await generateModel(INTERSECTIONS);
+    const xml = `<drawing><frame id="f" side="10"/><circle r="1"/><square id="s" side="2"/></drawing>`;
+    const drawing = generated.fn("parseDrawing")(xml, adapter);
+    expect(drawing).toEqual({
+      // `kind` is required by the type, so it is set wherever the type is read.
+      frame: { kind: "square", id: "f", side: 10 },
+      shapes: [
+        { kind: "circle", r: 1 },
+        { kind: "square", id: "s", side: 2 },
+      ],
+    });
+    expect(generated.fn("buildDrawing")(drawing, adapter)).toBe(xml);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+  });
+});
+
 describe("number or literal unions", () => {
   it("accepts the literals or a number and rejects anything else", async () => {
     const parseDoc = (await generateModel(DOCUMENT)).generated.fn("parseDoc");
