@@ -93,11 +93,19 @@ export interface Book {
   readonly isbn: Isbn;
   /** @xmlAttribute */
   readonly format?: Format;
-  /** @xmlAttribute */
+  /**
+   * @xmlAttribute
+   * @default true
+   */
   readonly available?: boolean;
   readonly title: string;
   readonly year?: string;
+  /**
+   * @asType integer
+   * @minimum 1
+   */
   readonly pages?: number;
+  /** @minItems 1 */
   readonly author: readonly BookAuthor[];
 }
 
@@ -123,6 +131,7 @@ export interface EbookTyped extends Ebook {
   readonly xsiType: "Ebook";
 }
 
+/** @pattern ^(?:[0-9]{13})$ */
 export type Isbn = string;
 
 export type Format = "hardcover" | "paperback";
@@ -338,6 +347,10 @@ export type Numbers = readonly number[];
 /** A space-separated list. */
 export type Corners = readonly ("tl" | "br")[];
 
+/**
+ * @minItems 2
+ * @maxItems 2
+ */
 export type Pair = readonly number[];
 
 /**
@@ -530,6 +543,7 @@ export interface Drawing {
   readonly kind: "drawing";
   /** @xmlAttribute */
   readonly version?: number;
+  /** @minItems 1 */
   readonly shape: readonly (Circle | Square)[];
   readonly title?: string;
   readonly note?: string;
@@ -1040,7 +1054,11 @@ describe("names", () => {
 
 describe("roundTrip", () => {
   it("records what the declarations cannot say in @xsd* tags", async () => {
-    const { code } = generateTypes(await schemaSet(LIBRARY_XSD), { roundTrip: true });
+    // Without JSON Schema tags, @xsd* tags say everything.
+    const { code } = generateTypes(await schemaSet(LIBRARY_XSD), {
+      roundTrip: true,
+      jsonSchema: false,
+    });
     expect(code).toContain(`/**
  * @xsdSchema main.xsd
  * @xsdTargetNamespace urn:lib lib
@@ -1140,6 +1158,10 @@ export interface Book {
   /** @xmlAttribute */
   readonly format?: Format;
   readonly title: string;
+  /**
+   * @asType integer
+   * @minimum 1
+   */
   readonly pages?: number;
 }
 

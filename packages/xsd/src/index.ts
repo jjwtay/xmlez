@@ -16,6 +16,12 @@ export { XML_NAMESPACE, XSD_NAMESPACE } from "./internal/namespace.js";
 export { clarkName, loadSchemaSet, splitClarkName } from "./internal/resolve.js";
 export { generateXsd, generateXsdFromFiles } from "./internal/write.js";
 export {
+  jsonRestriction,
+  readJsonTags,
+  type JsonRestriction,
+  type JsonTags,
+} from "./internal/json-schema.js";
+export {
   formatAttributes,
   formatContent,
   parseAttributes,

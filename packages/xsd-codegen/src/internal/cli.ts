@@ -31,6 +31,8 @@ Options:
       --style <style>    interface, type or class (default: interface)
       --round-trip       Also write @xsd* tags, so that generateXsd from
                          @xmlez/xsd can write the schema back
+      --no-json-schema   Leave out the tags for ts-json-schema-generator
+                         (@minimum, @pattern, @default, ...)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -105,6 +107,7 @@ function parse(args: readonly string[]) {
         out: { type: "string", short: "o" },
         style: { type: "string" },
         "round-trip": { type: "boolean" },
+        "no-json-schema": { type: "boolean" },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -146,6 +149,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       adapter: fastXmlParserAdapter,
       style,
       roundTrip: values["round-trip"] === true,
+      jsonSchema: values["no-json-schema"] !== true,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)

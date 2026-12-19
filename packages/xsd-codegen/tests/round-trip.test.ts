@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { extractModel, generateFromProgram } from "@xmlez/xml-docs";
 import { generateXsd, loadSchemaSet, type GeneratedSchema, type SchemaSet } from "@xmlez/xsd";
+import { createGenerator } from "ts-json-schema-generator";
 import { describe, expect, it } from "vitest";
 
 import { generateTypes } from "@xmlez/xsd-codegen";
@@ -107,6 +108,21 @@ describe.each(SCHEMAS)("$name", (schema) => {
   });
 
   describe.each(["interface", "type", "class"] as const)("through %s declarations", (style) => {
+    it("gives ts-json-schema-generator a JSON Schema", async () => {
+      const { code } = generateTypes(await loadOriginal(schema), { style, roundTrip: true });
+      // Every pattern is a valid ECMAScript regular expression, in Unicode mode too.
+      for (const [, pattern = ""] of code.matchAll(/@pattern (.*?)(?: \*\/)?$/gm)) {
+        expect(() => new RegExp(pattern, "u")).not.toThrow();
+      }
+      const project = await createTestProject({ "model.ts": code });
+      const json = createGenerator({
+        path: project.file("model.ts"),
+        type: "*",
+        skipTypeCheck: true,
+      }).createSchema("*");
+      expect(json.definitions).toBeDefined();
+    });
+
     it("comes back as the same schema", async () => {
       const original = await loadOriginal(schema);
       const { code } = generateTypes(original, { style, roundTrip: true });

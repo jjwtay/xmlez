@@ -4,7 +4,10 @@ Generate TypeScript declarations from XML Schema (XSD 1.0 and 1.1).
 
 The declarations carry [`@xmlez/xml-docs`](../xml-docs) annotations, so you
 can go on to generate a typed parser and builder for documents that follow
-the schema: XSD → types → xml-docs → `parseX` / `buildX`.
+the schema: XSD → types → xml-docs → `parseX` / `buildX`. They also carry
+the JSDoc tags [ts-json-schema-generator](https://github.com/vega/ts-json-schema-generator)
+reads, so a JSON Schema generated from them checks the schema's facets,
+occurrences and defaults too: XSD → types → JSON Schema.
 
 ## Install
 
@@ -93,6 +96,10 @@ export interface Book {
   /** @xmlAttribute */
   readonly format?: Format;
   readonly title: string;
+  /**
+   * @asType integer
+   * @minimum 1
+   */
   readonly pages?: number;
 }
 
@@ -100,7 +107,8 @@ export type Format = "hardcover" | "paperback";
 ```
 
 and xml-docs gives you `parseLibrary(xml, adapter)` and
-`buildLibrary(value, adapter)`.
+`buildLibrary(value, adapter)`. The `@asType` and `@minimum` tags are for
+[JSON Schema](#json-schema): xml-docs ignores them.
 
 ## CLI
 
@@ -111,6 +119,8 @@ xsd-codegen [options] <schema>
       --style <style>    interface, type or class (default: interface)
       --round-trip       Also write @xsd* tags, so that generateXsd from
                          @xmlez/xsd can write the schema back
+      --no-json-schema   Leave out the tags for ts-json-schema-generator
+                         (@minimum, @pattern, @default, ...)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -161,6 +171,9 @@ export class Ebook extends Book {
 }
 ```
 
+With `jsonSchema: false` (`--no-json-schema`), the declarations leave out
+the [JSON Schema](#json-schema) tags, which are written by default.
+
 With `roundTrip: true` (`--round-trip`), the declarations also carry
 [`@xsd*` tags](../xsd#xsd-tags) for what TypeScript cannot say: content
 models, schema type names, attribute groups, defaults, global elements without
@@ -174,6 +187,28 @@ import { generateXsd } from "@xmlez/xsd";
 const { code } = generateTypes(set, { roundTrip: true });
 // …write code to kml.ts, create a Program for it, then:
 const { documents } = generateXsd(extractModel(program).model, { adapter });
+```
+
+`generateXsd` reads the [JSON Schema tags](#json-schema) too, so the `@xsd*`
+tags leave out what those already say exactly: a simple type's
+`@xsdRestriction` and `@xsdFacets` when its base is a built-in type and every
+facet has a tag; a property's built-in `type=` (`xs:positiveInteger` from
+`@asType integer` and `@minimum 1`, `xs:string` from `string`); an inline
+simple type (`simpleType=`, and its `@xsdAnonymous` alias) whose facets the
+property's tags give; and `default=` and `fixed=` when `@default` and `@const`
+give the same text. What they do not say stays in `@xsd*` tags: `xs:decimal`
+or `xs:token` bases, `1.50` (which JSON writes as `1.5`), `whiteSpace`,
+patterns ECMAScript cannot say, documentation of inline types, content models
+and type names. With `jsonSchema: false`, the `@xsd*` tags say everything.
+By default, a simple type that JSON Schema describes needs only its name:
+
+```ts
+/**
+ * @minLength 2
+ * @pattern ^(?:[a-z]+)$
+ * @xsdSimpleType p:Code
+ */
+export type Code = string; // jsonSchema: false adds @xsdRestriction xs:string and two @xsdFacets
 ```
 
 ## How XSD maps to TypeScript
@@ -214,6 +249,78 @@ when an element and a type share one; the type gets a `Type` suffix. Names
 of globals that the generated code uses, such as `Object`, `Record` and `Map`,
 get a suffix too (an element `Object` becomes `ObjectElement`).
 
+## JSON Schema
+
+The declarations carry, wherever JSON Schema can say the same thing, the
+JSDoc tags that [ts-json-schema-generator](https://github.com/vega/ts-json-schema-generator)
+reads (in its default `extended` JSDoc mode). Documentation becomes
+`description` as usual. Pass `jsonSchema: false` (`--no-json-schema`) to leave
+these tags out:
+
+```sh
+npm install --save-dev ts-json-schema-generator
+npx ts-json-schema-generator --path src/library.ts --type Library --out library.schema.json
+```
+
+| XSD                                                               | Tag                                                                     |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| integer types (`int`, `positiveInteger`, …), `fractionDigits="0"` | `@asType integer`, with the type's range (`@minimum 1`, `@maximum 255`) |
+| `minInclusive`, `minExclusive`, `maxInclusive`, `maxExclusive`    | `@minimum`, `@exclusiveMinimum`, `@maximum`, `@exclusiveMaximum`        |
+| `length`, `minLength`, `maxLength` of strings                     | `@minLength`, `@maxLength` (two characters an octet for `hexBinary`)    |
+| `length`, `minLength`, `maxLength` of lists                       | `@minItems`, `@maxItems`                                                |
+| `pattern`                                                         | `@pattern`, anchored, as an ECMAScript regular expression               |
+| `minOccurs` and `maxOccurs` of a repeated element                 | `@minItems`, `@maxItems` on its array                                   |
+| `default` and `fixed` of attributes and elements                  | `@default`, `@const`, as JSON of the property's type (`@default [1,2]`) |
+
+The facets of a named simple type are tagged on its type alias, inherited
+ones included (patterns from several derivation steps must all match), so
+properties of that type refer to it; those of inline and built-in types are
+tagged on the property:
+
+```ts
+/**
+ * @minLength 2
+ * @maxLength 4
+ * @pattern ^(?:[a-z]+)$
+ */
+export type Code = string;
+
+export interface Order {
+  /** @minItems 1 */
+  readonly code: readonly Code[];
+  /**
+   * @xmlAttribute
+   * @asType integer
+   * @minimum -2147483648
+   * @maximum 2147483647
+   * @default 3
+   */
+  readonly priority?: number;
+}
+```
+
+Tags are left out where they would reject values the schema allows, so the
+JSON Schema checks no more than the XML Schema, sometimes less:
+
+- patterns that use XML-specific escapes (`\i`, `\c`), `\w` or `\p{…}` (which
+  ECMAScript reads differently or only in Unicode mode), or class subtraction
+  (`[a-z-[aeiou]]`); in a pattern that is kept, `\d` matches ASCII digits only;
+- facets of repeated elements' values, since the tags would apply to the array;
+- bounds of unions with string values (`number | "auto"`), of `long` and
+  `unsignedLong` beyond JavaScript's safe integers, and of dates and times;
+- lengths of `base64Binary`, `QName` and `NOTATION`, and defaults that the
+  property's type cannot hold (`INF` for a `number`).
+
+`generateXsd` from [`@xmlez/xsd`](../xsd#json-schema-tags) reads these tags
+too, so without `roundTrip` the schema it writes from the declarations keeps
+the built-in integer types, facets, occurrences and defaults (a
+`decimal` with bounds comes back as a `double`). With `roundTrip`, the
+`@xsd*` tags say only what the JSON Schema tags cannot (see below).
+
+Enumerations are already literal unions. `whiteSpace`, `totalDigits`,
+assertions and built-in formats such as `xs:dateTime` (whose time zone is
+optional, unlike JSON Schema's `date-time`) are not tagged.
+
 ## Diagnostics
 
 Anything the output cannot represent exactly is reported as a warning, and
@@ -232,8 +339,9 @@ generation continues:
 Not reported: abstract elements without members (extension points) are
 omitted, unions that include a list type are kept as strings, `xsi:type` is
 read only on local elements (a global element keeps its declared type), and
-`default`, `fixed`, `nillable`, `block` and facets other than enumerations are
-ignored.
+`nillable` and `block` are ignored. Facets other than enumerations, `default`
+and `fixed` do not change the types; they become [JSON Schema](#json-schema)
+tags, which xml-docs does not check.
 
 Namespaces follow the schema: qualified and unqualified local elements
 (`elementFormDefault`, `form`) and references to elements from imported
@@ -293,6 +401,10 @@ generate an xml-docs parser:
   (mixed content, a DTD with entities)
 - [W3C `xml:` attributes](https://www.w3.org/2001/xml.xsd) (global attributes,
   an attribute group; it declares no elements, so there is no parser)
+
+ts-json-schema-generator generates a JSON Schema from the declarations of
+each of them, in each style, with GPX's latitude, longitude and degree ranges
+among the constraints.
 
 Every element, type, attribute, attribute group and simple type is compared
 by resolved names, content models, occurrences, attributes, facets and

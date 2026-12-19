@@ -38,6 +38,7 @@ import type {
   Schema,
   SchemaContent,
   SimpleType,
+  SimpleTypeRestriction,
   TypeDefParticle,
 } from "../model.js";
 import type {
@@ -47,6 +48,13 @@ import type {
   SchemaDiagnostic,
 } from "../types.js";
 import { parseAttributes, parseContent, type ContentParticle, type Occurs } from "./annotations.js";
+import {
+  jsonRestriction,
+  lengthFacets,
+  readJsonTags,
+  type JsonRestriction,
+  type JsonTags,
+} from "./json-schema.js";
 import { XML_NAMESPACE, XSD_NAMESPACE } from "./namespace.js";
 
 const XSD_PREFIX = "xs";
@@ -731,10 +739,17 @@ class Writer {
         };
       }
       const textType = this.scalarReference(text, document, context);
+      // An extension needs a named base: an inline restriction gives its own.
+      const inlineBase =
+        "typeDefinition" in textType &&
+        textType.typeDefinition.kind === "simpleType" &&
+        textType.typeDefinition.derivation.kind === "restriction"
+          ? textType.typeDefinition.derivation.base
+          : undefined;
       const baseText =
         "type" in textType
           ? textType.type
-          : this.write({ namespace: XSD_NAMESPACE, local: "string" }, document);
+          : (inlineBase ?? this.write({ namespace: XSD_NAMESPACE, local: "string" }, document));
       return {
         ...header,
         content: {
@@ -840,13 +855,14 @@ class Writer {
           : "unqualified");
     const type = this.scalarReference(field, document, where);
     const use = attributes.get("use") ?? (field.optional ? undefined : "required");
+    const json = readJsonTags(field.annotations);
     return {
       kind: "attribute",
       name: field.xmlName,
       ...("type" in type ? { type: type.type } : {}),
       ...(use === "optional" || use === "required" || use === "prohibited" ? { use } : {}),
-      ...optional("default", attributes.get("default")),
-      ...optional("fixed", attributes.get("fixed")),
+      ...optional("default", attributes.get("default") ?? json.default),
+      ...optional("fixed", attributes.get("fixed") ?? json.const),
       ...optional("form", form === "qualified" || form === "unqualified" ? form : undefined),
       ...optional("annotation", annotation),
       ...("typeDefinition" in type && type.typeDefinition.kind === "simpleType"
@@ -995,9 +1011,12 @@ class Writer {
     document: DocumentBuilder,
     context: string,
   ): NestedParticle[] {
+    // `@minItems` and `@maxItems` count a repeated element's occurrences.
+    const json = readJsonTags(field.annotations);
+    const repeated = "repeated" in field && field.repeated;
     const occurs: Occurs = {
-      min: field.optional ? 0 : 1,
-      max: "repeated" in field && field.repeated ? undefined : 1,
+      min: field.optional ? 0 : repeated ? (json.minItems ?? 1) : 1,
+      max: repeated ? json.maxItems : 1,
     };
     switch (field.kind) {
       case "element":
@@ -1008,8 +1027,8 @@ class Writer {
           kind: "element",
           name: field.itemName,
           ...this.valueReference(field.type, undefined, document, context),
-          minOccurs: 0,
-          maxOccurs: "unbounded",
+          minOccurs: json.minItems ?? 0,
+          maxOccurs: json.maxItems ?? "unbounded",
         };
         return [
           {
@@ -1048,8 +1067,8 @@ class Writer {
           {
             kind: "choice",
             ...occursAttributes({
-              min: field.optional ? 0 : 1,
-              max: field.repeated || field.text ? undefined : 1,
+              min: field.optional ? 0 : field.repeated ? (json.minItems ?? 1) : 1,
+              max: field.text ? undefined : field.repeated ? json.maxItems : 1,
             }),
             particles: members,
           },
@@ -1136,14 +1155,19 @@ class Writer {
               where,
             );
     } else {
-      type = this.valueReference(field.type, field.alias, document, where);
+      // The tags of a repeated element describe the array, not each value.
+      const annotations = field.repeated ? [] : field.annotations;
+      type = this.valueReference(field.type, field.alias, document, where, annotations);
     }
+    const json = field.repeated
+      ? { default: undefined, const: undefined }
+      : readJsonTags(field.annotations);
     return {
       kind: "element",
       name: field.xmlName,
       ...("type" in type ? { type: type.type } : {}),
-      ...optional("default", attributes.get("default")),
-      ...optional("fixed", attributes.get("fixed")),
+      ...optional("default", attributes.get("default") ?? json.default),
+      ...optional("fixed", attributes.get("fixed") ?? json.const),
       ...optional(
         "nillable",
         attributes.has("nillable") ? attributes.get("nillable") === "true" : undefined,
@@ -1162,9 +1186,10 @@ class Writer {
     alias: string | undefined,
     document: DocumentBuilder,
     context: string,
+    annotations: readonly TagAnnotation[] = [],
   ): TypeReference {
     if (value.kind !== "object") {
-      return this.scalarTypeReference(value, alias, document, context);
+      return this.scalarTypeReference(value, alias, document, context, annotations);
     }
     const type = this.types.get(value.name);
     if (type !== undefined && this.isAnonymous(type)) {
@@ -1194,24 +1219,67 @@ class Writer {
     if (declared !== undefined) {
       return declared === "" ? {} : { type: this.rewrite(declared, document, context) };
     }
-    return this.scalarTypeReference(field.type, field.alias, document, context);
+    return this.scalarTypeReference(field.type, field.alias, document, context, field.annotations);
   }
 
+  /**
+   * The type of a value: its alias, or a built-in type, restricted by the
+   * JSON Schema tags among `annotations`.
+   */
   private scalarTypeReference(
     scalar: ScalarType,
     alias: string | undefined,
     document: DocumentBuilder,
     context: string,
+    annotations: readonly TagAnnotation[] = [],
   ): TypeReference {
+    const jsonTags = readJsonTags(annotations);
     const named = alias === undefined ? undefined : this.aliases.get(alias);
     if (named !== undefined) {
-      return { type: this.write(this.simpleTypeName(named), document) };
+      const type = this.write(this.simpleTypeName(named), document);
+      // Facets on a property of a named type restrict that type.
+      const kind = named.type.kind;
+      const facets =
+        kind === "tokens"
+          ? lengthFacets(jsonTags.minItems, jsonTags.maxItems)
+          : kind === "enum"
+            ? []
+            : this.jsonFacets(kind, { ...jsonTags, integer: false }, context).facets;
+      return facets.length === 0
+        ? { type }
+        : {
+            typeDefinition: {
+              kind: "simpleType",
+              derivation: { kind: "restriction", base: type, facets },
+            },
+          };
     }
-    const builtin = builtinOf(scalar);
-    if (builtin !== undefined) {
-      return { type: this.write({ namespace: XSD_NAMESPACE, local: builtin }, document) };
+    if (scalar.kind === "number" || scalar.kind === "string" || scalar.kind === "boolean") {
+      const { base, facets, innerPatterns } = this.jsonFacets(scalar.kind, jsonTags, context);
+      const type = this.write({ namespace: XSD_NAMESPACE, local: base }, document);
+      return facets.length === 0
+        ? { type }
+        : {
+            typeDefinition: {
+              kind: "simpleType",
+              derivation: restrictionOf(type, facets, innerPatterns),
+            },
+          };
     }
-    return { typeDefinition: this.simpleType(scalar, [], document, context) };
+    return { typeDefinition: this.simpleType(scalar, annotations, document, context) };
+  }
+
+  /** The built-in type and facets JSON Schema tags give a scalar; reports what cannot be written. */
+  private jsonFacets(
+    kind: "number" | "string" | "boolean",
+    jsonTags: JsonTags,
+    context: string,
+  ): JsonRestriction {
+    const restriction = jsonRestriction(kind, jsonTags);
+    for (const problem of restriction.problems) {
+      this.warn(`${context}: ${problem}`);
+    }
+    return restriction;
   }
 
   // --- simple types ---------------------------------------------------------------
@@ -1262,7 +1330,22 @@ class Writer {
             : scalar.kind === "tokens"
               ? this.listItem(scalar.item, document, context)
               : {};
-      return { kind: "simpleType", derivation: { kind: "list", ...itemType } };
+      const listType: SimpleType = {
+        kind: "simpleType",
+        derivation: { kind: "list", ...itemType },
+      };
+      // A list's `@minItems` and `@maxItems` restrict its length.
+      // Unless @xsdList describes the list, `@minItems` and `@maxItems` restrict its length.
+      const lengths =
+        list === undefined && listItem === undefined
+          ? lengthFacets(...this.itemCounts(annotations))
+          : [];
+      return lengths.length === 0
+        ? listType
+        : {
+            kind: "simpleType",
+            derivation: { kind: "restriction", simpleType: listType, facets: lengths },
+          };
     }
     const union = tag(annotations, "xsdUnion");
     const unionMembers = tags(annotations, "xsdUnionMember");
@@ -1306,21 +1389,43 @@ class Writer {
       };
     }
     const restriction = tag(annotations, "xsdRestriction");
+    // JSON Schema tags say what @xsdRestriction and @xsdFacets would.
+    const json =
+      (scalar.kind === "number" || scalar.kind === "string" || scalar.kind === "boolean") &&
+      restriction === undefined &&
+      tags(annotations, "xsdFacets").length === 0
+        ? this.jsonFacets(scalar.kind, readJsonTags(annotations), context)
+        : undefined;
     const base =
       restriction !== undefined
         ? this.rewrite(restriction, document, context)
-        : this.write({ namespace: XSD_NAMESPACE, local: builtinOf(scalar) ?? "string" }, document);
+        : this.write(
+            { namespace: XSD_NAMESPACE, local: json?.base ?? builtinOf(scalar) ?? "string" },
+            document,
+          );
     const facets: Facet[] = [
+      ...(json?.facets ?? []),
       ...(scalar.kind === "enum" &&
       (restriction === undefined || tag(annotations, "xsdEnumeration") !== undefined)
         ? scalar.values.map((value): Facet => ({ kind: "enumeration", value }))
         : []),
       ...this.facets(annotations, context),
     ];
+    if (json !== undefined && json.innerPatterns.length > 0) {
+      return { kind: "simpleType", derivation: restrictionOf(base, facets, json.innerPatterns) };
+    }
     return {
       kind: "simpleType",
       derivation: { kind: "restriction", base, ...(facets.length === 0 ? {} : { facets }) },
     };
+  }
+
+  /** The `@minItems` and `@maxItems` of a list, from its JSON Schema tags. */
+  private itemCounts(
+    annotations: readonly TagAnnotation[],
+  ): [min: number | undefined, max: number | undefined] {
+    const jsonTags = readJsonTags(annotations);
+    return [jsonTags.minItems, jsonTags.maxItems];
   }
 
   private listItem(
@@ -1379,6 +1484,33 @@ function facetOf(kind: string, value: string): Facet | undefined {
     default:
       return undefined;
   }
+}
+
+/**
+ * A restriction of `base` by `facets`; patterns that must also match each
+ * restrict it first, innermost first, since patterns of one restriction are
+ * alternatives.
+ */
+function restrictionOf(
+  base: string,
+  facets: readonly Facet[],
+  innerPatterns: readonly string[],
+): SimpleTypeRestriction {
+  let inner: SimpleTypeRestriction | undefined;
+  for (const pattern of innerPatterns) {
+    const facet: Facet = { kind: "pattern", value: pattern };
+    inner =
+      inner === undefined
+        ? { kind: "restriction", base, facets: [facet] }
+        : {
+            kind: "restriction",
+            simpleType: { kind: "simpleType", derivation: inner },
+            facets: [facet],
+          };
+  }
+  return inner === undefined
+    ? { kind: "restriction", base, facets }
+    : { kind: "restriction", simpleType: { kind: "simpleType", derivation: inner }, facets };
 }
 
 /** The built-in type for a plain scalar, or `undefined` when it needs a simple type of its own. */

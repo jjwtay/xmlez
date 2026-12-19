@@ -16,6 +16,13 @@ export interface CodegenOptions {
    * that `generateXsd` from `@xmlez/xsd` writes the schema back.
    */
   readonly roundTrip?: boolean;
+  /**
+   * Write the JSDoc tags ts-json-schema-generator reads (`@minimum`,
+   * `@pattern`, `@default`, …) for the schema's facets, occurrences and
+   * defaults. Defaults to `true`. With `roundTrip`, `@xsd*` tags then leave
+   * out what these tags say exactly, since `generateXsd` reads them too.
+   */
+  readonly jsonSchema?: boolean;
 }
 
 /** A schema construct the generated types cannot represent exactly. */

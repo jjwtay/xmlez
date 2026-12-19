@@ -6,6 +6,7 @@ import {
   splitClarkName,
   formatAttributes,
   formatContent,
+  parseAttributes,
   type AllParticle,
   type Attribute,
   type AttributeDeclaration,
@@ -25,6 +26,15 @@ import {
 import type { XmlNode } from "@xmlez/adapter";
 
 import type { CodegenDiagnostic, CodegenOptions, CodegenResult, CodegenStyle } from "../types.js";
+import {
+  constraintTags,
+  occursTags,
+  sameFacets,
+  valueFromJson,
+  valueTag,
+  xsdFromJson,
+} from "./json-schema.js";
+import { builtInInfo, expressionOf, restrict, type SimpleInfo } from "./simple.js";
 import { documentationOf, jsDoc, pascalCase, propertyName } from "./text.js";
 
 type PropTag = "kind" | "type" | "attribute" | "text" | "element" | "any" | "anyAttribute";
@@ -65,7 +75,14 @@ interface Prop {
   tokens?: boolean;
   readonly doc?: string | undefined;
   /** `@xsd*` tags, with `roundTrip`. */
-  readonly xsd?: readonly string[] | undefined;
+  xsd?: readonly string[] | undefined;
+  /** The simple type of an attribute's, text's or element's value. */
+  simple?: SimpleValue | undefined;
+  /** The `default` and `fixed` values the schema gives it. */
+  readonly defaultValue?: string | undefined;
+  readonly fixedValue?: string | undefined;
+  /** How often an element occurs. */
+  occurs?: Occurs | undefined;
 }
 
 interface ObjectDecl {
@@ -89,6 +106,8 @@ interface AliasDecl {
   readonly seq: number;
   doc?: string | undefined;
   type: string;
+  /** JSON Schema tags for the simple type's facets. */
+  schema?: readonly string[];
   /** `@xsd*` tags, with `roundTrip`. */
   xsd?: readonly string[];
 }
@@ -108,36 +127,6 @@ interface Occurs {
   readonly min: number;
   readonly max: number;
 }
-
-interface SimpleInfo {
-  readonly category: "string" | "number" | "boolean";
-  /** String values allowed besides the category (with `number`) or instead of it (with `string`). */
-  readonly literals?: readonly string[];
-  /** A space-separated list of such values (`xs:list`). */
-  readonly list?: boolean;
-}
-
-/** Built-in types that are lists of names. */
-const LIST_TYPES: ReadonlySet<string> = new Set(["NMTOKENS", "IDREFS", "ENTITIES"]);
-
-const NUMBER_TYPES: ReadonlySet<string> = new Set([
-  "float",
-  "double",
-  "decimal",
-  "integer",
-  "nonPositiveInteger",
-  "negativeInteger",
-  "long",
-  "int",
-  "short",
-  "byte",
-  "nonNegativeInteger",
-  "unsignedLong",
-  "unsignedInt",
-  "unsignedShort",
-  "unsignedByte",
-  "positiveInteger",
-]);
 
 const ANY_TYPE = "AnyType";
 
@@ -168,28 +157,17 @@ const GLOBAL_NAMES: readonly string[] = [
   "Symbol",
 ];
 
-function builtInInfo(local: string): SimpleInfo {
-  if (NUMBER_TYPES.has(local)) {
-    return { category: "number" };
-  }
-  if (LIST_TYPES.has(local)) {
-    return { category: "string", list: true };
-  }
-  return { category: local === "boolean" ? "boolean" : "string" };
+/** A simple type a property's value has, for its JSON Schema tags. */
+interface SimpleValue {
+  readonly info: SimpleInfo;
+  /** A named type's alias carries its facets; an inline or built-in type's go on the property. */
+  readonly named: boolean;
 }
 
-function expressionOf(info: SimpleInfo): string {
-  const literals = (info.literals ?? []).map((literal) => JSON.stringify(literal));
-  const item =
-    literals.length === 0
-      ? info.category
-      : info.category === "number"
-        ? ["number", ...literals].join(" | ")
-        : literals.join(" | ");
-  if (info.list !== true) {
-    return item;
-  }
-  return item.includes(" | ") ? `readonly (${item})[]` : `readonly ${item}[]`;
+/** A TypeScript type, and the simple type it stands for, if any. */
+interface Typed {
+  readonly type: string;
+  readonly simple?: SimpleValue | undefined;
 }
 
 function occursOf(particle: {
@@ -287,6 +265,27 @@ function propTags(
   }
 }
 
+/** Whether a simple type is an enumeration of strings. */
+function isEnum(info: SimpleInfo): boolean {
+  return info.category === "string" && (info.literals?.length ?? 0) > 0;
+}
+
+/** The JSON Schema tags of a property: its element's occurrences, or its value's facets and default. */
+function schemaTags(prop: Prop): string[] {
+  if (prop.array) {
+    return prop.occurs === undefined ? [] : occursTags(prop.occurs.min, prop.occurs.max);
+  }
+  const simple = prop.simple;
+  if (simple === undefined) {
+    return [];
+  }
+  return [
+    ...(simple.named ? [] : constraintTags(simple.info)),
+    ...(prop.defaultValue === undefined ? [] : valueTag("default", prop.defaultValue, simple.info)),
+    ...(prop.fixedValue === undefined ? [] : valueTag("const", prop.fixedValue, simple.info)),
+  ];
+}
+
 class Generator {
   readonly diagnostics: CodegenDiagnostic[] = [];
   private readonly decls: Decl[] = [];
@@ -307,6 +306,16 @@ class Generator {
   private readonly warnedChoices = new Set<string>();
   /** Aliases for inline simple types, with `roundTrip`. */
   private readonly anonymousSimpleTypes = new Map<object, string>();
+  /** Those aliases by name, with what their JSON Schema tags say. */
+  private readonly anonymousAliases = new Map<
+    string,
+    {
+      readonly node: SimpleType;
+      readonly info: SimpleInfo;
+      readonly document: SchemaDocument;
+      readonly decl: AliasDecl;
+    }
+  >();
   private usesXmlNode = false;
   /** While above zero, diagnostics are suppressed (when re-reading inherited attributes). */
   private quiet = 0;
@@ -315,6 +324,8 @@ class Generator {
     private readonly set: SchemaSet,
     private readonly style: CodegenStyle,
     private readonly roundTrip: boolean,
+    /** Whether to write tags for ts-json-schema-generator. */
+    private readonly jsonSchema: boolean,
   ) {
     let index = 0;
     for (const document of set.documents) {
@@ -458,9 +469,11 @@ class Generator {
         type: "string",
       });
       this.built.set(key, decl);
-      decl.type = expressionOf(this.simpleInfoOfKey(key, context));
+      const info = this.simpleInfoOfKey(key, context);
+      decl.type = expressionOf(info);
+      decl.schema = constraintTags(info);
       if (this.roundTrip) {
-        decl.xsd = this.simpleTypeXsd(key, node, document);
+        decl.xsd = this.simpleTypeXsd(key, node, document, info);
       }
       // A note for readers, left out when it would become schema documentation.
       if (node.derivation.kind === "list" && decl.doc === undefined && !this.roundTrip) {
@@ -636,16 +649,21 @@ class Generator {
     if (node.typeDefinition?.kind === "complexType") {
       return this.complexBody(node.typeDefinition, context);
     }
+    // A substitution group member does not take its head's default.
+    const values = depth === 0 ? node : undefined;
     if (node.typeDefinition?.kind === "simpleType") {
+      const info = this.simpleInfoOfNode(node.typeDefinition, context);
       return {
-        props: [this.textProp(expressionOf(this.simpleInfoOfNode(node.typeDefinition, context)))],
+        props: [
+          this.textProp({ type: expressionOf(info), simple: { info, named: false } }, values),
+        ],
       };
     }
     if (node.type !== undefined) {
       const type = this.typeReference(node.type, context);
       return type.complex
         ? { extends: type.name, props: [] }
-        : { props: [this.textProp(type.name)] };
+        : { props: [this.textProp({ type: type.name, simple: type.simple }, values)] };
     }
     const head = this.headOf(node, context.document);
     if (head !== undefined && depth < 16) {
@@ -658,18 +676,26 @@ class Generator {
   private typeReference(
     qname: string,
     context: Context,
-  ): { readonly name: string; readonly complex: boolean } {
+  ): { readonly name: string; readonly complex: boolean; readonly simple?: SimpleValue } {
     const key = this.set.resolveQName(qname, context.document);
     if (key !== undefined) {
       const { namespace, local } = splitClarkName(key);
       if (namespace === XSD_NAMESPACE) {
+        const info = builtInInfo(local);
         return local === "anyType"
           ? { name: this.ensureAnyType(), complex: true }
-          : { name: expressionOf(builtInInfo(local)), complex: false };
+          : { name: expressionOf(info), complex: false, simple: { info, named: false } };
       }
       const component = this.set.types.get(key);
       if (component !== undefined) {
-        return { name: this.ensureType(key), complex: component.node.kind === "complexType" };
+        const name = this.ensureType(key);
+        return component.node.kind === "complexType"
+          ? { name, complex: true }
+          : {
+              name,
+              complex: false,
+              simple: { info: this.simpleInfoOfKey(key, context), named: true },
+            };
       }
     }
     this.warn(context, `type "${qname}" could not be resolved; using ${ANY_TYPE}`);
@@ -677,22 +703,24 @@ class Generator {
   }
 
   /** The TypeScript type of a local or referenced element's value. */
-  private elementValueType(node: Element, context: Context, hint: string): string {
+  private elementValueType(node: Element, context: Context, hint: string): Typed {
     if (node.typeDefinition?.kind === "complexType") {
       const label = `${context.label} > element "${node.name ?? ""}"`;
-      return this.ensureAnonymous(node.typeDefinition, hint, { ...context, label });
+      return { type: this.ensureAnonymous(node.typeDefinition, hint, { ...context, label }) };
     }
     if (node.typeDefinition?.kind === "simpleType") {
-      return expressionOf(this.simpleInfoOfNode(node.typeDefinition, context));
+      const info = this.simpleInfoOfNode(node.typeDefinition, context);
+      return { type: expressionOf(info), simple: { info, named: false } };
     }
     if (node.type !== undefined) {
-      return this.typeReference(node.type, context).name;
+      const type = this.typeReference(node.type, context);
+      return { type: type.name, simple: type.simple };
     }
     const head = this.headOf(node, context.document);
     if (head !== undefined) {
       return this.elementValueType(head.node, { ...context, document: head.document }, hint);
     }
-    return this.ensureAnyType();
+    return { type: this.ensureAnyType() };
   }
 
   // --- complex type content -------------------------------------------------
@@ -710,10 +738,14 @@ class Generator {
       } else {
         const info =
           derivation.kind === "restriction"
-            ? this.restrict(this.simpleInfoOfRef(derivation.base, context), derivation.facets)
+            ? restrict(this.simpleInfoOfRef(derivation.base, context), derivation.facets)
             : undefined;
         props.push({
-          ...this.textProp(info === undefined ? type.name : expressionOf(info)),
+          ...this.textProp(
+            info === undefined
+              ? { type: type.name, simple: type.simple }
+              : { type: expressionOf(info), simple: { info, named: false } },
+          ),
           ...(this.roundTrip
             ? {
                 xsd: [
@@ -775,7 +807,7 @@ class Generator {
       }
     }
     if (mixed && particle === undefined) {
-      props.push({ ...this.textProp("string"), optional: true });
+      props.push({ ...this.textProp({ type: "string" }), optional: true });
     }
     if (orderedMixed) {
       const members = this.allMembers(particle, context, props, new Set());
@@ -870,18 +902,23 @@ class Generator {
       }
       let local: string;
       let namespace: string | undefined;
-      let type = "string";
+      let typed: Typed = { type: "string" };
       let doc = documentationOf(declaration.annotation);
+      // A reference without a value of its own takes the global attribute's.
+      let values: { readonly default?: string; readonly fixed?: string } = declaration;
       if (declaration.ref !== undefined) {
         const key = this.set.resolveQName(declaration.ref, context.document);
         const global = key === undefined ? undefined : this.set.attributes.get(key);
         ({ namespace, local } = splitClarkName(key ?? declaration.ref));
         if (global !== undefined) {
-          type = this.attributeType(global.node.type, global.node.simpleType, {
+          typed = this.attributeType(global.node.type, global.node.simpleType, {
             ...context,
             document: global.document,
           });
           doc ??= documentationOf(global.node.annotation);
+          if (declaration.default === undefined && declaration.fixed === undefined) {
+            values = global.node;
+          }
         } else if (namespace !== XML_NAMESPACE) {
           this.warn(context, `attribute "${declaration.ref}" could not be resolved and is omitted`);
           continue;
@@ -890,7 +927,7 @@ class Generator {
         local = declaration.name ?? "";
         const form = declaration.form ?? context.document.schema.attributeFormDefault;
         namespace = form === "qualified" ? context.document.targetNamespace : undefined;
-        type = this.attributeType(declaration.type, declaration.simpleType, context);
+        typed = this.attributeType(declaration.type, declaration.simpleType, context);
       }
       // xml:* attributes keep their fixed prefix; others are matched by namespace.
       const xmlName = namespace === XML_NAMESPACE ? `xml:${local}` : local;
@@ -907,7 +944,10 @@ class Generator {
         tag: "attribute",
         xmlName,
         namespace: attributeNamespace,
-        type,
+        type: typed.type,
+        simple: typed.simple,
+        defaultValue: values.default,
+        fixedValue: values.fixed,
         optional: declaration.use !== "required",
         array: false,
         doc,
@@ -942,11 +982,16 @@ class Generator {
     type: string | undefined,
     simpleType: SimpleType | undefined,
     context: Context,
-  ): string {
+  ): Typed {
     if (simpleType !== undefined) {
-      return expressionOf(this.simpleInfoOfNode(simpleType, context));
+      const info = this.simpleInfoOfNode(simpleType, context);
+      return { type: expressionOf(info), simple: { info, named: false } };
     }
-    return type === undefined ? "string" : this.typeReference(type, context).name;
+    if (type === undefined) {
+      return { type: "string", simple: { info: { category: "string" }, named: false } };
+    }
+    const reference = this.typeReference(type, context);
+    return { type: reference.name, simple: reference.simple };
   }
 
   private particle(
@@ -1054,6 +1099,9 @@ class Generator {
             this.elementValueType(node, context, `${context.owner}${pascalCase(local)}`),
           )),
         ...shape,
+        occurs,
+        defaultValue: node.default,
+        fixedValue: node.fixed,
         doc,
         xsd: this.localElementXsd(node, context),
       });
@@ -1091,6 +1139,9 @@ class Generator {
               this.elementValueType(global.node, globalContext, pascalCase(local)),
             )),
         ...shape,
+        occurs,
+        defaultValue: global.node.default,
+        fixedValue: global.node.fixed,
         doc: doc ?? documentationOf(global.node.annotation),
       });
       return;
@@ -1104,6 +1155,7 @@ class Generator {
         return { type: this.ensureElement(member), namespace: name.namespace, xmlName: name.local };
       }),
       ...shape,
+      occurs,
       doc,
     });
   }
@@ -1378,10 +1430,10 @@ class Generator {
     node: Element,
     context: Context,
     repeated: boolean,
-    type: string,
-  ): { readonly type: string; readonly tokens?: boolean } {
+    typed: Typed,
+  ): Typed & { readonly tokens?: boolean } {
     if (!this.hasListValue(node, context, 0)) {
-      return { type };
+      return typed;
     }
     if (repeated) {
       this.warn(
@@ -1390,7 +1442,7 @@ class Generator {
       );
       return { type: "string" };
     }
-    return { type, tokens: true };
+    return { ...typed, tokens: true };
   }
 
   private hasListValue(node: Element, context: Context, depth: number): boolean {
@@ -1421,8 +1473,20 @@ class Generator {
     );
   }
 
-  private textProp(type: string): Prop {
-    return { name: "value", tag: "text", type, optional: false, array: false };
+  private textProp(
+    typed: Typed,
+    values?: { readonly default?: string; readonly fixed?: string },
+  ): Prop {
+    return {
+      name: "value",
+      tag: "text",
+      type: typed.type,
+      simple: typed.simple,
+      defaultValue: values?.default,
+      fixedValue: values?.fixed,
+      optional: false,
+      array: false,
+    };
   }
 
   private addProp(props: Prop[], prop: Prop): void {
@@ -1437,10 +1501,15 @@ class Generator {
       if (same !== undefined) {
         same.array = true;
         same.optional &&= prop.optional;
+        same.occurs =
+          same.occurs === undefined || prop.occurs === undefined
+            ? undefined
+            : { min: same.occurs.min + prop.occurs.min, max: same.occurs.max + prop.occurs.max };
         if (same.tokens === true) {
           // Repeated lists would be arrays of arrays: read each as one string.
           same.tokens = false;
           same.type = "string";
+          same.simple = undefined;
         }
         return;
       }
@@ -1492,21 +1561,6 @@ class Generator {
     return namespace === XSD_NAMESPACE ? builtInInfo(local) : this.simpleInfoOfKey(key, context);
   }
 
-  private restrict(
-    base: SimpleInfo,
-    facets: readonly { readonly kind: string; readonly value?: unknown }[] | undefined,
-  ): SimpleInfo {
-    const values = (facets ?? []).flatMap((facet) =>
-      facet.kind === "enumeration" && typeof facet.value === "string" ? [facet.value] : [],
-    );
-    if (values.length === 0 || base.list === true) {
-      return base;
-    }
-    return base.category === "string"
-      ? { category: "string", literals: values }
-      : { category: base.category };
-  }
-
   private simpleInfoOfNode(node: SimpleType, context: Context): SimpleInfo {
     const derivation = node.derivation;
     switch (derivation.kind) {
@@ -1517,7 +1571,7 @@ class Generator {
             : derivation.simpleType !== undefined
               ? this.simpleInfoOfNode(derivation.simpleType, context)
               : { category: "string" as const };
-        return this.restrict(base, derivation.facets);
+        return restrict(base, derivation.facets);
       }
       case "list": {
         const item =
@@ -1539,8 +1593,6 @@ class Generator {
         if (members.some((member) => member.list === true)) {
           return { category: "string" };
         }
-        const isEnum = (member: SimpleInfo): boolean =>
-          member.category === "string" && (member.literals?.length ?? 0) > 0;
         if (members.length > 0 && members.every(isEnum)) {
           return { category: "string", literals };
         }
@@ -1830,16 +1882,55 @@ class Generator {
     }
   }
 
-  private simpleTypeXsd(key: string, node: SimpleType, document: SchemaDocument): string[] {
+  private simpleTypeXsd(
+    key: string,
+    node: SimpleType,
+    document: SchemaDocument,
+    info: SimpleInfo,
+  ): string[] {
     const local = splitClarkName(key).local;
     return [
       `@xsdSimpleType ${this.qname(key, document)}`,
-      ...this.derivationXsd(node, document, `${pascalCase(local)}SimpleType`),
+      ...this.derivationXsd(node, document, `${pascalCase(local)}SimpleType`, info),
     ];
   }
 
+  /**
+   * Whether `generateXsd` writes a simple type's restriction back from its
+   * JSON Schema tags alone: a built-in base, and facets they all say.
+   */
+  private restrictionFromJson(
+    node: SimpleType,
+    info: SimpleInfo,
+    document: SchemaDocument,
+  ): boolean {
+    const derivation = node.derivation;
+    if (
+      !this.jsonSchema ||
+      derivation.kind !== "restriction" ||
+      derivation.base === undefined ||
+      info.list === true ||
+      (info.literals?.length ?? 0) > 0
+    ) {
+      return false;
+    }
+    const key = this.set.resolveQName(derivation.base, document);
+    const name = key === undefined ? undefined : splitClarkName(key);
+    const written = xsdFromJson(info.category, constraintTags(info));
+    return (
+      name?.namespace === XSD_NAMESPACE &&
+      written?.base === name.local &&
+      sameFacets(written.facets, derivation.facets ?? [])
+    );
+  }
+
   /** The tags of a simple type's derivation; inline simple types become anonymous aliases. */
-  private derivationXsd(node: SimpleType, document: SchemaDocument, hint: string): string[] {
+  private derivationXsd(
+    node: SimpleType,
+    document: SchemaDocument,
+    hint: string,
+    info: SimpleInfo,
+  ): string[] {
     const tags: string[] = [];
     if (node.final !== undefined) {
       tags.push(`@xsdAttributes ${formatAttributes([["final", node.final]])}`);
@@ -1847,6 +1938,10 @@ class Generator {
     const derivation = node.derivation;
     switch (derivation.kind) {
       case "restriction":
+        // JSON Schema tags say it: no @xsd* tags needed.
+        if (this.restrictionFromJson(node, info, document)) {
+          break;
+        }
         if (derivation.base !== undefined) {
           tags.push(`@xsdRestriction ${this.qnameOf(derivation.base, document)}`);
         } else if (derivation.simpleType !== undefined) {
@@ -1909,9 +2004,13 @@ class Generator {
       name,
       order: context.order,
       doc: documentationOf(node.annotation),
-      type: expressionOf(this.simpleInfoOfNode(node, context)),
+      type: "string",
     });
-    decl.xsd = ["@xsdAnonymous", ...this.derivationXsd(node, document, name)];
+    const info = this.simpleInfoOfNode(node, context);
+    decl.type = expressionOf(info);
+    decl.schema = constraintTags(info);
+    decl.xsd = ["@xsdAnonymous", ...this.derivationXsd(node, document, name, info)];
+    this.anonymousAliases.set(name, { node, info, document, decl });
     return name;
   }
 
@@ -2032,6 +2131,9 @@ class Generator {
   // --- printing -------------------------------------------------------------
 
   private print(): string {
+    if (this.roundTrip && this.jsonSchema) {
+      this.preferJsonTags();
+    }
     const sorted = this.decls.toSorted((a, b) => a.order - b.order || a.seq - b.seq);
     const decls = this.style === "class" ? basesFirst(sorted) : sorted;
     const blocks = decls.map((decl) =>
@@ -2044,9 +2146,95 @@ class Generator {
     return `${[...header, blocks.join("\n\n")].join("\n")}\n`;
   }
 
+  /**
+   * Leaves out what a property's `@xsdAttributes` say that its JSON Schema
+   * tags say too, and the inline simple types no tag names any more.
+   */
+  private preferJsonTags(): void {
+    const dropped = new Set<string>();
+    for (const decl of this.decls) {
+      if (decl.form === "object") {
+        for (const prop of decl.props) {
+          prop.xsd = this.preferJson(prop, dropped);
+        }
+      }
+    }
+    const texts = this.decls.flatMap((decl) => [
+      ...(decl.xsd ?? []),
+      ...(decl.form === "object" ? decl.props.flatMap((prop) => prop.xsd ?? []) : []),
+    ]);
+    for (const name of dropped) {
+      const reference = new RegExp(`(^|[\\s=\\[])${name}(?![\\w$])`);
+      const alias = this.anonymousAliases.get(name)?.decl;
+      if (alias !== undefined && !texts.some((text) => reference.test(text))) {
+        this.decls.splice(this.decls.indexOf(alias), 1);
+      }
+    }
+  }
+
+  private preferJson(prop: Prop, dropped: Set<string>): readonly string[] | undefined {
+    const simple = prop.simple;
+    if (
+      prop.xsd === undefined ||
+      prop.array ||
+      simple === undefined ||
+      (prop.tag !== "attribute" && prop.tag !== "element" && prop.tag !== "text")
+    ) {
+      return prop.xsd;
+    }
+    const json = schemaTags(prop);
+    const { info } = simple;
+    const plain = !simple.named && info.list !== true && (info.literals?.length ?? 0) === 0;
+    const redundant = (key: string, value: string): boolean => {
+      switch (key) {
+        case "type": {
+          // A built-in type the TypeScript type and JSON Schema tags give.
+          const written = plain ? xsdFromJson(info.category, json) : undefined;
+          return (
+            written !== undefined && written.facets.length === 0 && value === `xs:${written.base}`
+          );
+        }
+        case "simpleType": {
+          // An inline restriction the property's JSON Schema tags write (text takes no facets).
+          const anonymous = this.anonymousAliases.get(value);
+          const replaced =
+            prop.tag !== "text" &&
+            anonymous !== undefined &&
+            anonymous.decl.doc === undefined &&
+            anonymous.node.final === undefined &&
+            // Without facets, generateXsd writes the built-in type, not an inline one.
+            hasFacets(anonymous.node) &&
+            this.restrictionFromJson(anonymous.node, anonymous.info, anonymous.document);
+          if (replaced) {
+            dropped.add(value);
+          }
+          return replaced;
+        }
+        case "default":
+          return valueFromJson(json, "default") === value;
+        case "fixed":
+          return valueFromJson(json, "const") === value;
+        default:
+          return false;
+      }
+    };
+    const prefix = "@xsdAttributes ";
+    return prop.xsd.flatMap((tag) => {
+      const parsed = tag.startsWith(prefix) ? parseAttributes(tag.slice(prefix.length)) : tag;
+      if (typeof parsed === "string") {
+        return [tag];
+      }
+      const kept = [...parsed].filter(([key, value]) => !redundant(key, value));
+      return kept.length === 0 ? [] : [`${prefix}${formatAttributes(kept)}`];
+    });
+  }
+
   private printAlias(decl: AliasDecl): string {
     return [
-      ...jsDoc("", decl.doc, decl.xsd ?? []),
+      ...jsDoc("", decl.doc, [
+        ...(this.jsonSchema ? (decl.schema ?? []) : []),
+        ...(decl.xsd ?? []),
+      ]),
       `export type ${decl.name} = ${decl.type};`,
     ].join("\n");
   }
@@ -2067,6 +2255,7 @@ class Generator {
     const lines = props.flatMap((prop) => [
       ...jsDoc("  ", prop.doc, [
         ...propTags(prop, decl.namespace, this.prefixes),
+        ...(this.jsonSchema ? schemaTags(prop) : []),
         ...(prop.xsd ?? []),
       ]),
       `  ${modifiers} ${prop.name}${prop.optional ? "?" : ""}: ${typeExpression(prop)};`,
@@ -2093,6 +2282,10 @@ class Generator {
         : `export type ${decl.name} = ${decl.extends === undefined ? "" : `${decl.extends} & `}${body};`;
     return [...jsDoc("", decl.doc, tags), head].join("\n");
   }
+}
+
+function hasFacets(node: SimpleType): boolean {
+  return node.derivation.kind === "restriction" && (node.derivation.facets?.length ?? 0) > 0;
 }
 
 /**
@@ -2131,7 +2324,12 @@ function basesFirst(decls: readonly Decl[]): Decl[] {
  * warnings.
  */
 export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): CodegenResult {
-  const generator = new Generator(set, options.style ?? "interface", options.roundTrip ?? false);
+  const generator = new Generator(
+    set,
+    options.style ?? "interface",
+    options.roundTrip ?? false,
+    options.jsonSchema ?? true,
+  );
   const code = generator.run();
   return { code, diagnostics: generator.diagnostics };
 }

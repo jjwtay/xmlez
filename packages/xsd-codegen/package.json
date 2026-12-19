@@ -1,7 +1,7 @@
 {
   "name": "@xmlez/xsd-codegen",
   "version": "0.0.0",
-  "description": "Generate TypeScript interfaces or types, annotated for @xmlez/xml-docs, from XML Schema.",
+  "description": "Generate TypeScript interfaces, types or classes, annotated for @xmlez/xml-docs and ts-json-schema-generator, from XML Schema.",
   "bin": {
     "xsd-codegen": "./dist/bin.js"
   },

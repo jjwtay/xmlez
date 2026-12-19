@@ -17,6 +17,7 @@ const TYPES_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
   <xs:complexType name="Note">
     <xs:sequence><xs:element name="body" type="xs:string"/></xs:sequence>
     <xs:attribute name="id" type="xs:string" use="required"/>
+    <xs:attribute name="priority" type="xs:positiveInteger"/>
   </xs:complexType>
 </xs:schema>`;
 
@@ -58,12 +59,14 @@ async function expectedCode(
   project: TestProject,
   style: CodegenStyle = "interface",
   roundTrip = false,
+  jsonSchema = true,
 ) {
   const { code } = await generateTypesFromXsd(project.file("schemas/note.xsd"), {
     adapter: fastXmlParserAdapter,
     load: (location) => readFile(location, "utf8"),
     style,
     roundTrip,
+    jsonSchema,
   });
   return code;
 }
@@ -96,6 +99,18 @@ describe("xsd-codegen", () => {
     const written = await readFile(project.file("note.ts"), "utf8");
     expect(written).toBe(await expectedCode(project, "interface", true));
     expect(written).toContain("@xsdSchema note.xsd");
+  });
+
+  it("writes JSON Schema tags unless --no-json-schema", async () => {
+    const project = await noteProject();
+    expect((await run(project, ["schemas/note.xsd", "-o", "with.ts"])).code).toBe(0);
+    expect(await readFile(project.file("with.ts"), "utf8")).toContain("@asType integer");
+    expect(
+      (await run(project, ["schemas/note.xsd", "-o", "without.ts", "--no-json-schema"])).code,
+    ).toBe(0);
+    const written = await readFile(project.file("without.ts"), "utf8");
+    expect(written).toBe(await expectedCode(project, "interface", false, false));
+    expect(written).not.toContain("@asType");
   });
 
   it("writes classes with --style class", async () => {
