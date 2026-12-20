@@ -389,6 +389,92 @@ export interface Entry {
   });
 });
 
+const SAME_NAMES = `
+/**
+ * @xmlRoot camera
+ * @xmlNamespace urn:kml kml
+ */
+export interface Camera {
+  modes: (Mode | GxMode | Tour)[];
+}
+
+/** @xmlNamespace urn:kml kml */
+export interface Mode {
+  /** @xmlKind */
+  kind: "altitudeMode";
+  /** @xmlText */
+  value: "absolute" | "clampToGround";
+}
+
+/** @xmlNamespace urn:gx gx */
+export interface GxMode {
+  /** @xmlKind altitudeMode */
+  kind: "gx:altitudeMode";
+  /** @xmlText */
+  value: "clampToSeaFloor";
+}
+
+/** @xmlNamespace urn:gx gx */
+export interface Tour {
+  /** @xmlKind Tour */
+  kind: "a tour";
+  /** @xmlAttribute */
+  id?: string;
+}
+`;
+
+const SAME_NAMES_XML =
+  `<kml:camera xmlns:kml="urn:kml" xmlns:gx="urn:gx">` +
+  `<gx:altitudeMode>clampToSeaFloor</gx:altitudeMode>` +
+  `<kml:altitudeMode>absolute</kml:altitudeMode>` +
+  `<gx:Tour id="t"/>` +
+  `</kml:camera>`;
+
+describe("@xmlKind with an element name", () => {
+  it("reads same-named elements of different namespaces as different kinds", async () => {
+    const { project, generated } = await generateModel(SAME_NAMES);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    expect(generated.fn("parseCamera")(SAME_NAMES_XML, adapter)).toEqual({
+      modes: [
+        { kind: "gx:altitudeMode", value: "clampToSeaFloor" },
+        { kind: "altitudeMode", value: "absolute" },
+        { kind: "a tour", id: "t" },
+      ],
+    });
+  });
+
+  it("writes each kind back as its own element", async () => {
+    const { generated } = await generateModel(SAME_NAMES);
+    const camera = generated.fn("parseCamera")(SAME_NAMES_XML, adapter);
+    expect(generated.fn("buildCamera")(camera, adapter)).toBe(SAME_NAMES_XML);
+  });
+
+  it("reports members that share a kind, whatever their namespaces", async () => {
+    const messages = await diagnose(
+      SAME_NAMES.replace(
+        '/** @xmlKind altitudeMode */\n  kind: "gx:altitudeMode";',
+        '/** @xmlKind */\n  kind: "altitudeMode";',
+      ),
+    );
+    expect(messages).toEqual([`Union members share the @xmlKind "altitudeMode"`]);
+  });
+
+  it("reports members that share an element name", async () => {
+    const messages = await diagnose(
+      SAME_NAMES.replace(
+        "@xmlNamespace urn:gx gx */\nexport interface GxMode",
+        "@xmlNamespace urn:kml kml */\nexport interface GxMode",
+      ),
+    );
+    expect(messages).toEqual([`Union members share the element name "altitudeMode"`]);
+  });
+
+  it("reports an invalid element name", async () => {
+    const messages = await diagnose(SAME_NAMES.replace("@xmlKind Tour", "@xmlKind 1 tour"));
+    expect(messages).toEqual([`Invalid XML name "1 tour"`]);
+  });
+});
+
 const MIXED_CONTENT = `
 export interface Bold {
   /** @xmlKind */

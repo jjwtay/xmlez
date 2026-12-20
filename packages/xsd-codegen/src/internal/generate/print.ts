@@ -51,7 +51,12 @@ function propTags(
   }
   switch (prop.tag) {
     case "kind":
-      return ["@xmlKind"];
+      // The literal names the element unless the tag does.
+      return [
+        prop.xmlName === undefined || JSON.stringify(prop.xmlName) === prop.type
+          ? "@xmlKind"
+          : `@xmlKind ${prop.xmlName}`,
+      ];
     case "type":
       return [
         prop.namespace === undefined

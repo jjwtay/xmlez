@@ -108,7 +108,11 @@ export function fieldOf(
         state.report(node, "@xmlKind requires a single string literal type");
         return undefined;
       }
-      return { ...base, kind: "kind", value: type.value };
+      // A name on the tag is the element's; without one, the literal is.
+      if (tagText(kindTag) !== "" && !validName(state, xmlName, node)) {
+        return undefined;
+      }
+      return { ...base, kind: "kind", value: type.value, xmlName: tagText(kindTag) || type.value };
     case "xmlType": {
       if (!isStringLiteral(type)) {
         state.report(node, "@xmlType requires a single string literal type");

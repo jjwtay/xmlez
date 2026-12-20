@@ -4,10 +4,12 @@ import {
   extractModel,
   type AliasModel,
   type Annotation,
+  type ChoiceMember,
   type DocumentModel,
   type ElementField,
   type ExtractModelResult,
   type FieldModel,
+  type KindField,
   type TypeModel,
 } from "@xmlez/xml-docs";
 
@@ -205,6 +207,47 @@ export interface Nil {
       model.types[0]?.fields.map((field) => field.kind === "element" && field.nillable),
     ).toEqual([true, true, true, false]);
     expectTypeOf<ElementField["nillable"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("tells a union member's kind from its element name", async () => {
+    const project = await createTestProject({
+      "kinds.ts": `
+export interface Holder {
+  items: (Plain | Named)[];
+}
+export interface Plain {
+  /** @xmlKind */
+  kind: "plain";
+}
+/** @xmlNamespace urn:n n */
+export interface Named {
+  /** @xmlKind item */
+  kind: "n:item";
+}`,
+    });
+    const { model, diagnostics } = project.withProgram(["kinds.ts"], (program) =>
+      extractModel(program),
+    );
+    expect(diagnostics).toEqual([]);
+    expect(fieldNamed(typeNamed(model, "Holder"), "items")).toMatchObject({
+      kind: "choice",
+      members: [
+        { typeName: "Plain", kind: "plain", xmlName: "plain", namespace: undefined },
+        {
+          typeName: "Named",
+          kind: "n:item",
+          xmlName: "item",
+          namespace: { uri: "urn:n", prefix: "n" },
+        },
+      ],
+    });
+    expect(fieldNamed(typeNamed(model, "Named"), "kind")).toMatchObject({
+      kind: "kind",
+      value: "n:item",
+      xmlName: "item",
+    });
+    expectTypeOf<ChoiceMember["kind"]>().toEqualTypeOf<string>();
+    expectTypeOf<KindField["xmlName"]>().toEqualTypeOf<string>();
   });
 
   it("has public types for the model", () => {

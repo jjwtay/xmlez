@@ -6,20 +6,30 @@ import type { ChoiceField, ChoiceMember, Namespace } from "../model.js";
 import { isStringLiteral } from "./scalars.js";
 import type { FieldCommon } from "./field-common.js";
 import { xmlTags } from "./jsdoc.js";
+import { tagText } from "./tag-names.js";
 import { typeNamespaceOf } from "./namespaces.js";
 import { requireNamedType } from "./declarations.js";
 import type { Extraction } from "./state.js";
 
+interface Kind {
+  readonly property: string;
+  readonly value: string;
+  /** The element name: the tag's text, or else the value. */
+  readonly xmlName: string;
+}
+
 /** The `@xmlKind` property of an object type, if it has one. */
-function kindOf(
-  state: Extraction,
-  type: Type,
-): { readonly property: string; readonly value: string } | undefined {
+function kindOf(state: Extraction, type: Type): Kind | undefined {
   for (const property of state.checker.getPropertiesOfType(type)) {
-    if (xmlTags(state, property).some((tag) => tag.name === "xmlKind")) {
+    const tag = xmlTags(state, property).find((candidate) => candidate.name === "xmlKind");
+    if (tag !== undefined) {
       const propertyType = state.checker.getTypeOfSymbol(property);
       return isStringLiteral(propertyType)
-        ? { property: property.name, value: propertyType.value }
+        ? {
+            property: property.name,
+            value: propertyType.value,
+            xmlName: tagText(tag) || propertyType.value,
+          }
         : undefined;
     }
   }
@@ -51,19 +61,29 @@ export function choiceOf(
     const memberSymbol = member.getAliasSymbol() ?? member.getSymbol();
     const memberNamespace =
       (memberSymbol === undefined ? undefined : typeNamespaceOf(state, memberSymbol)) ?? namespace;
+    // The kind chooses the writer, and the element chooses the reader.
+    if (resolved.some((entry) => entry.kind === kind.value)) {
+      state.report(node, `Union members share the @xmlKind "${kind.value}"`);
+      return undefined;
+    }
     if (
       resolved.some(
-        (entry) => entry.xmlName === kind.value && entry.namespace?.uri === memberNamespace?.uri,
+        (entry) => entry.xmlName === kind.xmlName && entry.namespace?.uri === memberNamespace?.uri,
       )
     ) {
-      state.report(node, `Union members share the @xmlKind "${kind.value}"`);
+      state.report(node, `Union members share the element name "${kind.xmlName}"`);
       return undefined;
     }
     const typeName = requireNamedType(state, member, node);
     if (typeName === undefined) {
       return undefined;
     }
-    resolved.push({ typeName, xmlName: kind.value, namespace: memberNamespace });
+    resolved.push({
+      typeName,
+      kind: kind.value,
+      xmlName: kind.xmlName,
+      namespace: memberNamespace,
+    });
   }
   return discriminant === undefined
     ? undefined
