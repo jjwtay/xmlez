@@ -214,6 +214,11 @@ describe("xsd-codegen", () => {
     const help = await run(project, ["--help"]);
     expect(help.code).toBe(0);
     expect(help.stdout).toMatch(/^Usage: xsd-codegen \[options\] <schema>/);
-    expect(await run(project, ["-v"])).toEqual({ code: 0, stdout: "0.0.0", stderr: "" });
+    const manifest: unknown = JSON.parse(
+      await readFile(new URL("../package.json", import.meta.url), "utf8"),
+    );
+    const version = await run(project, ["-v"]);
+    expect(version).toMatchObject({ code: 0, stderr: "" });
+    expect(manifest).toMatchObject({ version: version.stdout });
   });
 });
