@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/adapter-domparser",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "XmlAdapter implementation backed by DOMParser and XMLSerializer.",
   "keywords": [
     "adapter",
@@ -40,7 +40,7 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
-    "@xmlez/adapter": "0.0.0"
+    "@xmlez/adapter": "0.1.0"
   },
   "engines": {
     "node": ">=20"
