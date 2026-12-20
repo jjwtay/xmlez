@@ -240,6 +240,18 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
 }`,
   },
   {
+    name: "nillable",
+    code: `function nillable<T>(read: Read<T>): Read<T | null> {
+  return (element, path, scope) => {
+    const found = Object.entries(getAttributes(element)).find(
+      ([raw]) => attributeName(raw, scope) === "{http://www.w3.org/2001/XMLSchema-instance}nil",
+    );
+    const nil = found?.[1].trim();
+    return nil === "true" || nil === "1" ? null : read(element, path, scope);
+  };
+}`,
+  },
+  {
     name: "optionalText",
     code: `function optionalText<T>(element: XmlElement, path: string, read: Scalar<T>): T | undefined {
   const text = textOf(element);
@@ -380,6 +392,12 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
     name: "textNodes",
     code: `function textNodes(value: string): XmlNode[] {
   return value === "" ? [] : [createText(value)];
+}`,
+  },
+  {
+    name: "nilElement",
+    code: `function nilElement(name: string): XmlElement {
+  return createElement(name, { "xsi:nil": "true" }, []);
 }`,
   },
   {

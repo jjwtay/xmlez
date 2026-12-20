@@ -62,7 +62,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       case "typed": {
         const union = field.members.map((member) => context.typeRef(member.typeName)).join(" | ");
         const readers = `{ ${field.members.map((member) => `${JSON.stringify(readName(member.namespace, member.value))}: read${member.typeName}`).join(", ")} }`;
-        const reader = `byXsiType<${union}>(${field.fallback === undefined ? "undefined" : `read${field.fallback}`}, ${readers})`;
+        const byType = `byXsiType<${union}>(${field.fallback === undefined ? "undefined" : `read${field.fallback}`}, ${readers})`;
+        const reader = field.nillable ? `nillable(${byType})` : byType;
         const name = JSON.stringify(readName(field.namespace, field.xmlName));
         if (field.repeated) {
           expression = `many(element, path, scope, ${name}, ${reader})`;
@@ -101,11 +102,14 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       case "element": {
         const name = JSON.stringify(readName(field.namespace, field.xmlName));
+        const reader = field.nillable
+          ? `nillable(${elementReader(field.type)})`
+          : elementReader(field.type);
         if (field.repeated) {
-          expression = `many(element, path, scope, ${name}, ${elementReader(field.type)})`;
+          expression = `many(element, path, scope, ${name}, ${reader})`;
           present = `${variable}.length === 0`;
         } else {
-          expression = `one(element, path, scope, ${name}, ${elementReader(field.type)})`;
+          expression = `one(element, path, scope, ${name}, ${reader})`;
           if (!field.optional) {
             expression = `required(${expression}, path + ${JSON.stringify(`/${field.xmlName}`)})`;
           }

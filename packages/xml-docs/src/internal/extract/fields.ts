@@ -16,6 +16,7 @@ import { inSourceOrder } from "./union-order.js";
 import { choiceOf } from "./choices.js";
 import { typeNameOf, typedOf } from "./xsi-types.js";
 import { aliasOfProperty } from "./aliases.js";
+import { NIL_REQUIREMENT, allowsNull, withoutNull } from "./nil.js";
 import type { Extraction } from "./state.js";
 
 const SCALAR_REQUIREMENT = "requires a string, number, boolean or string literal union value";
@@ -54,9 +55,13 @@ export function fieldOf(
   }
   const optional = (property.flags & SymbolFlags.Optional) !== 0;
   const declared = state.checker.getTypeOfSymbol(property);
-  // Strip `undefined` from optional properties; only unions can contain it, and
-  // getNonNullableType would turn `unknown` into `{}`.
-  const type = isUnion(declared) ? state.checker.getNonNullableType(declared) : declared;
+  // Strip `undefined` from optional properties, and `null`, which is kept as `nullable`.
+  const type = withoutNull(state, declared);
+  const nullable = allowsNull(declared);
+  if (nullable && kind !== "xmlElement") {
+    state.report(node, NIL_REQUIREMENT);
+    return undefined;
+  }
   const xmlName = tagText(kindTag) || property.name;
   const declaringSymbol =
     declarationOf(state, property) === undefined ? undefined : declaringTypeOf(state, node);
@@ -162,9 +167,23 @@ export function fieldOf(
       return undefined;
     }
     return validName(state, xmlName, node)
-      ? { ...base, kind: "element", xmlName, namespace, type: tokens, repeated: false }
+      ? {
+          ...base,
+          kind: "element",
+          xmlName,
+          namespace,
+          type: tokens,
+          repeated: false,
+          nillable: nullable,
+        }
       : undefined;
   }
+  if (nullable && element !== undefined) {
+    state.report(node, NIL_REQUIREMENT);
+    return undefined;
+  }
+  // Repeated elements are nil one by one: `(T | null)[]`.
+  const nillable = element === undefined ? nullable : allowsNull(element);
   if (kind === "xmlList") {
     if (element === undefined) {
       state.report(node, "@xmlList requires an array type");
@@ -179,7 +198,7 @@ export function fieldOf(
       ? undefined
       : { ...base, kind: "list", xmlName, itemName, namespace, type: valueType };
   }
-  const single = element ?? type;
+  const single = element === undefined ? type : withoutNull(state, element);
   const union = isUnion(single) ? single.getTypes() : [];
   const objects = union.filter(isObject);
   if (
@@ -193,6 +212,7 @@ export function fieldOf(
           inSourceOrder(state, objects, node),
           base,
           element !== undefined,
+          nillable,
           xmlName,
           namespace,
           node,
@@ -205,6 +225,10 @@ export function fieldOf(
     strings.length <= 1 &&
     objects.length + strings.length === union.length
   ) {
+    if (nillable) {
+      state.report(node, NIL_REQUIREMENT);
+      return undefined;
+    }
     if (tagText(kindTag) !== "") {
       state.report(
         node,
@@ -239,5 +263,6 @@ export function fieldOf(
         namespace,
         type: valueType,
         repeated: element !== undefined,
+        nillable,
       };
 }

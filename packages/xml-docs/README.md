@@ -125,7 +125,8 @@ Supported property types are `string`, `number`, `boolean`, string literal
 unions (validated on parse), `number` unioned with string literals (such as
 `number | "unbounded"`), exported named interfaces or type aliases (nested
 elements; an alias may be an intersection such as `Base & { … }`), and arrays
-of these. Booleans parse `true`/`false`/`1`/`0`.
+of these. Booleans parse `true`/`false`/`1`/`0`. An element's type may also
+allow `null` (see [Nil elements](#nil-elements-xsi-nil)).
 
 ### Unions of elements
 
@@ -198,6 +199,32 @@ uses. An unknown type, or a missing one when no member is optional, is an
 error. When building, `xsi:type` is written whenever the property is set, and
 `xmlns:xsi` is declared on the root. Like `xmlns` declarations, `xsi:type`
 also appears in an `@xmlAnyAttribute` property of the member.
+
+### Nil elements (`xsi:nil`)
+
+An element whose type allows `null` can be nil. `<note xsi:nil="true"/>` reads
+as `null`, and `null` is written as an empty element with `xsi:nil="true"`
+(`xmlns:xsi` is declared on the root):
+
+```ts
+/** @xmlRoot order */
+export interface Order {
+  note: string | null; // <note xsi:nil="true"/> or <note>…</note>
+  stamp?: Stamp | null; // absent, nil, or a Stamp
+  /** @xmlElement line */
+  lines: (string | null)[]; // each <line> can be nil
+}
+```
+
+`xsi:nil` is matched by namespace, and `true` and `1` both mean nil. A nil
+element's other attributes are not kept. On an array, write the `null` in the
+item type: every element of a repeated element is nil on its own. `null` works
+for elements of any value type, including `@xmlTokens` lists and unions chosen
+by `xsi:type`; attributes, text, `@xmlList` wrappers and `@xmlKind` unions have
+no single element to carry `xsi:nil`, so `null` there is an error. Where the
+type does not allow `null`, `xsi:nil` is ignored and the element is read as
+usual. This needs `strictNullChecks` (part of `strict`), without which
+TypeScript drops `null` from types.
 
 ### List values
 

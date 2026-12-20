@@ -38,6 +38,8 @@ export interface Prop {
   members?: UnionMember[];
   /** For mixed content: text items are strings. */
   readonly text?: boolean;
+  /** An element that can be nil (`xsi:nil`): its value, or each item of an array, can be `null`. */
+  nillable?: boolean;
   /** An element whose text is a space-separated list. */
   tokens?: boolean;
   readonly doc?: string | undefined;

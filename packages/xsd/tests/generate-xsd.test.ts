@@ -409,6 +409,25 @@ export interface A {
     </xs:complexType>`);
   });
 
+  it("writes nillable for elements whose type allows null", async () => {
+    const result = await generateFrom(`
+/** @xmlRoot a */
+export interface A {
+  b: string | null;
+  c?: (number | null)[];
+  /** @xsdAttributes nillable=false */
+  d: string | null;
+  e: string;
+}`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents[0]?.xml).toContain(`    <xs:sequence>
+      <xs:element name="b" type="xs:string" nillable="true"/>
+      <xs:element name="c" type="xs:double" minOccurs="0" maxOccurs="unbounded" nillable="true"/>
+      <xs:element name="d" type="xs:string" nillable="false"/>
+      <xs:element name="e" type="xs:string"/>
+    </xs:sequence>`);
+  });
+
   it("writes local elements described in @xsdContent", async () => {
     const result = await generateFrom(`
 /**

@@ -134,9 +134,14 @@ function localElement(
     ...("type" in type ? { type: type.type } : {}),
     ...optional("default", attributes.get("default") ?? json.default),
     ...optional("fixed", attributes.get("fixed") ?? json.const),
+    // A type that allows null is nillable, unless the tag says otherwise.
     ...optional(
       "nillable",
-      attributes.has("nillable") ? attributes.get("nillable") === "true" : undefined,
+      attributes.has("nillable")
+        ? attributes.get("nillable") === "true"
+        : field.nillable
+          ? true
+          : undefined,
     ),
     ...optional("block", attributes.get("block")),
     ...optional("form", form === "qualified" || form === "unqualified" ? form : undefined),

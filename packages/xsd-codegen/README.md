@@ -227,6 +227,7 @@ export type Code = string; // jsonSchema: false adds @xsdRestriction xs:string a
 | list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                 |
 | `minOccurs="0"`                                             | an optional property                                                       |
 | `maxOccurs` above 1                                         | a `readonly` array                                                         |
+| `nillable="true"`                                           | `T \| null`, or `readonly (T \| null)[]`; `null` is `xsi:nil="true"`       |
 | `choice`                                                    | optional properties for each branch                                        |
 | repeated `choice` of elements                               | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`        |
 | mixed content                                               | an ordered `content` array of text and elements, `(string \| Bold)[]`      |
@@ -339,8 +340,9 @@ generation continues:
 
 Not reported: abstract elements without members (extension points) are
 omitted, unions that include a list type are kept as strings, `xsi:type` is
-read only on local elements (a global element keeps its declared type), and
-`nillable` and `block` are ignored. Facets other than enumerations, `default`
+read only on local elements (a global element keeps its declared type),
+`nillable` is ignored on the members of a union of elements (substitution
+groups, repeated choices and mixed content), and `block` is ignored. Facets other than enumerations, `default`
 and `fixed` do not change the types; they become [JSON Schema](#json-schema)
 tags, which xml-docs does not check.
 

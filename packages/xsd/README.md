@@ -161,8 +161,8 @@ Without `@xsd*` tags, the types map like this (and
   `complexContent` extension with only the type's own fields; a type with text
   and no elements becomes `simpleContent`.
 - Elements become local elements in a sequence (`minOccurs="0"` when optional,
-  `maxOccurs="unbounded"` when an array); unions become choices; `@xmlAny`
-  becomes a lax `xs:any`. `string`, `number` and `boolean` become `xs:string`,
+  `maxOccurs="unbounded"` when an array, `nillable="true"` when the type
+  allows `null`); unions become choices; `@xmlAny` becomes a lax `xs:any`. `string`, `number` and `boolean` become `xs:string`,
   `xs:double` and `xs:boolean`; a string-literal union becomes an enumeration,
   an `@xmlTokens` array an `xs:list`, and an exported alias a named simple
   type.

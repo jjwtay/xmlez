@@ -5,6 +5,7 @@ import {
   type AliasModel,
   type Annotation,
   type DocumentModel,
+  type ElementField,
   type ExtractModelResult,
   type FieldModel,
   type TypeModel,
@@ -184,6 +185,26 @@ export type Codes = readonly Size[];
       ["Size", sizeOrder],
       ["Codes", { kind: "tokens", item: sizeOrder }],
     ]);
+  });
+
+  it("marks elements whose type allows null as nillable", async () => {
+    const project = await createTestProject({
+      "nil.ts": `
+export interface Nil {
+  a: string | null;
+  b?: number | null;
+  c: (string | null)[];
+  d: string;
+}`,
+    });
+    const { model, diagnostics } = project.withProgram(["nil.ts"], (program) =>
+      extractModel(program),
+    );
+    expect(diagnostics).toEqual([]);
+    expect(
+      model.types[0]?.fields.map((field) => field.kind === "element" && field.nillable),
+    ).toEqual([true, true, true, false]);
+    expectTypeOf<ElementField["nillable"]>().toEqualTypeOf<boolean>();
   });
 
   it("has public types for the model", () => {

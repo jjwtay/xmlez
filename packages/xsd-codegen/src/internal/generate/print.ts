@@ -7,13 +7,14 @@ import { preferJsonTags } from "./prefer-json.js";
 import type { GeneratorState } from "./state.js";
 
 function typeExpression(prop: Prop): string {
-  const single =
+  const value =
     prop.members === undefined
       ? prop.type
       : [
           ...(prop.text === true ? ["string"] : []),
           ...prop.members.map((member) => member.type),
         ].join(" | ");
+  const single = prop.nillable === true ? `${value} | null` : value;
   if (prop.tag === "anyAttribute") {
     return "Readonly<Record<string, string>>";
   }

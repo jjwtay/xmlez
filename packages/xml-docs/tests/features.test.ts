@@ -1058,3 +1058,119 @@ export interface Cafe {
     );
   });
 });
+
+const NILLABLE = `
+export interface Stamp {
+  /** @xmlAttribute */
+  by: string;
+}
+
+/**
+ * @xmlRoot order
+ * @xmlNamespace urn:o o
+ */
+export interface Order {
+  note: string | null;
+  count?: number | null;
+  stamp: Stamp | null;
+  /** @xmlElement line */
+  lines: (string | null)[];
+  plain: string;
+}
+`;
+
+describe("xsi:nil", () => {
+  it("reads an element with xsi:nil as null when its type allows null", async () => {
+    const { project, generated } = await generateModel(NILLABLE);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseOrder = generated.fn("parseOrder");
+    expect(
+      parseOrder(
+        `<o:order xmlns:o="urn:o" xmlns:i="${XSI}"><o:note i:nil="true"/><o:count i:nil="1"/><o:stamp by="x" i:nil=" true "/><o:line>a</o:line><o:line i:nil="true"/><o:plain i:nil="true"/></o:order>`,
+        adapter,
+      ),
+    ).toEqual({ note: null, count: null, stamp: null, lines: ["a", null], plain: "" });
+    expect(
+      parseOrder(
+        `<o:order xmlns:o="urn:o" xmlns:i="${XSI}"><o:note i:nil="false">n</o:note><o:stamp by="x"/><o:plain>p</o:plain></o:order>`,
+        adapter,
+      ),
+    ).toEqual({ note: "n", stamp: { by: "x" }, lines: [], plain: "p" });
+    expect(() =>
+      parseOrder(`<o:order xmlns:o="urn:o"><o:stamp by="x"/><o:plain/></o:order>`, adapter),
+    ).toThrow("/order/note: missing required value");
+  });
+
+  it("writes null as an empty element with xsi:nil", async () => {
+    const { generated } = await generateModel(NILLABLE);
+    const buildOrder = generated.fn("buildOrder");
+    expect(
+      buildOrder({ note: null, count: null, stamp: null, lines: ["a", null], plain: "p" }, adapter),
+    ).toBe(
+      `<o:order xmlns:o="urn:o" xmlns:xsi="${XSI}"><o:note xsi:nil="true"/><o:count xsi:nil="true"/><o:stamp xsi:nil="true"/><o:line>a</o:line><o:line xsi:nil="true"/><o:plain>p</o:plain></o:order>`,
+    );
+    expect(buildOrder({ note: "n", stamp: { by: "x" }, lines: [], plain: "p" }, adapter)).toBe(
+      `<o:order xmlns:o="urn:o" xmlns:xsi="${XSI}"><o:note>n</o:note><o:stamp by="x"/><o:plain>p</o:plain></o:order>`,
+    );
+  });
+
+  it("reads and writes null for xsi:type unions and token lists", async () => {
+    const { project, generated } = await generateModel(`
+export interface Cat {
+  /** @xmlType */
+  t?: "Cat";
+}
+
+export interface Lion {
+  /** @xmlType */
+  t: "Lion";
+}
+
+/** @xmlRoot zoo */
+export interface Zoo {
+  pet: Cat | Lion | null;
+  cage?: (Cat | Lion | null)[];
+  /** @xmlTokens */
+  sizes?: number[] | null;
+}`);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const xml = `<zoo xmlns:xsi="${XSI}"><pet xsi:nil="true"/><cage xsi:type="Lion"/><cage xsi:nil="true"/><sizes xsi:nil="true"/></zoo>`;
+    const zoo = { pet: null, cage: [{ t: "Lion" }, null], sizes: null };
+    expect(generated.fn("parseZoo")(xml, adapter)).toEqual(zoo);
+    expect(generated.fn("buildZoo")(zoo, adapter)).toBe(xml);
+  });
+
+  it("reports null where there is no element to carry xsi:nil", async () => {
+    expect(
+      await diagnose(`
+export interface A {
+  /** @xmlKind */
+  k: "a";
+}
+
+export interface B {
+  /** @xmlKind */
+  k: "b";
+}
+
+/** @xmlRoot r */
+export interface R {
+  /** @xmlAttribute */
+  attribute: string | null;
+  /** @xmlText */
+  text: string | null;
+  /** @xmlList */
+  list: string[] | null;
+  choice: A | B | null;
+  array: string[] | null;
+  fine: (string | null)[];
+}`),
+    ).toEqual([
+      "null (xsi:nil) is supported only for an element, or for the items of repeated elements",
+      "null (xsi:nil) is supported only for an element, or for the items of repeated elements",
+      "null (xsi:nil) is supported only for an element, or for the items of repeated elements",
+      "null (xsi:nil) is supported only for an element, or for the items of repeated elements",
+      "null (xsi:nil) is supported only for an element, or for the items of repeated elements",
+    ]);
+  });
+});

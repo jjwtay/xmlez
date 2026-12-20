@@ -747,6 +747,68 @@ export interface Root {
 }`);
   });
 
+  it("maps nillable elements to unions with null, read from xsi:nil", async () => {
+    const { result, parserDiagnostics, typeErrors, module } = await endToEnd(
+      `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:n="urn:n"
+           targetNamespace="urn:n" elementFormDefault="qualified">
+        <xs:element name="order">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="note" type="xs:string" nillable="true"/>
+              <xs:element name="count" type="xs:int" nillable="true" minOccurs="0"/>
+              <xs:element name="line" type="xs:string" nillable="true" maxOccurs="unbounded"/>
+              <xs:element name="stamp" type="n:Stamp" nillable="true"/>
+              <xs:element name="sizes" type="n:Sizes" nillable="true" minOccurs="0"/>
+              <xs:element name="shape" type="n:Shape" nillable="true"/>
+              <xs:element ref="n:code"/>
+              <xs:element name="plain" type="xs:string" nillable="false"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="code" type="xs:string" nillable="true"/>
+        <xs:complexType name="Stamp">
+          <xs:attribute name="by" type="xs:string" use="required"/>
+        </xs:complexType>
+        <xs:simpleType name="Sizes"><xs:list itemType="xs:int"/></xs:simpleType>
+        <xs:complexType name="Shape"/>
+        <xs:complexType name="Circle">
+          <xs:complexContent><xs:extension base="n:Shape"/></xs:complexContent>
+        </xs:complexType>
+      </xs:schema>`,
+      {},
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(parserDiagnostics).toEqual([]);
+    expect(typeErrors).toEqual([]);
+    for (const line of [
+      "readonly note: string | null;",
+      "readonly count?: number | null;",
+      "readonly line: readonly (string | null)[];",
+      "readonly stamp: Stamp | null;",
+      "readonly sizes?: Sizes | null;",
+      "readonly shape: ShapeDefault | CircleTyped | null;",
+      "readonly code: string | null;",
+      "readonly plain: string;",
+    ]) {
+      expect(result.code).toContain(line);
+    }
+    const xsi = "http://www.w3.org/2001/XMLSchema-instance";
+    const xml = `<n:order xmlns:n="urn:n" xmlns:xsi="${xsi}"><n:note xsi:nil="true"/><n:count xsi:nil="true"/><n:line>a</n:line><n:line xsi:nil="true"/><n:stamp xsi:nil="true"/><n:sizes xsi:nil="true"/><n:shape xsi:nil="true"/><n:code xsi:nil="true"/><n:plain>p</n:plain></n:order>`;
+    const order = {
+      kind: "order",
+      note: null,
+      count: null,
+      line: ["a", null],
+      stamp: null,
+      sizes: null,
+      shape: null,
+      code: null,
+      plain: "p",
+    };
+    expect(module.fn("parseOrder")(xml, fastXmlParserAdapter)).toEqual(order);
+    expect(module.fn("buildOrder")(order, fastXmlParserAdapter)).toBe(xml);
+  });
+
   it("maps simple types", async () => {
     const { code } = generateTypes(
       await schemaSet(`<xs:schema xmlns:xs="${XSD_NAMESPACE}">

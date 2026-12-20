@@ -64,7 +64,8 @@ name of the `Library` type are not in the TypeScript, so they come back as
 - An `@xmlRoot` type becomes a global element; other object types become
   complex types, and `extends` becomes a `complexContent` extension.
 - Properties become local elements in a sequence (`minOccurs="0"` when
-  optional, `maxOccurs="unbounded"` for arrays), unions become choices, and
+  optional, `maxOccurs="unbounded"` for arrays, `nillable="true"` when the
+  type allows `null`), unions become choices, and
   `@xmlAny` becomes a lax `xs:any`.
 - `string`, `number` and `boolean` become `xs:string`, `xs:double` and
   `xs:boolean`; string literal unions become enumerations, and exported

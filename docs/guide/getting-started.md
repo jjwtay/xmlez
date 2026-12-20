@@ -80,7 +80,7 @@ This describes documents such as:
 ```
 
 The [tag reference](/packages/xml-docs#tags) lists every tag, including
-namespaces, unions of elements, `xsi:type`, mixed content and lists.
+namespaces, unions of elements, `xsi:type`, `xsi:nil`, mixed content and lists.
 
 ## 2. Generate the parser
 

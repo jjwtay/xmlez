@@ -51,6 +51,8 @@ export interface ElementField extends FieldBase {
   readonly namespace: Namespace | undefined;
   readonly type: ValueType;
   readonly repeated: boolean;
+  /** The type allows `null`: an element with `xsi:nil="true"`, or each item when `repeated`. */
+  readonly nillable: boolean;
 }
 
 /** A wrapper element containing repeated item elements. */
@@ -108,6 +110,8 @@ export interface TypedField extends FieldBase {
   readonly xmlName: string;
   readonly namespace: Namespace | undefined;
   readonly repeated: boolean;
+  /** The type allows `null`: an element with `xsi:nil="true"`, or each item when `repeated`. */
+  readonly nillable: boolean;
   /** The `@xmlType` property shared by all members. */
   readonly discriminant: string;
   /** The member read when there is no `xsi:type`: the one whose `@xmlType` is optional. */
@@ -180,7 +184,7 @@ export interface DocumentModel {
   readonly roots: ReadonlyMap<string, string>;
 }
 
-/** `xsi:type` lives in this namespace; builds declare it as `xsi`. */
+/** `xsi:type` and `xsi:nil` live in this namespace; builds declare it as `xsi`. */
 export const XSI_NAMESPACE: Namespace = {
   uri: "http://www.w3.org/2001/XMLSchema-instance",
   prefix: "xsi",
@@ -220,6 +224,9 @@ export function namespacesOf(type: TypeModel): readonly Namespace[] {
     ...type.fields.map((field) => (field.kind === "attribute" ? field.namespace : undefined)),
     ...type.fields.flatMap((field) =>
       field.kind === "typeName" ? [XSI_NAMESPACE, field.namespace] : [],
+    ),
+    ...type.fields.flatMap((field) =>
+      (field.kind === "element" || field.kind === "typed") && field.nillable ? [XSI_NAMESPACE] : [],
     ),
   ];
   return all.filter((namespace) => namespace !== undefined);

@@ -24,6 +24,7 @@ export function addProp(props: Prop[], prop: Prop): void {
     if (same !== undefined) {
       same.array = true;
       same.optional &&= prop.optional;
+      same.nillable = same.nillable === true || prop.nillable === true;
       same.occurs =
         same.occurs === undefined || prop.occurs === undefined
           ? undefined

@@ -181,7 +181,7 @@ Wrote src/order.ts
 ```
 
 See [how XSD maps to TypeScript](/packages/xsd-codegen#how-xsd-maps-to-typescript)
-for substitution groups, `xsi:type`, mixed content, wildcards and the rest.
+for substitution groups, `xsi:type`, nillable elements, mixed content, wildcards and the rest.
 
 ## Next
 
