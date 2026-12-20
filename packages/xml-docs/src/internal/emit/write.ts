@@ -8,7 +8,7 @@ import type { EmitContext } from "./context.js";
 
 function emitChoiceWrite(field: FieldModel & { kind: "choice" }): string {
   const cases = field.members.flatMap((member) => [
-    `      case ${JSON.stringify(member.xmlName)}:`,
+    `      case ${JSON.stringify(member.kind)}:`,
     `        children.push(write${member.typeName}(item, ${JSON.stringify(writeName(member.namespace, member.xmlName))}));`,
     "        break;",
   ]);

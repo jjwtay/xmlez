@@ -79,14 +79,19 @@ export interface ChoiceField extends FieldBase {
 /** A member type of a {@link ChoiceField}, with the element it is read from. */
 export interface ChoiceMember {
   readonly typeName: string;
+  /** The value of the member's `@xmlKind` property, which no other member has. */
+  readonly kind: string;
+  /** The element's local name: the name the `@xmlKind` tag gives, or else the kind. */
   readonly xmlName: string;
   readonly namespace: Namespace | undefined;
 }
 
-/** A constant discriminant; its value is also the element name in unions. */
+/** A constant discriminant, with the name of the type's element in unions. */
 export interface KindField extends FieldBase {
   readonly kind: "kind";
   readonly value: string;
+  /** The element's local name: the name the `@xmlKind` tag gives, or else {@link value}. */
+  readonly xmlName: string;
 }
 
 /** The type that `xsi:type` names: a string literal, in `namespace`. */

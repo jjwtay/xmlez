@@ -121,6 +121,13 @@ xsd-codegen [options] <schema>
                          @xmlez/xsd can write the schema back
       --no-json-schema   Leave out the tags for ts-json-schema-generator
                          (@minimum, @pattern, @default, ...)
+      --kind-prefix <namespace>=<prefix>
+                         Prefix the kinds of the namespace's elements, as in
+                         "gx:Tour", to tell same-named elements of different
+                         namespaces apart in unions (repeatable)
+      --kind-name <element>=<kind>
+                         The kind of one element, named as {namespace}local,
+                         or local in no namespace (repeatable)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -210,6 +217,52 @@ By default, a simple type that JSON Schema describes needs only its name:
  */
 export type Code = string; // jsonSchema: false adds @xsdRestriction xs:string and two @xsdFacets
 ```
+
+### Kinds of same-named elements
+
+A member of a union has a `kind`, which is its element's local name. When a
+union has two elements with the same local name in different namespaces (KML's
+`kml:altitudeMode` and `gx:altitudeMode`, which both substitute
+`kml:altitudeModeGroup`), their kinds are the same, the parser xml-docs would
+generate could not tell them apart, and both tools report it. Give the
+elements of one namespace a prefix in their kinds with `kindPrefixes`:
+
+```ts
+const { code } = await generateTypesFromXsd("schemas/kml22gx.xsd", {
+  adapter: fastXmlParserAdapter,
+  load: (location) => readFile(location, "utf8"),
+  kindPrefixes: { "http://www.google.com/kml/ext/2.2": "gx" },
+});
+```
+
+Every element of that namespace then has a kind such as `"gx:altitudeMode"` or
+`"gx:Tour"`, wherever it appears, and the elements of other namespaces keep
+theirs (`"altitudeMode"`, `"Placemark"`). The element's name moves to the tag:
+
+```ts
+/**
+ * @xmlRoot altitudeMode
+ * @xmlNamespace http://www.google.com/kml/ext/2.2 gx
+ */
+export interface AltitudeModeElement {
+  /** @xmlKind altitudeMode */
+  readonly kind: "gx:altitudeMode";
+  /** @xmlText */
+  readonly value: AltitudeModeEnumTypeType;
+}
+```
+
+`kindNames` sets the kind of single elements instead, by Clark name
+(`"{namespace}local"`, or `"local"` for an element in no namespace), and wins
+over a prefix:
+
+```ts
+kindNames: { "{http://www.google.com/kml/ext/2.2}altitudeMode": "gxAltitudeMode" },
+```
+
+On the command line these are `--kind-prefix <namespace>=<prefix>` and
+`--kind-name <element>=<kind>`, each any number of times. With neither option
+the output is unchanged.
 
 ## How XSD maps to TypeScript
 
@@ -337,6 +390,11 @@ generation continues:
 - repeated choices with a sequence or `any` among their branches (or whose
   elements are also read elsewhere in the type): the relative order of the
   elements is not kept;
+- two elements of a union that share a kind (the same local name in different
+  namespaces): xml-docs rejects the types until
+  [`kindPrefixes` or `kindNames`](#kinds-of-same-named-elements) tells them
+  apart. Each pair of elements is reported once, with the first union it is
+  found in;
 
 Not reported: abstract elements without members (extension points) are
 omitted, unions that include a list type are kept as strings, `xsi:type` is

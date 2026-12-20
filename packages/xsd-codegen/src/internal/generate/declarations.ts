@@ -9,6 +9,7 @@ import { simpleInfoOfKey } from "./simple-info.js";
 import { simpleTypeXsd } from "./xsd-simple-tags.js";
 import { elementEntries } from "./xsd-element-tags.js";
 import { complexXsd } from "./xsd-content-tags.js";
+import { kindProp } from "./kinds.js";
 import { elementContent, fillComplex } from "./complex.js";
 import type { GeneratorState } from "./state.js";
 
@@ -118,9 +119,7 @@ export function ensureElement(state: GeneratorState, key: string): string {
     order: context.order,
     doc: documentationOf(node.annotation),
     root: local,
-    props: [
-      { name: "kind", tag: "kind", type: JSON.stringify(local), optional: false, array: false },
-    ],
+    props: [kindProp(state, namespace, local)],
   });
   if (namespace !== undefined) {
     decl.namespace = namespace;

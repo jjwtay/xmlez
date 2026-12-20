@@ -112,7 +112,7 @@ Malformed XML is the adapter's `XmlParseError` instead.
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                          |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                                 |
 | `@xmlNamespace uri prefix` | type / property                   | Puts element names (or, on an attribute, its name) in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces).   |
-| `@xmlKind`                 | property                          | A string literal naming the element, used to tell union members apart (see below).                                                                                                   |
+| `@xmlKind [name]`          | property                          | A string literal that tells union members apart (see below). It names the member's element too, unless the tag gives the `name`.                                                     |
 | `@xmlType [uri prefix]`    | property                          | A string literal naming the type for `xsi:type`, used to tell union members apart (see below). Without a namespace, the declaring type's.                                            |
 | `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes. Beside elements that other properties read, whitespace-only text is formatting and is left out. |
 | `@xmlAnyAttribute`         | `Record<string, string>` property | Attributes that no other property reads, including namespace declarations. Written after the declared ones.                                                                          |
@@ -161,6 +161,32 @@ export interface Doc {
 ```
 
 A non-array union property reads at most one of the members' elements.
+
+The kind is also the element's name, unless the tag names the element. Do that
+when two members' elements have the same local name in different namespaces,
+so that each has its own kind:
+
+```ts
+/** @xmlNamespace http://www.opengis.net/kml/2.2 kml */
+export interface AltitudeMode {
+  /** @xmlKind */
+  kind: "altitudeMode"; // <kml:altitudeMode>
+  /** @xmlText */
+  value: "clampToGround" | "relativeToGround" | "absolute";
+}
+
+/** @xmlNamespace http://www.google.com/kml/ext/2.2 gx */
+export interface GxAltitudeMode {
+  /** @xmlKind altitudeMode */
+  kind: "gx:altitudeMode"; // <gx:altitudeMode>
+  /** @xmlText */
+  value: "clampToSeaFloor" | "relativeToSeaFloor";
+}
+```
+
+With a name on the tag, the literal can be any string. Two members of a union
+with the same kind, or with the same element name in the same namespace, are
+reported as a diagnostic.
 
 ### Unions chosen by `xsi:type`
 

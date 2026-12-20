@@ -77,6 +77,9 @@ export class GeneratorState {
 
   readonly warnedChoices = new Set<string>();
 
+  /** Pairs of elements already reported as sharing a kind. */
+  readonly warnedKinds = new Set<string>();
+
   /** Aliases for inline simple types, with `roundTrip`. */
   readonly anonymousSimpleTypes = new Map<object, string>();
 
@@ -102,6 +105,10 @@ export class GeneratorState {
     readonly roundTrip: boolean,
     /** Whether to write tags for ts-json-schema-generator. */
     readonly jsonSchema: boolean,
+    /** Prefixes for the kinds of elements, by namespace. */
+    readonly kindPrefixes: ReadonlyMap<string, string>,
+    /** Kinds of elements, by Clark name; they win over the prefixes. */
+    readonly kindNames: ReadonlyMap<string, string>,
     resolver: (state: GeneratorState) => Resolver,
   ) {
     let index = 0;

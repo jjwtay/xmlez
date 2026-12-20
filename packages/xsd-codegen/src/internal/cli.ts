@@ -33,6 +33,13 @@ Options:
                          @xmlez/xsd can write the schema back
       --no-json-schema   Leave out the tags for ts-json-schema-generator
                          (@minimum, @pattern, @default, ...)
+      --kind-prefix <namespace>=<prefix>
+                         Prefix the kinds of the namespace's elements, as in
+                         "gx:Tour", to tell same-named elements of different
+                         namespaces apart in unions (repeatable)
+      --kind-name <element>=<kind>
+                         The kind of one element, named as {namespace}local,
+                         or local in no namespace (repeatable)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -97,6 +104,26 @@ function formatDiagnostic(diagnostic: CodegenDiagnostic, cwd: string): string {
   return `${location}${diagnostic.severity}: ${diagnostic.message}`;
 }
 
+/**
+ * Reads repeated `<key>=<value>` options. The last `=` separates them, since
+ * namespace URIs can contain one.
+ */
+function pairs(
+  values: readonly string[] | undefined,
+  option: string,
+  form: string,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const value of values ?? []) {
+    const at = value.lastIndexOf("=");
+    if (at <= 0 || at === value.length - 1) {
+      throw new UsageError(`${option} must be ${form}, got '${value}'`);
+    }
+    result[value.slice(0, at)] = value.slice(at + 1);
+  }
+  return result;
+}
+
 function parse(args: readonly string[]) {
   try {
     return parseArgs({
@@ -108,6 +135,8 @@ function parse(args: readonly string[]) {
         style: { type: "string" },
         "round-trip": { type: "boolean" },
         "no-json-schema": { type: "boolean" },
+        "kind-prefix": { type: "string", multiple: true },
+        "kind-name": { type: "string", multiple: true },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -140,6 +169,8 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
   if (!isStyle(style)) {
     throw new UsageError(`--style must be interface, type or class, got '${style}'`);
   }
+  const kindPrefixes = pairs(values["kind-prefix"], "--kind-prefix", "<namespace>=<prefix>");
+  const kindNames = pairs(values["kind-name"], "--kind-name", "<element>=<kind>");
 
   const readUrl = io.readUrl ?? fetchText;
   const location = URL_LOCATION.test(schema) ? schema : path.resolve(io.cwd, schema);
@@ -150,6 +181,8 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       style,
       roundTrip: values["round-trip"] === true,
       jsonSchema: values["no-json-schema"] !== true,
+      kindPrefixes,
+      kindNames,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)

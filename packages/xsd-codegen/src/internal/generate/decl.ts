@@ -22,12 +22,14 @@ export interface UnionMember {
   readonly namespace: string | undefined;
   /** The member's element name. */
   readonly xmlName: string;
+  /** The value of the member's `kind` property. */
+  readonly kind: string;
 }
 
 export interface Prop {
   name: string;
   readonly tag: PropTag;
-  /** The XML name, for attributes and (non-union) elements. */
+  /** The XML name, for attributes and (non-union) elements, and the element's name for a kind. */
   readonly xmlName?: string;
   type: string;
   optional: boolean;

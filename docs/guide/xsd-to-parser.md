@@ -180,6 +180,11 @@ Found 1 warning.
 Wrote src/order.ts
 ```
 
+A schema set whose namespaces reuse element names (KML's `kml:altitudeMode` and
+`gx:altitudeMode`) gets a warning that two elements of a union share a kind.
+Pass `--kind-prefix <namespace>=<prefix>` to tell them apart; see
+[kinds of same-named elements](/packages/xsd-codegen#kinds-of-same-named-elements).
+
 See [how XSD maps to TypeScript](/packages/xsd-codegen#how-xsd-maps-to-typescript)
 for substitution groups, `xsi:type`, nillable elements, mixed content, wildcards and the rest.
 

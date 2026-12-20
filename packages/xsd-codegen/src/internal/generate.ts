@@ -51,6 +51,8 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
     options.style ?? "interface",
     options.roundTrip ?? false,
     options.jsonSchema ?? true,
+    new Map(Object.entries(options.kindPrefixes ?? {})),
+    new Map(Object.entries(options.kindNames ?? {})),
     (self) => ({
       type: (key) => ensureType(self, key),
       element: (key) => ensureElement(self, key),

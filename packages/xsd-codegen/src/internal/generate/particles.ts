@@ -17,6 +17,7 @@ import { localElementXsd } from "./xsd-element-tags.js";
 import { elementValueType } from "./type-refs.js";
 import { typedUnion } from "./xsi-type.js";
 import { listAware } from "./list-values.js";
+import { kindOf, warnSharedKinds } from "./kinds.js";
 import { choiceMembers, elementMembers } from "./unions.js";
 import type { GeneratorState } from "./state.js";
 
@@ -45,14 +46,16 @@ export function readParticle(
       if (occurs.max > 1 && particle.particles.length > 1 && members?.length !== 1) {
         if (members !== undefined && !conflicts(members, props)) {
           if (members.length > 0) {
-            addProp(props, {
+            const union: Prop = {
               name: "items",
               tag: "element",
               type: "",
               members,
               optional: occurs.min === 0,
               array: true,
-            });
+            };
+            addProp(props, union);
+            warnSharedKinds(state, union, context);
           }
           break;
         }
@@ -193,7 +196,7 @@ function elementParticle(
     });
     return;
   }
-  addProp(props, {
+  const union: Prop = {
     name: propertyName(local),
     tag: "element",
     type: "",
@@ -203,12 +206,15 @@ function elementParticle(
         type: state.resolve.element(member),
         namespace: name.namespace,
         xmlName: name.local,
+        kind: kindOf(state, name.namespace, name.local),
       };
     }),
     ...shape,
     occurs,
     doc,
-  });
+  };
+  addProp(props, union);
+  warnSharedKinds(state, union, context);
 }
 
 /** The members for every element anywhere in a content model (mixed content). */

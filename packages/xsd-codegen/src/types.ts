@@ -30,6 +30,25 @@ export interface CodegenOptions {
    * @defaultValue `true`
    */
   readonly jsonSchema?: boolean;
+  /**
+   * Prefixes for the kinds of elements, by namespace URI: with
+   * `{ "http://www.google.com/kml/ext/2.2": "gx" }`, every element of that
+   * namespace has a kind such as `"gx:Tour"`, and the elements of other
+   * namespaces keep their local names (`"Placemark"`). Use it when a union
+   * has same-named elements of different namespaces, which would otherwise
+   * share a kind.
+   *
+   * @defaultValue `{}`
+   */
+  readonly kindPrefixes?: Readonly<Record<string, string>>;
+  /**
+   * Kinds of single elements, by Clark name (`"{namespace}local"`, or
+   * `"local"` for an element in no namespace). An entry applies to the
+   * element wherever it appears, and wins over `kindPrefixes`.
+   *
+   * @defaultValue `{}`
+   */
+  readonly kindNames?: Readonly<Record<string, string>>;
 }
 
 /** A schema construct the generated types cannot represent exactly. */

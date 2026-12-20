@@ -4,6 +4,7 @@ import { type ComplexType, type Element, XSD_NAMESPACE, formatAttributes } from 
 import { expressionOf, restrict } from "../simple.js";
 import type { Context, ObjectDecl, Prop } from "./decl.js";
 import { addProp, attributeKey, mostCommon, sameAttribute, textProp } from "./props.js";
+import { warnSharedKinds } from "./kinds.js";
 import { headOf } from "./substitution.js";
 import { simpleInfoOfNode, simpleInfoOfRef } from "./simple-info.js";
 import { ensureAnyType, typeReference } from "./type-refs.js";
@@ -103,7 +104,7 @@ function complexBody(
   if (orderedMixed) {
     const members = allMembers(state, particle, context, props, new Set());
     if (members.length > 0) {
-      addProp(props, {
+      const union: Prop = {
         name: "content",
         tag: "element",
         type: "",
@@ -111,7 +112,9 @@ function complexBody(
         text: true,
         optional: true,
         array: true,
-      });
+      };
+      addProp(props, union);
+      warnSharedKinds(state, union, context);
     }
   } else if (particle !== undefined) {
     readParticle(state, particle, { min: 1, max: 1 }, context, props, new Set());

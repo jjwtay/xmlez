@@ -11,6 +11,7 @@ import {
 import { documentationOf, pascalCase } from "../text.js";
 import type { Context, ObjectDecl, UnionMember } from "./decl.js";
 import { hasMember } from "./props.js";
+import { kindOf, kindProp } from "./kinds.js";
 import { wrapperXsd } from "./xsd-element-tags.js";
 import type { GeneratorState } from "./state.js";
 
@@ -24,7 +25,14 @@ export function elementMembers(
     const local = node.name ?? "";
     const form = node.form ?? context.document.schema.elementFormDefault;
     const namespace = form === "qualified" ? context.document.targetNamespace : undefined;
-    return [{ type: ensureWrapper(state, node, namespace, context), namespace, xmlName: local }];
+    return [
+      {
+        type: ensureWrapper(state, node, namespace, context),
+        namespace,
+        xmlName: local,
+        kind: kindOf(state, namespace, local),
+      },
+    ];
   }
   const key = state.set.resolveQName(node.ref, context.document);
   if (key === undefined || !state.set.elements.has(key)) {
@@ -35,7 +43,12 @@ export function elementMembers(
     .filter((member) => state.set.elements.get(member)?.node.abstract !== true)
     .map((member) => {
       const { namespace, local } = splitClarkName(member);
-      return { type: state.resolve.element(member), namespace, xmlName: local };
+      return {
+        type: state.resolve.element(member),
+        namespace,
+        xmlName: local,
+        kind: kindOf(state, namespace, local),
+      };
     });
 }
 
@@ -104,9 +117,7 @@ function ensureWrapper(
     name,
     order: context.order,
     doc: documentationOf(node.annotation),
-    props: [
-      { name: "kind", tag: "kind", type: JSON.stringify(local), optional: false, array: false },
-    ],
+    props: [kindProp(state, namespace, local)],
     ...wrapperXsd(state),
   });
   if (namespace !== undefined) {
