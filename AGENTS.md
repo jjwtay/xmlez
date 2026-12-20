@@ -2,7 +2,18 @@
 
 ## Project Overview
 
-This repository houses a monolithic TypeScript library organized within `packages/*`. Rather than splitting functionality into dozens of micro-packages, core functionality lives in a primary monolithic library package under `packages/`, with any companion packages colocated alongside it under `packages/*`.
+xmlez is an npm workspaces monorepo of TypeScript packages for typed XML, where annotated TypeScript types are the single source of truth. Each package under `packages/*` has one job, and they are published under the `@xmlez` scope:
+
+| Package                          | Purpose                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------- |
+| `@xmlez/adapter`                 | The `XmlAdapter` interface, the neutral XML tree and the adapter conformance cases          |
+| `@xmlez/adapter-fast-xml-parser` | Adapter backed by fast-xml-parser                                                           |
+| `@xmlez/adapter-domparser`       | Adapter backed by `DOMParser`                                                               |
+| `@xmlez/xml-docs`                | Generates typed XML parsers and builders from `@xml*` JSDoc annotations (CLI and API)       |
+| `@xmlez/xsd`                     | XML Schema 1.0 and 1.1 documents as typed objects, and schemas written from annotated types |
+| `@xmlez/xsd-codegen`             | Generates annotated TypeScript declarations from XML Schema (CLI and API)                   |
+
+Dependencies point one way: the adapters depend on `@xmlez/adapter`; `@xmlez/xml-docs` generates code against it; `@xmlez/xsd` is built with `@xmlez/xml-docs`; `@xmlez/xsd-codegen` builds on `@xmlez/xsd`. There is no umbrella or core package.
 
 ## Tech Stack & Tooling
 
@@ -16,23 +27,34 @@ This repository houses a monolithic TypeScript library organized within `package
 
 ```text
 ├── packages/
-│   └── <library-name>/       # Primary monolithic library package
+│   └── <package-name>/       # One package per job (see the table above)
 │       ├── src/
 │       │   ├── index.ts      # Public API entry point (re-exports only)
 │       │   ├── internal/     # Internal modules, helpers, and core logic
+│       │   │   ├── <feature>.ts  # A feature's entry point, such as generate.ts
+│       │   │   └── <feature>/    # The small modules the feature is made of
 │       │   └── types.ts      # Shared public TypeScript types and interfaces
 │       ├── tests/            # Unit and integration tests mirroring src/
+│       ├── README.md         # Also the package's page on the documentation site
 │       ├── package.json
-│       └── tsconfig.json
+│       ├── tsconfig.json
+│       └── tsconfig.build.json
+├── .changeset/               # Pending release notes (changesets) and their configuration
+├── .github/workflows/        # ci.yml (runs `npm run check`) and docs.yml (deploys the site)
+├── scripts/                  # Repository scripts, such as the prepack/postpack manifest step
 ├── docs/                     # Documentation site (VitePress), deployed to GitHub Pages
 ├── package.json              # Root workspace configuration & shared devDependencies
 ├── tsconfig.base.json        # Shared TypeScript compiler settings
+├── vitest.config.ts          # Test configuration
+├── vitest.global-setup.ts    # Removes the projects tests write under packages/*/tests/.tmp
 └── AGENTS.md
 ```
 
 - **All Packages in `packages/*`:** Every workspace package must reside inside `packages/*`. Do not place source packages at the repository root.
-- **Monolithic Architecture:** Keep cohesive modules together inside the primary library package under `packages/` rather than fragmenting features across separate packages unless explicitly requested.
+- **Cohesive Packages:** Add a feature to the package whose job it belongs to. Do not create a new package, or an umbrella package that only re-exports others, unless explicitly requested. A new package must be added to the root `tsconfig.build.json`, the root `README.md` table, the table above and `API_PACKAGES` in `docs/scripts/api.ts`.
 - **Public Entry Points:** Re-export all public APIs explicitly from each package's `src/index.ts` and avoid deep relative imports across package boundaries.
+- **Small Modules:** Prefer many small files in which each module does one thing, or a few closely related things, and starts with a one-line comment saying what. When a feature outgrows one file (a few hundred lines), give it a folder under `internal/` and keep `internal/<feature>.ts` as its entry point. Shared state for one run lives in the folder's `state.ts` and is passed as the first argument (`state`) to plain functions, rather than growing a class.
+- **Layered Modules:** Within a feature folder, modules import only from modules below them. Where recursion needs a lower module to call a higher one (a content model refers to a type, which has a content model), the call goes through a function held by the state, set where the state is created, and never through an import.
 - **No Circular Dependencies:** Prevent circular imports both within a package's `src/` and between packages in `packages/*`.
 
 ## Strict Test-Driven Development (TDD) Workflow
@@ -104,6 +126,12 @@ npm run docs:dev
 
 # Rebuild the documentation site (API reference, then VitePress)
 npm run docs:build
+
+# Run the whole Definition of Done gate, as CI does
+npm run check
+
+# Describe a change for the next release
+npm run changeset
 ```
 
 ## Definition of Done (Completion Gate)
@@ -117,3 +145,4 @@ Before considering any task complete, verify that all of the following pass clea
 5. `npm run build` succeeds cleanly for every package under `packages/*`.
 6. All `README.md` files (the root `README.md` and each `packages/*/README.md`) are updated to reflect any changes to packages, public APIs, CLI options, behavior, or examples.
 7. The documentation is rebuilt: `npm run docs:build` succeeds (every public export has a doc comment, and there are no dead links), and the guides in `docs/guide/` reflect any changes.
+8. A change that affects a published package (its API, behavior or generated output) has a changeset: run `npm run changeset` and commit the file it writes under `.changeset/`.

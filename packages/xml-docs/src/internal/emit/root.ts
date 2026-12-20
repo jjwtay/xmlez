@@ -1,0 +1,30 @@
+/** Emits a root type's `parse` and `build` functions. */
+
+import type { TypeModel } from "../model.js";
+import { readName, writeName } from "./names.js";
+import type { EmitContext } from "./context.js";
+
+export function emitRoot(
+  type: TypeModel,
+  rootName: string,
+  context: EmitContext,
+  declarations: Readonly<Record<string, string>>,
+): string {
+  const typeRef = context.typeRef(type.name);
+  const written = `write${type.name}(value, ${JSON.stringify(writeName(type.namespace, rootName))})`;
+  const element =
+    Object.keys(declarations).length === 0
+      ? written
+      : `declareNamespaces(${written}, ${JSON.stringify(declarations)})`;
+  return [
+    `/** Parses a \`<${writeName(type.namespace, rootName)}>\` document. */`,
+    `export function parse${type.name}(xml: string, adapter: XmlAdapter): ${typeRef} {`,
+    `  return rootOf(adapter.parse(xml), ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name});`,
+    "}",
+    "",
+    `/** Builds a \`<${writeName(type.namespace, rootName)}>\` document. */`,
+    `export function build${type.name}(value: ${typeRef}, adapter: XmlAdapter): string {`,
+    `  return adapter.serialize([${element}]);`,
+    "}",
+  ].join("\n");
+}

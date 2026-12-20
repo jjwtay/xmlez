@@ -1,0 +1,192 @@
+/** The state of one generator run: the schema set, options, reserved names and declarations. */
+
+import {
+  type ComplexType,
+  type Element,
+  type SchemaDocument,
+  type SchemaSet,
+  type SimpleType,
+  XML_NAMESPACE,
+  XSD_NAMESPACE,
+  splitClarkName,
+} from "@xmlez/xsd";
+
+import type { CodegenDiagnostic, CodegenStyle } from "../../types.js";
+import type { SimpleInfo } from "../simple.js";
+import { pascalCase } from "../text.js";
+import {
+  ANY_TYPE,
+  type AliasDecl,
+  type Context,
+  type Decl,
+  GLOBAL_NAMES,
+  type ObjectDecl,
+  type Prop,
+} from "./decl.js";
+
+/**
+ * The declarations that the lower layers ask for by name. Building one reads
+ * content models, which refer to further declarations, so these calls go up
+ * to `declarations.ts` and `complex.ts` through the state instead of through
+ * an import.
+ */
+export interface Resolver {
+  /** The TypeScript name for a named type, building its declaration once. */
+  type(key: string): string;
+  /** The TypeScript name for a global element, building its declaration once. */
+  element(key: string): string;
+  /** The TypeScript name for an anonymous complex type, building its declaration once. */
+  anonymous(node: ComplexType, hint: string, context: Context): string;
+  /** The base and properties of an element's content. */
+  elementContent(node: Element, context: Context): { extends?: string; props: Prop[] };
+}
+
+/** What one run of the generator knows so far: the schema set, options, names and declarations. */
+export class GeneratorState {
+  /** Set last in the constructor, from the `resolver` argument. */
+  readonly resolve: Resolver;
+
+  readonly diagnostics: CodegenDiagnostic[] = [];
+
+  readonly decls: Decl[] = [];
+
+  readonly names = new Set<string>([ANY_TYPE, "XmlNode", ...GLOBAL_NAMES]);
+
+  readonly elementNames = new Map<string, string>();
+
+  readonly typeNames = new Map<string, string>();
+
+  readonly built = new Map<string, Decl>();
+
+  readonly anonymous = new Map<object, ObjectDecl>();
+
+  /** Wrapper declarations of local elements in ordered unions, by element node. */
+  readonly wrappers = new Map<object, string>();
+
+  /** Wrapper declarations that add `xsiType`, by type key and whether it is the default member. */
+  readonly typeWrappers = new Map<string, string>();
+
+  /** Complex types derived directly from each complex type, by key. */
+  derivations: Map<string, string[]> | undefined;
+
+  readonly order = new Map<object, number>();
+
+  readonly prefixes = new Map<string, string>();
+
+  readonly simpleInfos = new Map<string, SimpleInfo>();
+
+  readonly warnedChoices = new Set<string>();
+
+  /** Aliases for inline simple types, with `roundTrip`. */
+  readonly anonymousSimpleTypes = new Map<object, string>();
+
+  /** Those aliases by name, with what their JSON Schema tags say. */
+  readonly anonymousAliases = new Map<
+    string,
+    {
+      readonly node: SimpleType;
+      readonly info: SimpleInfo;
+      readonly document: SchemaDocument;
+      readonly decl: AliasDecl;
+    }
+  >();
+
+  usesXmlNode = false;
+
+  /** While above zero, diagnostics are suppressed (when re-reading inherited attributes). */
+  quiet = 0;
+
+  constructor(
+    readonly set: SchemaSet,
+    readonly style: CodegenStyle,
+    readonly roundTrip: boolean,
+    /** Whether to write tags for ts-json-schema-generator. */
+    readonly jsonSchema: boolean,
+    resolver: (state: GeneratorState) => Resolver,
+  ) {
+    let index = 0;
+    for (const document of set.documents) {
+      for (const item of document.schema.content) {
+        this.order.set(item, index++);
+        if (item.kind === "redefine" || item.kind === "override") {
+          for (const replacement of item.content) {
+            this.order.set(replacement, index++);
+          }
+        }
+      }
+    }
+    for (const { key, node } of set.elements.values()) {
+      if (node.abstract !== true) {
+        this.elementNames.set(key, this.reserve(pascalCase(splitClarkName(key).local), "Element"));
+      }
+    }
+    for (const { key } of set.types.values()) {
+      this.typeNames.set(key, this.reserve(pascalCase(splitClarkName(key).local), "Type"));
+    }
+    this.resolve = resolver(this);
+  }
+
+  reserve(base: string, suffix: string): string {
+    let name = this.names.has(base) ? `${base}${suffix}` : base;
+    for (let n = 2; this.names.has(name); n++) {
+      name = `${base}${suffix}${n}`;
+    }
+    this.names.add(name);
+    return name;
+  }
+
+  warn(context: Context | SchemaDocument, message: string): void {
+    if (this.quiet > 0) {
+      return;
+    }
+    const document = "document" in context ? context.document : context;
+    const text = "label" in context ? `${context.label}: ${message}` : message;
+    this.diagnostics.push({ severity: "warning", location: document.location, message: text });
+  }
+
+  orderOf(node: object): number {
+    return this.order.get(node) ?? Number.MAX_SAFE_INTEGER;
+  }
+
+  prefixFor(namespace: string, document: SchemaDocument): string {
+    const known = this.prefixes.get(namespace);
+    if (known !== undefined) {
+      return known;
+    }
+    const taken = new Set(this.prefixes.values());
+    let prefix = Object.entries(document.namespaces).find(
+      ([candidate, uri]) => uri === namespace && candidate !== "" && !taken.has(candidate),
+    )?.[0];
+    for (let n = 1; prefix === undefined || taken.has(prefix); n++) {
+      prefix = `ns${n}`;
+    }
+    this.prefixes.set(namespace, prefix);
+    return prefix;
+  }
+
+  addDecl<T extends Decl>(decl: T): T {
+    this.decls.push(decl);
+    return decl;
+  }
+
+  /** A QName for a Clark name, in the prefixes the `@xsd*` tags use. */
+  qname(key: string, document: SchemaDocument): string {
+    const { namespace, local } = splitClarkName(key);
+    if (namespace === undefined) {
+      return local;
+    }
+    if (namespace === XSD_NAMESPACE) {
+      return `xs:${local}`;
+    }
+    if (namespace === XML_NAMESPACE) {
+      return `xml:${local}`;
+    }
+    return `${this.prefixFor(namespace, document)}:${local}`;
+  }
+
+  /** A QName from the schema, rewritten in the tags' prefixes. */
+  qnameOf(qname: string, document: SchemaDocument): string {
+    const key = this.set.resolveQName(qname, document);
+    return key === undefined ? qname : this.qname(key, document);
+  }
+}

@@ -809,6 +809,58 @@ export interface Root {
 }`);
   });
 
+  it("names the only element that can stand for an abstract head", async () => {
+    const { code, diagnostics } = generateTypes(
+      await schemaSet(`<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns:t="urn:t"
+          targetNamespace="urn:t" elementFormDefault="qualified">
+        <xs:element name="modeGroup" abstract="true"/>
+        <xs:element name="mode" type="xs:token" default="ground" substitutionGroup="t:modeGroup"/>
+        <xs:element name="shapeGroup" abstract="true" type="t:Shape"/>
+        <xs:element name="circle" type="t:Shape" substitutionGroup="t:shapeGroup"/>
+        <xs:complexType name="Shape">
+          <xs:attribute name="r" type="xs:int"/>
+        </xs:complexType>
+        <xs:element name="view">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element ref="t:modeGroup" minOccurs="0"/>
+              <xs:element ref="t:shapeGroup" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:schema>`),
+    );
+    expect(diagnostics).toEqual([]);
+    expect(code).toContain(`export interface View {
+  /** @xmlKind */
+  readonly kind: "view";
+  /** @default "ground" */
+  readonly mode?: string;
+  readonly circle?: readonly Shape[];
+}`);
+  });
+
+  it("keeps letters outside ASCII in type and property names", async () => {
+    const { code } = generateTypes(
+      await schemaSet(`<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+        <xs:complexType name="größen-tabelle">
+          <xs:sequence>
+            <xs:element name="名前" type="xs:string"/>
+            <xs:element name="straße-name" type="xs:string"/>
+          </xs:sequence>
+          <xs:attribute name="é.tat" type="xs:string"/>
+        </xs:complexType>
+      </xs:schema>`),
+    );
+    expect(code).toContain(`export interface GrößenTabelle {
+  /** @xmlAttribute é.tat */
+  readonly éTat?: string;
+  readonly 名前: string;
+  /** @xmlElement straße-name */
+  readonly straßeName: string;
+}`);
+  });
+
   it("merges loader diagnostics in generateTypesFromXsd", async () => {
     const result = await generateTypesFromXsd("main.xsd", {
       adapter: fastXmlParserAdapter,

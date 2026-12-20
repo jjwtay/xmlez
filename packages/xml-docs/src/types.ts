@@ -23,7 +23,7 @@ export interface GenerateResult {
 export interface EmitOptions {
   /** Where the generated module will be written; imports are relative to it. */
   readonly outFile: string;
-  /** Module providing the adapter types and helpers. Defaults to `"@xmlez/adapter"`. */
+  /** Module providing the adapter types, helpers and `XmlDataError`. Defaults to `"@xmlez/adapter"`. */
   readonly adapterModule?: string;
   /** Extension used when importing annotated source files. Defaults to `".js"`. */
   readonly importExtension?: ".js" | ".ts" | "";

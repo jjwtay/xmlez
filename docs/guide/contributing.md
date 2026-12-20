@@ -19,6 +19,31 @@ npm run docs:build  # this site, into docs/.vitepress/dist
 npm run check       # all of the above, as CI runs them
 ```
 
+`.github/workflows/ci.yml` runs `npm run check` on every pull request and on
+every push to `main`.
+
+Tests that generate code write small projects under
+`packages/<pkg>/tests/.tmp` (inside the package, so that `@xmlez/*` resolves
+as it does for a consumer). `vitest.global-setup.ts` removes them before and
+after each run.
+
+## Releasing
+
+All `@xmlez/*` packages share one version, managed with
+[changesets](https://github.com/changesets/changesets):
+
+```sh
+npm run changeset   # describe a change that should be released; commit the file
+npm run version     # apply pending changesets: versions, changelogs, lockfile
+npm run release     # npm run check, then publish what is not on npm yet
+```
+
+Packages are published with only `dist`. In this repository each package's
+`exports` also has an `@xmlez/source` condition pointing at its TypeScript
+source, so that tests never need a build; `scripts/source-condition.ts`
+removes it from `package.json` while a package is packed (`prepack`) and
+puts it back afterwards (`postpack`).
+
 ## Documentation
 
 The site has three kinds of pages:

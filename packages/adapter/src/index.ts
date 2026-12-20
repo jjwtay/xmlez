@@ -21,7 +21,7 @@ export {
   isXmlText,
 } from "./internal/nodes.js";
 export { escapeXmlAttribute, escapeXmlText, serializeXml } from "./internal/serialize.js";
-export { XmlParseError } from "./internal/errors.js";
+export { XmlDataError, XmlParseError } from "./internal/errors.js";
 export {
   conformanceCases,
   type ConformanceCase,

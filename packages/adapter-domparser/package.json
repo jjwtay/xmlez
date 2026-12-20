@@ -2,6 +2,20 @@
   "name": "@xmlez/adapter-domparser",
   "version": "0.0.0",
   "description": "XmlAdapter implementation backed by DOMParser and XMLSerializer.",
+  "keywords": [
+    "adapter",
+    "browser",
+    "domparser",
+    "xml"
+  ],
+  "homepage": "https://jjwtay.github.io/xmlez/packages/adapter-domparser",
+  "bugs": "https://github.com/jjwtay/xmlez/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/xmlez.git",
+    "directory": "packages/adapter-domparser"
+  },
   "files": [
     "dist"
   ],
@@ -16,11 +30,19 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
     "@xmlez/adapter": "0.0.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

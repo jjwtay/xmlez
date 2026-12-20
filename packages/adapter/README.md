@@ -54,6 +54,29 @@ Every adapter must behave the same way:
 - `serialize` escapes values so that `parse(serialize(document))` returns the
   same tree.
 
+The tree is for reading data, not for editing documents: comments,
+processing instructions, the XML declaration, the doctype and the difference
+between CDATA and text are not kept, so a document that is parsed and
+serialized again keeps its elements, attributes and text but not those.
+Lossless round trips are not a goal.
+
+## Errors
+
+- `XmlParseError`: thrown by an adapter's `parse` when the text is not a
+  well-formed document with one root element.
+- `XmlDataError`: thrown by the parsers [`@xmlez/xml-docs`](../xml-docs)
+  generates when a well-formed document does not match the types. Its
+  `message` is `path + ": " + reason`, and both parts are properties:
+
+  ```ts
+  import { XmlDataError } from "@xmlez/adapter";
+
+  const error = new XmlDataError("/book/year", 'expected a number, got "soon"');
+  error.message; // '/book/year: expected a number, got "soon"'
+  error.path; // "/book/year"
+  error.reason; // 'expected a number, got "soon"'
+  ```
+
 ## Helpers
 
 ```ts

@@ -20,7 +20,7 @@ describe("readmeLink", () => {
     expect(rewrite("./tests/fixtures/a.xsd#L3")).toBe(
       `${REPOSITORY}/blob/main/packages/xsd/tests/fixtures/a.xsd#L3`,
     );
-    expect(rewrite("../xmlez")).toBe(`${REPOSITORY}/blob/main/packages/xmlez`);
+    expect(rewrite("../unlisted")).toBe(`${REPOSITORY}/blob/main/packages/unlisted`);
     expect(rewrite("../../AGENTS.md")).toBe(`${REPOSITORY}/blob/main/AGENTS.md`);
   });
 

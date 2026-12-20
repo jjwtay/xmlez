@@ -106,6 +106,12 @@ serializeXml([note]); // '<note id="1">Hello &amp; welcome</note>'
 - `serialize` escapes values so that `parse(serialize(document))` returns the
   same tree.
 
+The tree is for reading data, not for editing documents. Because comments,
+processing instructions, the declaration, the doctype and the difference
+between CDATA and text are dropped, parsing a document and serializing it
+again keeps its elements, attributes and text but not those. Lossless round
+trips are not a goal.
+
 ## Writing an adapter
 
 `conformanceCases` from `@xmlez/adapter` describes the required behavior as

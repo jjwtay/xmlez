@@ -4,6 +4,7 @@ import {
   ATTRIBUTES_KEY,
   ATTRIBUTE_PREFIX,
   TEXT_KEY,
+  XmlDataError,
   XmlParseError,
   conformanceCases,
   createElement,
@@ -87,6 +88,26 @@ describe("XmlParseError", () => {
   it("keeps the underlying cause", () => {
     const cause = new Error("inner");
     expect(new XmlParseError("bad xml", { cause }).cause).toBe(cause);
+  });
+});
+
+describe("XmlDataError", () => {
+  it("is an Error that names the location and the reason", () => {
+    const error = new XmlDataError("/book/year", 'expected a number, got "soon"');
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe("XmlDataError");
+    expect(error.path).toBe("/book/year");
+    expect(error.reason).toBe('expected a number, got "soon"');
+    expect(error.message).toBe('/book/year: expected a number, got "soon"');
+  });
+
+  it("is not an XmlParseError", () => {
+    expect(new XmlDataError("/", "wrong root")).not.toBeInstanceOf(XmlParseError);
+  });
+
+  it("has readonly string fields", () => {
+    expectTypeOf<XmlDataError["path"]>().toEqualTypeOf<string>();
+    expectTypeOf<XmlDataError["reason"]>().toEqualTypeOf<string>();
   });
 });
 

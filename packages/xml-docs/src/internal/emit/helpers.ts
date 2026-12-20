@@ -1,0 +1,398 @@
+/** The runtime helpers a generated module can contain. */
+
+/**
+ * Runtime helpers, emitted in this order when (transitively) referenced.
+ *
+ * Expected element names are either literal tag names, compared as written,
+ * or Clark names (`{namespace-uri}local`), resolved against the in-scope
+ * namespace declarations.
+ */
+export const HELPERS: readonly { readonly name: string; readonly code: string }[] = [
+  { name: "Scalar", code: "type Scalar<T> = (text: string, path: string) => T;" },
+  { name: "Scope", code: "type Scope = Readonly<Record<string, string>>;" },
+  {
+    name: "Read",
+    code: "type Read<T> = (element: XmlElement, path: string, scope: Scope) => T;",
+  },
+  {
+    name: "Child",
+    code: `interface Child {
+  readonly element: XmlElement;
+  readonly scope: Scope;
+  readonly name: string;
+}`,
+  },
+  {
+    name: "XML_SCOPE",
+    code: `const XML_SCOPE: Scope = { xml: "http://www.w3.org/XML/1998/namespace" };`,
+  },
+  {
+    name: "fail",
+    code: `function fail(path: string, message: string): never {
+  throw new XmlDataError(path, message);
+}`,
+  },
+  {
+    name: "required",
+    code: `function required<T>(value: T | undefined, path: string): T {
+  return value === undefined ? fail(path, "missing required value") : value;
+}`,
+  },
+  { name: "scalarString", code: "const scalarString: Scalar<string> = (text) => text;" },
+  {
+    name: "scalarNumber",
+    code: `const scalarNumber: Scalar<number> = (text, path) => {
+  const value = Number(text);
+  return text.trim() === "" || Number.isNaN(value)
+    ? fail(path, 'expected a number, got "' + text + '"')
+    : value;
+};`,
+  },
+  {
+    name: "scalarBoolean",
+    code: `const scalarBoolean: Scalar<boolean> = (text, path) => {
+  if (text === "true" || text === "1") {
+    return true;
+  }
+  if (text === "false" || text === "0") {
+    return false;
+  }
+  return fail(path, 'expected a boolean, got "' + text + '"');
+};`,
+  },
+  {
+    name: "quoted",
+    code: `function quoted(values: readonly string[]): string {
+  return values.map((value) => '"' + value + '"').join(", ");
+}`,
+  },
+  {
+    name: "scalarEnum",
+    code: `function scalarEnum<const T extends string>(values: readonly T[]): Scalar<T> {
+  return (text, path) =>
+    values.find((value) => value === text) ??
+    fail(path, "expected one of " + quoted(values) + ', got "' + text + '"');
+}`,
+  },
+  {
+    name: "scalarEnumOrNumber",
+    code: `function scalarEnumOrNumber<const T extends string>(values: readonly T[]): Scalar<T | number> {
+  return (text, path) => {
+    const literal = values.find((value) => value === text);
+    if (literal !== undefined) {
+      return literal;
+    }
+    const value = Number(text);
+    return text.trim() === "" || Number.isNaN(value)
+      ? fail(path, "expected a number or one of " + quoted(values) + ', got "' + text + '"')
+      : value;
+  };
+}`,
+  },
+  {
+    name: "scopeOf",
+    code: `function scopeOf(element: XmlElement, parent: Scope): Scope {
+  let scope = parent;
+  for (const [name, value] of Object.entries(getAttributes(element))) {
+    if (name === "xmlns") {
+      scope = { ...scope, "": value };
+    } else if (name.startsWith("xmlns:")) {
+      scope = { ...scope, [name.slice(6)]: value };
+    }
+  }
+  return scope;
+}`,
+  },
+  {
+    name: "matches",
+    code: `function matches(element: XmlElement, scope: Scope, name: string): boolean {
+  const tag = getTagName(element);
+  if (!name.startsWith("{")) {
+    return tag === name;
+  }
+  const colon = tag.indexOf(":");
+  const prefix = colon === -1 ? "" : tag.slice(0, colon);
+  return "{" + (scope[prefix] ?? "") + "}" + tag.slice(colon + 1) === name;
+}`,
+  },
+  {
+    name: "localName",
+    code: `function localName(name: string): string {
+  return name.slice(name.indexOf("}") + 1);
+}`,
+  },
+  {
+    name: "textOf",
+    code: `function textOf(element: XmlElement): string {
+  return getChildren(element)
+    .map((node) => (isXmlText(node) ? node["#text"] : ""))
+    .join("");
+}`,
+  },
+  {
+    name: "childElements",
+    code: `function childElements(element: XmlElement, scope: Scope, names: readonly string[]): Child[] {
+  return getChildren(element).flatMap((node): Child[] => {
+    if (isXmlText(node)) {
+      return [];
+    }
+    const childScope = scopeOf(node, scope);
+    const name = names.find((candidate) => matches(node, childScope, candidate));
+    return name === undefined ? [] : [{ element: node, scope: childScope, name }];
+  });
+}`,
+  },
+  {
+    name: "tokens",
+    code: `function tokens<T>(read: Scalar<T>): Scalar<T[]> {
+  return (text, path) =>
+    text
+      .split(/[ \\t\\r\\n]+/)
+      .filter((token) => token !== "")
+      .map((token, index) => read(token, path + "[" + index + "]"));
+}`,
+  },
+  {
+    name: "attribute",
+    code: `function attribute<T>(
+  element: XmlElement,
+  name: string,
+  path: string,
+  read: Scalar<T>,
+): T | undefined {
+  const raw = getAttributes(element)[name];
+  return raw === undefined ? undefined : read(raw, path + "/@" + name);
+}`,
+  },
+  {
+    name: "otherAttributes",
+    code: `function otherAttributes(element: XmlElement, declared: readonly string[]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(getAttributes(element)).filter(([name]) => !declared.includes(name)),
+  );
+}`,
+  },
+  {
+    name: "attributeName",
+    code: `function attributeName(name: string, scope: Scope): string {
+  const colon = name.indexOf(":");
+  return colon === -1 ? name : "{" + (scope[name.slice(0, colon)] ?? "") + "}" + name.slice(colon + 1);
+}`,
+  },
+  {
+    name: "qualifiedAttribute",
+    code: `function qualifiedAttribute<T>(
+  element: XmlElement,
+  scope: Scope,
+  name: string,
+  path: string,
+  read: Scalar<T>,
+): T | undefined {
+  const found = Object.entries(getAttributes(element)).find(
+    ([raw]) => raw.includes(":") && attributeName(raw, scope) === name,
+  );
+  return found === undefined ? undefined : read(found[1], path);
+}`,
+  },
+  {
+    name: "otherQualifiedAttributes",
+    code: `function otherQualifiedAttributes(
+  element: XmlElement,
+  scope: Scope,
+  declared: readonly string[],
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(getAttributes(element)).filter(
+      ([name]) => !declared.includes(name) && !declared.includes(attributeName(name, scope)),
+    ),
+  );
+}`,
+  },
+  {
+    name: "xsiTypeOf",
+    code: `function xsiTypeOf(element: XmlElement, scope: Scope): string | undefined {
+  const found = Object.entries(getAttributes(element)).find(
+    ([raw]) => attributeName(raw, scope) === "{http://www.w3.org/2001/XMLSchema-instance}type",
+  );
+  if (found === undefined) {
+    return undefined;
+  }
+  const value = found[1].trim();
+  const colon = value.indexOf(":");
+  const uri = scope[colon === -1 ? "" : value.slice(0, colon)] ?? "";
+  return uri === "" ? value.slice(colon + 1) : "{" + uri + "}" + value.slice(colon + 1);
+}`,
+  },
+  {
+    name: "byXsiType",
+    code: `function byXsiType<T>(
+  fallback: Read<T> | undefined,
+  readers: Readonly<Record<string, Read<T>>>,
+): Read<T> {
+  return (element, path, scope) => {
+    const type = xsiTypeOf(element, scope);
+    const read = type === undefined ? fallback : readers[type];
+    if (read === undefined) {
+      return fail(path, type === undefined ? "missing xsi:type" : 'unknown xsi:type "' + type + '"');
+    }
+    return read(element, path, scope);
+  };
+}`,
+  },
+  {
+    name: "optionalText",
+    code: `function optionalText<T>(element: XmlElement, path: string, read: Scalar<T>): T | undefined {
+  const text = textOf(element);
+  return text === "" ? undefined : read(text, path);
+}`,
+  },
+  {
+    name: "scalarElement",
+    code: `function scalarElement<T>(read: Scalar<T>): Read<T> {
+  return (element, path) => read(textOf(element), path);
+}`,
+  },
+  {
+    name: "one",
+    code: `function one<T>(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  name: string,
+  read: Read<T>,
+): T | undefined {
+  const found = childElements(element, scope, [name]);
+  if (found.length > 1) {
+    return fail(path, "expected at most one <" + localName(name) + ">, found " + found.length);
+  }
+  const [first] = found;
+  return first === undefined
+    ? undefined
+    : read(first.element, path + "/" + localName(name), first.scope);
+}`,
+  },
+  {
+    name: "many",
+    code: `function many<T>(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  name: string,
+  read: Read<T>,
+): T[] {
+  return childElements(element, scope, [name]).map((child, index) =>
+    read(child.element, path + "/" + localName(name) + "[" + index + "]", child.scope),
+  );
+}`,
+  },
+  {
+    name: "choice",
+    code: `function choice<T>(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  readers: Readonly<Record<string, Read<T>>>,
+): T[] {
+  return childElements(element, scope, Object.keys(readers)).map((child, index) => {
+    const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
+    return read(child.element, path + "/" + localName(child.name) + "[" + index + "]", child.scope);
+  });
+}`,
+  },
+  {
+    name: "oneOf",
+    code: `function oneOf<T>(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  readers: Readonly<Record<string, Read<T>>>,
+): T | undefined {
+  const names = Object.keys(readers);
+  const found = childElements(element, scope, names);
+  if (found.length > 1) {
+    return fail(
+      path,
+      "expected at most one of " +
+        names.map((name) => "<" + localName(name) + ">").join(", ") +
+        ", found " +
+        found.length,
+    );
+  }
+  const [first] = found;
+  const read = first === undefined ? undefined : readers[first.name];
+  return first === undefined || read === undefined
+    ? undefined
+    : read(first.element, path + "/" + localName(first.name), first.scope);
+}`,
+  },
+  {
+    name: "mixed",
+    code: `function mixed<T>(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  readers: Readonly<Record<string, Read<T>>>,
+): (string | T)[] {
+  const names = Object.keys(readers);
+  let index = 0;
+  return getChildren(element).flatMap((node): (string | T)[] => {
+    if (isXmlText(node)) {
+      return [node["#text"]];
+    }
+    const childScope = scopeOf(node, scope);
+    const name = names.find((candidate) => matches(node, childScope, candidate));
+    const read = name === undefined ? undefined : readers[name];
+    return name === undefined || read === undefined
+      ? []
+      : [read(node, path + "/" + localName(name) + "[" + index++ + "]", childScope)];
+  });
+}`,
+  },
+  {
+    name: "rawChildren",
+    code: `function rawChildren(
+  element: XmlElement,
+  scope: Scope,
+  consumed: readonly string[],
+  includeText: boolean,
+): XmlNode[] {
+  return getChildren(element).filter((node) => {
+    if (isXmlText(node)) {
+      // Beside elements that other properties read, whitespace is formatting.
+      return includeText && (consumed.length === 0 || node["#text"].trim() !== "");
+    }
+    const childScope = scopeOf(node, scope);
+    return !consumed.some((name) => matches(node, childScope, name));
+  });
+}`,
+  },
+  {
+    name: "rootOf",
+    code: `function rootOf<T>(document: XmlDocument, name: string, read: Read<T>): T {
+  const [root] = document;
+  const scope = scopeOf(root, XML_SCOPE);
+  return matches(root, scope, name)
+    ? read(root, "/" + localName(name), scope)
+    : fail("/", "expected root <" + name + ">, got <" + getTagName(root) + ">");
+}`,
+  },
+  {
+    name: "textNodes",
+    code: `function textNodes(value: string): XmlNode[] {
+  return value === "" ? [] : [createText(value)];
+}`,
+  },
+  {
+    name: "declareNamespaces",
+    code: `function declareNamespaces(
+  element: XmlElement,
+  declarations: Readonly<Record<string, string>>,
+): XmlElement {
+  return createElement(
+    getTagName(element),
+    { ...declarations, ...getAttributes(element) },
+    getChildren(element),
+  );
+}`,
+  },
+];

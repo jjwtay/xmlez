@@ -2,6 +2,22 @@
   "name": "@xmlez/xml-docs",
   "version": "0.0.0",
   "description": "Generate typed XML parsers and builders from @xml* JSDoc annotations.",
+  "keywords": [
+    "builder",
+    "codegen",
+    "jsdoc",
+    "parser",
+    "typescript",
+    "xml"
+  ],
+  "homepage": "https://jjwtay.github.io/xmlez/packages/xml-docs",
+  "bugs": "https://github.com/jjwtay/xmlez/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/xmlez.git",
+    "directory": "packages/xml-docs"
+  },
   "bin": {
     "xml-docs": "./dist/bin.js"
   },
@@ -19,12 +35,20 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "peerDependencies": {
     "@xmlez/adapter": "0.0.0",
     "typescript": ">=7.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

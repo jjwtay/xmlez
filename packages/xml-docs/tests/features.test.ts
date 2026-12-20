@@ -1,3 +1,4 @@
+import { XmlDataError } from "@xmlez/adapter";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, it } from "vitest";
 
@@ -91,6 +92,22 @@ describe("@xmlNamespace", () => {
     expect(() => parseCatalog(`<catalog version="1"/>`, adapter)).toThrow(
       "/: expected root <{urn:example:catalog}catalog>, got <catalog>",
     );
+  });
+
+  it("throws an XmlDataError with the path and the reason", async () => {
+    const parseCatalog = (await generateModel(CATALOG)).generated.fn("parseCatalog");
+    let thrown: unknown;
+    try {
+      parseCatalog(`<catalog version="1"/>`, adapter);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(XmlDataError);
+    expect(thrown).toMatchObject({
+      name: "XmlDataError",
+      path: "/",
+      reason: "expected root <{urn:example:catalog}catalog>, got <catalog>",
+    });
   });
 
   it("declares the namespace on the root when building", async () => {
@@ -859,6 +876,41 @@ describe("@xmlAny", () => {
     });
     expect(parseBox(`<Box><label>L</label></Box>`, adapter)).toEqual({ label: "L" });
   });
+
+  it("leaves out the whitespace between elements that other properties read", async () => {
+    const { generated } = await generateModel(`
+      import type { XmlNode } from "@xmlez/adapter";
+      /** @xmlRoot */
+      export interface Box {
+        label: string[];
+        /** @xmlAny */
+        rest?: XmlNode[];
+      }
+    `);
+    const parseBox = generated.fn("parseBox");
+    const buildBox = generated.fn("buildBox");
+    const formatted = `<Box>\n  <label>A</label>\n  <label>B</label>\n</Box>`;
+    expect(parseBox(formatted, adapter)).toEqual({ label: ["A", "B"] });
+    const box = parseBox(`<Box>\n  <label>A</label>\n  <x/>\n  <y/> tail\n</Box>`, adapter);
+    expect(box).toEqual({ label: ["A"], rest: [{ x: [] }, { y: [] }, { "#text": " tail\n" }] });
+    expect(parseBox(buildBox(box, adapter), adapter)).toEqual(box);
+  });
+
+  it("keeps whitespace when no other property reads elements", async () => {
+    const { generated } = await generateModel(`
+      import type { XmlNode } from "@xmlez/adapter";
+      /** @xmlRoot */
+      export interface Para {
+        /** @xmlAttribute */
+        id?: string;
+        /** @xmlAny */
+        content?: XmlNode[];
+      }
+    `);
+    expect(generated.fn("parsePara")(`<Para><b>a</b> <i>b</i></Para>`, adapter)).toEqual({
+      content: [{ b: [{ "#text": "a" }] }, { "#text": " " }, { i: [{ "#text": "b" }] }],
+    });
+  });
 });
 
 describe("diagnostics for the new tags", () => {
@@ -974,5 +1026,35 @@ export interface A {
         export interface Child { a: string }
       `),
     ).toContain(`Prefix "x" is bound to both "urn:one" and "urn:two"`);
+  });
+});
+
+describe("names outside ASCII", () => {
+  const CAFE = `
+/** @xmlRoot café */
+export interface Cafe {
+  /** @xmlAttribute größe */
+  size: string;
+  /** @xmlElement 名前 */
+  name: string;
+  /** @xmlElement straße-nr.1 */
+  street?: number;
+}
+`;
+
+  it("reads and writes elements and attributes with Unicode names", async () => {
+    const { result, generated } = await generateModel(CAFE);
+    expect(result.diagnostics).toEqual([]);
+    const xml = `<café größe="L"><名前>Zum Bären</名前><straße-nr.1>7</straße-nr.1></café>`;
+    const cafe = generated.fn("parseCafe")(xml, adapter);
+    expect(cafe).toEqual({ size: "L", name: "Zum Bären", street: 7 });
+    expect(generated.fn("buildCafe")(cafe, adapter)).toBe(xml);
+  });
+
+  it("names them in error paths", async () => {
+    const parseCafe = (await generateModel(CAFE)).generated.fn("parseCafe");
+    expect(() => parseCafe(`<café größe="L"/>`, adapter)).toThrow(
+      "/café/名前: missing required value",
+    );
   });
 });

@@ -148,10 +148,10 @@ parseLibrary(
   `<library xmlns="urn:lib" name="x"><book format="ebook"><title>X</title></book></library>`,
   adapter,
 );
-// Error: /library/book[0]/@format: expected one of "hardcover", "paperback", got "ebook"
+// XmlDataError: /library/book[0]/@format: expected one of "hardcover", "paperback", got "ebook"
 
 parseLibrary(`<library xmlns="urn:lib"><book><title>X</title></book></library>`, adapter);
-// Error: /library/@name: missing required value
+// XmlDataError: /library/@name: missing required value
 ```
 
 ## 5. Keep it up to date

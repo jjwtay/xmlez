@@ -2,6 +2,18 @@
   "name": "@xmlez/adapter",
   "version": "0.0.0",
   "description": "XML adapter interface and neutral XML tree types.",
+  "keywords": [
+    "adapter",
+    "xml"
+  ],
+  "homepage": "https://jjwtay.github.io/xmlez/packages/adapter",
+  "bugs": "https://github.com/jjwtay/xmlez/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/xmlez.git",
+    "directory": "packages/adapter"
+  },
   "files": [
     "dist"
   ],
@@ -16,8 +28,16 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

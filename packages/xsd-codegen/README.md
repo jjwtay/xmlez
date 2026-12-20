@@ -213,36 +213,37 @@ export type Code = string; // jsonSchema: false adds @xsdRestriction xs:string a
 
 ## How XSD maps to TypeScript
 
-| XSD                                                         | TypeScript                                                                |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
-| global element with complex content                         | a root declaration (`@xmlRoot`) with `kind`, the element name             |
-| named complex type                                          | an interface; `complexContent/extension` becomes `extends`                |
-| anonymous complex type                                      | an interface named after its parent and element, e.g. `BookAuthor`        |
-| named simple type                                           | a type alias                                                              |
-| numeric built-in types                                      | `number`                                                                  |
-| `boolean`                                                   | `boolean`                                                                 |
-| other built-in types (dates, URIs, QNames, …)               | `string`                                                                  |
-| string enumeration                                          | a union of string literals                                                |
-| union of numbers and enumerations                           | `number \| "auto" \| …`                                                   |
-| list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                |
-| `minOccurs="0"`                                             | an optional property                                                      |
-| `maxOccurs` above 1                                         | a `readonly` array                                                        |
-| `choice`                                                    | optional properties for each branch                                       |
-| repeated `choice` of elements                               | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`       |
-| mixed content                                               | an ordered `content` array of text and elements, `(string \| Bold)[]`     |
-| local element in an ordered array                           | a wrapper type with `kind`, e.g. `DocPara extends Para`                   |
-| `group` and `attributeGroup` references                     | their contents, inline                                                    |
-| reference to a substitution group head                      | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`  |
-| local element of a type that others derive from             | a union for `xsi:type`, e.g. `(BookDefault \| EbookTyped)[]`              |
-| `simpleContent`                                             | a `value` property (`@xmlText`) beside the attributes                     |
-| `any` / `anyAttribute`                                      | `content: XmlNode[]` (`@xmlAny`) / `otherAttributes` (`@xmlAnyAttribute`) |
-| `anyType`, or an element without a type                     | `AnyType`, which keeps all content and attributes                         |
-| `xs:documentation`                                          | JSDoc comments                                                            |
-| element namespaces                                          | `@xmlNamespace` on each type, and on properties whose element differs     |
-| qualified attributes (`form`, `attributeFormDefault`, refs) | `@xmlNamespace` on the attribute; `xml:` attributes keep their name       |
+| XSD                                                         | TypeScript                                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| global element with complex content                         | a root declaration (`@xmlRoot`) with `kind`, the element name              |
+| named complex type                                          | an interface; `complexContent/extension` becomes `extends`                 |
+| anonymous complex type                                      | an interface named after its parent and element, e.g. `BookAuthor`         |
+| named simple type                                           | a type alias                                                               |
+| numeric built-in types                                      | `number`                                                                   |
+| `boolean`                                                   | `boolean`                                                                  |
+| other built-in types (dates, URIs, QNames, …)               | `string`                                                                   |
+| string enumeration                                          | a union of string literals                                                 |
+| union of numbers and enumerations                           | `number \| "auto" \| …`                                                    |
+| list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                 |
+| `minOccurs="0"`                                             | an optional property                                                       |
+| `maxOccurs` above 1                                         | a `readonly` array                                                         |
+| `choice`                                                    | optional properties for each branch                                        |
+| repeated `choice` of elements                               | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`        |
+| mixed content                                               | an ordered `content` array of text and elements, `(string \| Bold)[]`      |
+| local element in an ordered array                           | a wrapper type with `kind`, e.g. `DocPara extends Para`                    |
+| `group` and `attributeGroup` references                     | their contents, inline                                                     |
+| reference to a substitution group head                      | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`   |
+| reference to an abstract head with one member               | that member, as an ordinary element: `altitudeMode?: AltitudeModeEnumType` |
+| local element of a type that others derive from             | a union for `xsi:type`, e.g. `(BookDefault \| EbookTyped)[]`               |
+| `simpleContent`                                             | a `value` property (`@xmlText`) beside the attributes                      |
+| `any` / `anyAttribute`                                      | `content: XmlNode[]` (`@xmlAny`) / `otherAttributes` (`@xmlAnyAttribute`)  |
+| `anyType`, or an element without a type                     | `AnyType`, which keeps all content and attributes                          |
+| `xs:documentation`                                          | JSDoc comments                                                             |
+| element namespaces                                          | `@xmlNamespace` on each type, and on properties whose element differs      |
+| qualified attributes (`form`, `attributeFormDefault`, refs) | `@xmlNamespace` on the attribute; `xml:` attributes keep their name        |
 
 XML names that are not identifiers are camel-cased (`first-name` →
-`firstName`), and properties that would clash are renamed (an element `id`
+`firstName`), keeping letters outside ASCII (`straße-name` → `straßeName`), and properties that would clash are renamed (an element `id`
 beside an attribute `id` becomes `idElement`; `kind` becomes `kindValue`). The
 original names are kept in the tags. Element declarations take the plain name
 when an element and a type share one; the type gets a `Type` suffix. Names
@@ -401,6 +402,18 @@ generate an xml-docs parser:
   (mixed content, a DTD with entities)
 - [W3C `xml:` attributes](https://www.w3.org/2001/xml.xsd) (global attributes,
   an attribute group; it declares no elements, so there is no parser)
+
+Twenty KML files written by other projects (from the test data of
+[libkml](https://github.com/libkml/libkml) and
+[togeojson](https://github.com/placemark/togeojson), in
+[`tests/fixtures/kml`](tests/fixtures/kml)) are read with the parser generated
+from the KML schema and written back. Each result is compared with its
+original element by element: names, namespaces, attributes, text and order.
+Only what the parser normalizes may differ: prefixes, formatting and
+comments, `1`/`0` written as `true`/`false`, numbers written without an
+exponent, and the order of children that a file wrote out of the schema's
+sequence. Two files that do not follow the schema are rejected with the path
+to the problem.
 
 ts-json-schema-generator generates a JSON Schema from the declarations of
 each of them, in each style, with GPX's latitude, longitude and degree ranges

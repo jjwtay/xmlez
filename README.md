@@ -12,7 +12,11 @@ TypeScript monorepo (npm workspaces) of XML tooling.
 | [`@xmlez/adapter`](packages/adapter)                                 | The `XmlAdapter` interface and XML tree shared by all packages                                                                  |
 | [`@xmlez/adapter-fast-xml-parser`](packages/adapter-fast-xml-parser) | Adapter backed by fast-xml-parser                                                                                               |
 | [`@xmlez/adapter-domparser`](packages/adapter-domparser)             | Adapter backed by `DOMParser`                                                                                                   |
-| [`xmlez`](packages/xmlez)                                            | Core library (placeholder)                                                                                                      |
+
+Annotated TypeScript types are the single description of a document: parsers,
+builders, XML Schema and JSON Schema all come from them. See
+[Why xmlez](docs/guide/comparison.md) for how that compares with using an XML
+parser alone, a validator such as Zod, decorators, or other XSD tools.
 
 ## Getting started
 
@@ -26,6 +30,16 @@ npx oxfmt         # format
 npm run docs:dev  # preview the documentation site
 npm run docs:build # rebuild it: API reference from doc comments, then VitePress
 npm run check     # full Definition-of-Done gate
+npm run changeset # describe a change for the next release
 ```
 
+CI (`.github/workflows/ci.yml`) runs `npm run check` on every pull request and
+push to `main`. Releases are versioned with
+[changesets](https://github.com/changesets/changesets); see
+[Contributing](docs/guide/contributing.md#releasing).
+
 See [AGENTS.md](./AGENTS.md) for conventions and the TDD workflow.
+
+## License
+
+[MIT](./LICENSE)

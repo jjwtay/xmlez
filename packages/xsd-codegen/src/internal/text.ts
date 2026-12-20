@@ -1,13 +1,13 @@
 import type { XmlNode } from "@xmlez/adapter";
 import type { Annotation } from "@xmlez/xsd";
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200C\u200D]*$/u;
 
-/** `first-name` → `FirstName`; always a valid identifier. */
+/** `first-name` → `FirstName`; always a valid identifier. Letters outside ASCII are kept. */
 export function pascalCase(name: string): string {
-  const words = name.split(/[^A-Za-z\d]+/).filter(Boolean);
+  const words = name.split(/[^\p{ID_Continue}]+|_+/u).filter(Boolean);
   const joined = words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
-  return /^[A-Za-z_$]/.test(joined) ? joined : `_${joined}`;
+  return /^[\p{ID_Start}_$]/u.test(joined) ? joined : `_${joined}`;
 }
 
 /** A property name for an XML name: kept when it is an identifier, else camel-cased. */

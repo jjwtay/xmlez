@@ -1,0 +1,133 @@
+/** The declarations and properties the generator builds before printing them. */
+
+import type { SchemaDocument } from "@xmlez/xsd";
+import type { SimpleInfo } from "../simple.js";
+import type { Occurs } from "./occurs.js";
+
+type PropTag = "kind" | "type" | "attribute" | "text" | "element" | "any" | "anyAttribute";
+
+/** Print order of property kinds. */
+export const TAG_ORDER: readonly PropTag[] = [
+  "kind",
+  "type",
+  "attribute",
+  "text",
+  "element",
+  "any",
+  "anyAttribute",
+];
+
+export interface UnionMember {
+  readonly type: string;
+  readonly namespace: string | undefined;
+  /** The member's element name. */
+  readonly xmlName: string;
+}
+
+export interface Prop {
+  name: string;
+  readonly tag: PropTag;
+  /** The XML name, for attributes and (non-union) elements. */
+  readonly xmlName?: string;
+  type: string;
+  optional: boolean;
+  array: boolean;
+  /** The namespace of an element. */
+  readonly namespace?: string | undefined;
+  /** For a union of elements. */
+  members?: UnionMember[];
+  /** For mixed content: text items are strings. */
+  readonly text?: boolean;
+  /** An element whose text is a space-separated list. */
+  tokens?: boolean;
+  readonly doc?: string | undefined;
+  /** `@xsd*` tags, with `roundTrip`. */
+  xsd?: readonly string[] | undefined;
+  /** The simple type of an attribute's, text's or element's value. */
+  simple?: SimpleValue | undefined;
+  /** The `default` and `fixed` values the schema gives it. */
+  readonly defaultValue?: string | undefined;
+  readonly fixedValue?: string | undefined;
+  /** How often an element occurs. */
+  occurs?: Occurs | undefined;
+}
+
+export interface ObjectDecl {
+  readonly form: "object";
+  readonly name: string;
+  readonly order: number;
+  readonly seq: number;
+  doc?: string | undefined;
+  root?: string;
+  namespace?: string | undefined;
+  extends?: string;
+  props: Prop[];
+  /** `@xsd*` tags, with `roundTrip`. */
+  xsd?: readonly string[];
+}
+
+export interface AliasDecl {
+  readonly form: "alias";
+  readonly name: string;
+  readonly order: number;
+  readonly seq: number;
+  doc?: string | undefined;
+  type: string;
+  /** JSON Schema tags for the simple type's facets. */
+  schema?: readonly string[];
+  /** `@xsd*` tags, with `roundTrip`. */
+  xsd?: readonly string[];
+}
+
+export type Decl = ObjectDecl | AliasDecl;
+
+export interface Context {
+  readonly document: SchemaDocument;
+  /** Describes the component in diagnostics, e.g. `complexType "Book"`. */
+  readonly label: string;
+  /** Prefix for names of anonymous types. */
+  readonly owner: string;
+  readonly order: number;
+}
+
+export const ANY_TYPE = "AnyType";
+
+/**
+ * Globals that generated code (these declarations, and the xml-docs parser
+ * that imports them) refers to: a declaration must not shadow them.
+ */
+export const GLOBAL_NAMES: readonly string[] = [
+  "Array",
+  "Boolean",
+  "Date",
+  "Error",
+  "Iterable",
+  "JSON",
+  "Map",
+  "Math",
+  "NonNullable",
+  "Number",
+  "Object",
+  "Partial",
+  "Promise",
+  "Readonly",
+  "ReadonlyArray",
+  "Record",
+  "RegExp",
+  "Set",
+  "String",
+  "Symbol",
+];
+
+/** A simple type a property's value has, for its JSON Schema tags. */
+export interface SimpleValue {
+  readonly info: SimpleInfo;
+  /** A named type's alias carries its facets; an inline or built-in type's go on the property. */
+  readonly named: boolean;
+}
+
+/** A TypeScript type, and the simple type it stands for, if any. */
+export interface Typed {
+  readonly type: string;
+  readonly simple?: SimpleValue | undefined;
+}

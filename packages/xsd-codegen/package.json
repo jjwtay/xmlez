@@ -2,6 +2,21 @@
   "name": "@xmlez/xsd-codegen",
   "version": "0.0.0",
   "description": "Generate TypeScript interfaces, types or classes, annotated for @xmlez/xml-docs and ts-json-schema-generator, from XML Schema.",
+  "keywords": [
+    "codegen",
+    "typescript",
+    "xml",
+    "xml-schema",
+    "xsd"
+  ],
+  "homepage": "https://jjwtay.github.io/xmlez/packages/xsd-codegen",
+  "bugs": "https://github.com/jjwtay/xmlez/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/xmlez.git",
+    "directory": "packages/xsd-codegen"
+  },
   "bin": {
     "xsd-codegen": "./dist/bin.js"
   },
@@ -19,9 +34,14 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
     "@xmlez/adapter": "0.0.0",
@@ -30,5 +50,8 @@
   },
   "devDependencies": {
     "@xmlez/xml-docs": "0.0.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

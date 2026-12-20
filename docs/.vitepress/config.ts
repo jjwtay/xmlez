@@ -30,6 +30,7 @@ const apiItems: DefaultTheme.SidebarItem[] = [
 
 const guideItems: DefaultTheme.SidebarItem[] = [
   { text: "Introduction", link: "/guide/introduction" },
+  { text: "Why xmlez", link: "/guide/comparison" },
   { text: "Getting started", link: "/guide/getting-started" },
   { text: "Tutorial: XSD to a typed parser", link: "/guide/xsd-to-parser" },
   { text: "TypeScript to XSD", link: "/guide/typescript-to-xsd" },

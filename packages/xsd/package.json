@@ -2,6 +2,21 @@
   "name": "@xmlez/xsd",
   "version": "0.0.0",
   "description": "XML Schema (XSD 1.0 and 1.1) documents as typed objects, generated with @xmlez/xml-docs.",
+  "keywords": [
+    "json-schema",
+    "typescript",
+    "xml",
+    "xml-schema",
+    "xsd"
+  ],
+  "homepage": "https://jjwtay.github.io/xmlez/packages/xsd",
+  "bugs": "https://github.com/jjwtay/xmlez/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/xmlez.git",
+    "directory": "packages/xsd"
+  },
   "files": [
     "dist"
   ],
@@ -16,10 +31,15 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "generate": "xml-docs src/model.ts --out src/generated/schema.xml.ts"
+    "generate": "xml-docs src/model.ts --out src/generated/schema.xml.ts",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
     "@xmlez/adapter": "0.0.0",
@@ -27,5 +47,8 @@
   },
   "peerDependencies": {
     "typescript": ">=7.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

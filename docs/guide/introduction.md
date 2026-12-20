@@ -58,8 +58,14 @@ fast-xml-parser for Node.js and browsers, or the browser's own `DOMParser`.
   values, numbers, booleans and enumerations. They do not check every XSD
   facet. The XSD's facets become [JSON Schema tags](/guide/json-schema), which
   a JSON Schema validator can check after parsing.
+- **Not a document editor.** Comments, processing instructions, the XML
+  declaration and CDATA markers are not kept, so reading a document and
+  writing it back keeps the data, not the exact text.
 - **Not a streaming parser.** Documents are parsed into a tree first, by the
   adapter, then read into your types.
+
+[Why xmlez](/guide/comparison) compares this with using an XML parser alone,
+a validator such as Zod, decorators, and other XSD tools.
 
 ## Requirements
 

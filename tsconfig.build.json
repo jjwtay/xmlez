@@ -2,9 +2,6 @@
   "files": [],
   "references": [
     {
-      "path": "packages/xmlez/tsconfig.build.json"
-    },
-    {
       "path": "packages/adapter/tsconfig.build.json"
     },
     {

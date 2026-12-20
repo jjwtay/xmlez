@@ -281,6 +281,11 @@ describe("diagnostics", () => {
     ["when: Date;", "Type 'Date' must be declared in a source file of the program"],
     ["/** @xmlAtribute */ typo: string;", "Unknown tag @xmlAtribute"],
     ["/** @xmlElement bad name */ badName: string;", `Invalid XML name "bad name"`],
+    ["/** @xmlElement 1st */ badName: string;", `Invalid XML name "1st"`],
+    ["/** @xmlElement -x */ badName: string;", `Invalid XML name "-x"`],
+    ["/** @xmlElement ·x */ badName: string;", `Invalid XML name "·x"`],
+    ["/** @xmlElement a:b:c */ badName: string;", `Invalid XML name "a:b:c"`],
+    ["/** @xmlElement x×y */ badName: string;", `Invalid XML name "x×y"`],
     [
       "inline: { a: string };",
       "Anonymous object types are not supported; declare a named, exported interface",

@@ -126,12 +126,21 @@ buildBook(book, fastXmlParserAdapter);
 
 ## 4. Handle errors
 
-A document that does not match the types throws an `Error` naming the
-location:
+A document that does not match the types throws an `XmlDataError` naming the
+location. The location and the reason are also its `path` and `reason`:
 
 ```ts
-parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`, adapter);
-// Error: /book/year: expected a number, got "soon"
+import { XmlDataError } from "@xmlez/adapter";
+
+try {
+  parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`, adapter);
+} catch (error) {
+  if (error instanceof XmlDataError) {
+    error.message; // '/book/year: expected a number, got "soon"'
+    error.path; // "/book/year"
+    error.reason; // 'expected a number, got "soon"'
+  }
+}
 ```
 
 Malformed XML throws `XmlParseError` from the adapter, and annotations that

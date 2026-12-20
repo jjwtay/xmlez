@@ -15,12 +15,8 @@ export { findXsd11Features } from "./internal/features.js";
 export { XML_NAMESPACE, XSD_NAMESPACE } from "./internal/namespace.js";
 export { clarkName, loadSchemaSet, splitClarkName } from "./internal/resolve.js";
 export { generateXsd, generateXsdFromFiles } from "./internal/write.js";
-export {
-  jsonRestriction,
-  readJsonTags,
-  type JsonRestriction,
-  type JsonTags,
-} from "./internal/json-schema.js";
+export { jsonRestriction, type JsonRestriction } from "./internal/json-schema/restriction.js";
+export { readJsonTags, type JsonTags } from "./internal/json-schema/tags.js";
 export {
   formatAttributes,
   formatContent,
