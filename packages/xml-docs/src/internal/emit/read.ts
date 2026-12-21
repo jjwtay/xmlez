@@ -34,6 +34,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
     switch (field.kind) {
       case "element":
       case "list":
+      case "typed":
         return [readName(field.namespace, field.xmlName)];
       case "choice":
         return field.members.map((member) => readName(member.namespace, member.xmlName));
