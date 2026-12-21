@@ -102,7 +102,9 @@ export interface XmlReadOptions {
    * type is read as when it has no value. `"error"` throws; `"absent"` reads
    * it as if it were not there: an optional one is left out, a required one
    * is a `missing required value` error, and in a repeated element the empty
-   * occurrences are left out.
+   * occurrences are left out. An element read as an object whose required text
+   * is of such a type is left out as a whole, unless it has child elements or
+   * an attribute that its type reads.
    *
    * Empty means no text, or only the white space XML Schema collapses
    * (space, tab, line feed and carriage return). Strings, lists of values and

@@ -179,8 +179,17 @@ parseKml(`<kml>…<drawOrder/><visibility> </visibility>…</kml>`, adapter, {
   there.
 - In a repeated element, and in the items of an `@xmlList`, the empty
   occurrences are left out.
+- An element that is read as an object is left out too, when its type has a
+  required `@xmlText` number, boolean or enumeration and the element has no
+  text and no child elements. It is still an error when it has an attribute
+  that its type reads (any attribute, with `@xmlAnyAttribute`), since that
+  would be lost: `<price currency="USD"/>`. Namespace declarations and `xsi:`
+  attributes do not count. When the `@xmlText` is optional, the element is read
+  as an object without it.
 - Empty means no text, or only the white space XML Schema collapses: spaces,
   tabs and line breaks.
+- Where at most one element is expected, empty ones are counted:
+  `<drawOrder/><drawOrder>1</drawOrder>` is still an error.
 - An element with `xsi:nil="true"` is still read as `null`.
 - Strings are not affected (`<name/>` is `""`), nor are list values (an empty
   list is `[]`), nor an enumeration that has an empty value, such as

@@ -1609,7 +1609,6 @@ describe("emptyScalars", () => {
 
   it("fails with missing required value when a required one is empty", async () => {
     const parseStrict = (await generateModel(GAUGE)).generated.fn("parseStrict");
-    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
     expect(parseStrict(`<strict id="1"><count>1</count></strict>`, adapter, ABSENT)).toEqual({
       id: 1,
       count: true,
@@ -1620,9 +1619,6 @@ describe("emptyScalars", () => {
     );
     expect(() => parseStrict(`<strict id="1"><count> </count></strict>`, adapter, ABSENT)).toThrow(
       "/strict/count: missing required value",
-    );
-    expect(() => parseGauge(`<gauge><inner/></gauge>`, adapter, ABSENT)).toThrow(
-      "/gauge/inner: missing required value",
     );
   });
 
@@ -1667,6 +1663,212 @@ describe("emptyScalars", () => {
     expect(value).toEqual({ name: "", ns: [1] });
     expect(generated.fn("buildGauge")(value, adapter)).toBe(
       `<gauge xmlns:q="urn:q" xmlns:xsi="${XSI}"><name/><n>1</n></gauge>`,
+    );
+  });
+});
+
+const WRAPPERS = `
+/** @xmlRoot alt */
+export interface Alt {
+  /** @xmlKind */
+  kind: "alt";
+  /** @xmlAttribute */
+  id?: string;
+  /**
+   * @xmlAttribute ref
+   * @xmlNamespace urn:q q
+   */
+  ref?: string;
+  /** @xmlText */
+  value: "x" | "y";
+}
+
+export interface Num {
+  /** @xmlKind */
+  kind: "num";
+  /** @xmlText */
+  value: number;
+}
+
+export interface Soft {
+  /** @xmlKind */
+  kind: "soft";
+  /** @xmlText */
+  value?: number;
+}
+
+export interface Str {
+  /** @xmlKind */
+  kind: "str";
+  /** @xmlText */
+  value: string;
+}
+
+export interface Extra {
+  /** @xmlAnyAttribute */
+  extra?: Record<string, string>;
+  /** @xmlText */
+  value: boolean;
+}
+
+export class Boxed {
+  /** @xmlText */
+  value: number;
+  constructor(fields: { value: number }) {
+    this.value = fields.value;
+  }
+}
+
+export interface Plain {
+  /** @xmlType */
+  type?: "Plain";
+  /** @xmlText */
+  value: number;
+}
+
+export interface Fancy {
+  /** @xmlType */
+  type: "Fancy";
+  /** @xmlAttribute */
+  unit?: string;
+  /** @xmlText */
+  value: number;
+}
+
+/** @xmlRoot box */
+export interface Box {
+  union?: Alt | Num | Soft | Str;
+  single?: Num;
+  boxed?: Boxed;
+  extra?: Extra;
+  /** @xmlElement rep */
+  reps?: Num[];
+  /**
+   * @xmlList group
+   * @xmlItem item
+   */
+  group?: Num[];
+  typed?: Plain | Fancy;
+  /** @xmlElement each */
+  each?: (Plain | Fancy)[];
+  maybe?: Num | null;
+  /** @xmlElement nils */
+  nils?: (Num | null)[];
+}
+
+/** @xmlRoot strict */
+export interface StrictBox {
+  union: Alt | Num;
+  single: Num;
+}
+
+/** @xmlRoot items */
+export interface Items {
+  items: (Alt | Num)[];
+}
+
+/** @xmlRoot mix */
+export interface Mix {
+  items: (string | Alt | Num)[];
+}
+`;
+
+describe("emptyScalars with elements read as objects", () => {
+  it("generates code that type-checks", async () => {
+    const { project } = await generateModel(WRAPPERS);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+  });
+
+  it.each([
+    ["in a union", `<alt/>`],
+    ["with only white space", `<num> \n\t</num>`],
+    ["as a single property", `<single/>`],
+    ["read as a class", `<boxed/>`],
+    ["repeated", `<rep/><rep> </rep>`],
+    ["without xsi:type", `<typed/>`],
+    ["with xsi:type", `<typed xsi:type="Fancy"/>`],
+    ["repeated, with xsi:type", `<each/><each xsi:type="Fancy"/>`],
+    ["that may be nil", `<maybe/>`],
+    ["with an attribute its type does not read", `<single id="a"/>`],
+    ["with a namespace declaration", `<alt xmlns:z="urn:z" xmlns="urn:d"/>`],
+    ["with any attributes, but only xmlns and xsi ones", `<extra xmlns:z="urn:z" xsi:nil="0"/>`],
+    [
+      "with an xsi attribute under another prefix",
+      `<extra xmlns:i="${XSI}" i:schemaLocation="urn:a a.xsd"/>`,
+    ],
+  ])("leaves an empty element out: %s", async (_case, content) => {
+    const parseBox = (await generateModel(WRAPPERS)).generated.fn("parseBox");
+    const xml = `<box xmlns:xsi="${XSI}">${content}</box>`;
+    expect(parseBox(xml, adapter, ABSENT)).toEqual({});
+    expect(() => parseBox(xml, adapter)).toThrow(/expected (a number|a boolean|one of)/);
+    expect(() => parseBox(xml, adapter, { emptyScalars: "error" })).toThrow(XmlDataError);
+  });
+
+  it("leaves only the empty occurrences out", async () => {
+    const { generated } = await generateModel(WRAPPERS);
+    expect(
+      generated.fn("parseBox")(
+        `<box xmlns:xsi="${XSI}"><rep/><rep>1</rep><group><item/><item>2</item></group><each/><each xsi:type="Fancy" unit="m">3</each><nils/><nils xsi:nil="true"/><nils>4</nils></box>`,
+        adapter,
+        ABSENT,
+      ),
+    ).toEqual({
+      reps: [{ kind: "num", value: 1 }],
+      group: [{ kind: "num", value: 2 }],
+      each: [{ type: "Fancy", unit: "m", value: 3 }],
+      nils: [null, { kind: "num", value: 4 }],
+    });
+    expect(
+      generated.fn("parseItems")(`<items><alt/><num>1</num><num/></items>`, adapter, ABSENT),
+    ).toEqual({ items: [{ kind: "num", value: 1 }] });
+    expect(generated.fn("parseMix")(`<mix>a<alt/>b<num>1</num></mix>`, adapter, ABSENT)).toEqual({
+      items: ["a", "b", { kind: "num", value: 1 }],
+    });
+  });
+
+  it.each([
+    [`<alt id="a"/>`, "/box/alt: missing required value"],
+    [`<alt q:ref="a"/>`, "/box/alt: missing required value"],
+    [`<extra other="a"/>`, "/box/extra: missing required value"],
+    [`<typed xsi:type="Fancy" unit="m"/>`, "/box/typed: missing required value"],
+    [`<rep>1</rep><rep><sub/></rep>`, "/box/rep[1]: missing required value"],
+  ])("keeps the error when something would be lost: %s", async (content, message) => {
+    const parseBox = (await generateModel(WRAPPERS)).generated.fn("parseBox");
+    expect(() =>
+      parseBox(`<box xmlns:xsi="${XSI}" xmlns:q="urn:q">${content}</box>`, adapter, ABSENT),
+    ).toThrow(message);
+  });
+
+  it("fails at the element when a required one, or the root, is empty", async () => {
+    const { generated } = await generateModel(WRAPPERS);
+    const parseStrictBox = generated.fn("parseStrictBox");
+    expect(() =>
+      parseStrictBox(`<strict><alt/><single>1</single></strict>`, adapter, ABSENT),
+    ).toThrow("/strict/alt: missing required value");
+    expect(() => parseStrictBox(`<strict><num>1</num><single/></strict>`, adapter, ABSENT)).toThrow(
+      "/strict/single: missing required value",
+    );
+    expect(() => generated.fn("parseAlt")(`<alt/>`, adapter, ABSENT)).toThrow(
+      "/alt: missing required value",
+    );
+  });
+
+  it("does not affect wrappers with a value, a string or an optional text", async () => {
+    const parseBox = (await generateModel(WRAPPERS)).generated.fn("parseBox");
+    const read = (content: string): unknown => parseBox(`<box>${content}</box>`, adapter, ABSENT);
+    expect(read(`<alt id="a">x</alt>`)).toEqual({ union: { kind: "alt", id: "a", value: "x" } });
+    expect(read(`<str/>`)).toEqual({ union: { kind: "str", value: "" } });
+    expect(read(`<soft/>`)).toEqual({ union: { kind: "soft" } });
+  });
+
+  it("counts empty elements when at most one is expected", async () => {
+    const { generated } = await generateModel(WRAPPERS);
+    expect(() =>
+      generated.fn("parseBox")(`<box><alt/><num>1</num></box>`, adapter, ABSENT),
+    ).toThrow("expected at most one of <alt>, <num>, <soft>, <str>, found 2");
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(() => parseGauge(`<gauge><count/><count>1</count></gauge>`, adapter, ABSENT)).toThrow(
+      "expected at most one <count>, found 2",
     );
   });
 });

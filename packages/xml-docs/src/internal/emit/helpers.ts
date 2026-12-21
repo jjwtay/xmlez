@@ -318,6 +318,33 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
 }`,
   },
   {
+    // Wraps the readers of object types whose text is required and cannot be
+    // blank, where the element can be left out. An attribute that the type
+    // reads keeps the element, since leaving it out would lose the attribute.
+    name: "unlessEmpty",
+    code: `function unlessEmpty<T>(
+  read: Read<T>,
+  attributes: readonly string[] | "any",
+): Read<T | undefined> {
+  return (element, path, scope, options) => {
+    const empty =
+      options.emptyScalars === "absent" &&
+      getChildren(element).every(isXmlText) &&
+      /^[ \\t\\r\\n]*$/.test(textOf(element)) &&
+      !Object.keys(getAttributes(element)).some((raw) => {
+        const name = attributeName(raw, scope, options);
+        return (
+          raw !== "xmlns" &&
+          !raw.startsWith("xmlns:") &&
+          !name.startsWith("{http://www.w3.org/2001/XMLSchema-instance}") &&
+          (attributes === "any" || attributes.includes(raw) || attributes.includes(name))
+        );
+      });
+    return empty ? undefined : read(element, path, scope, options);
+  };
+}`,
+  },
+  {
     name: "optionalText",
     code: `function optionalText<T>(
   element: XmlElement,

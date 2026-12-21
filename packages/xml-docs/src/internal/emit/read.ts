@@ -1,6 +1,7 @@
 /** Emits a type's reader function. */
 
 import type { FieldModel, TypeModel } from "../model.js";
+import { declaredAttributes, mayBeAbsent, optionalElementReader } from "./empty.js";
 import { uses } from "./usage.js";
 import { key, readName, writeName } from "./names.js";
 import { blankAwareReader, elementReader, rejectsBlank, scalarReader } from "./scalars.js";
@@ -19,12 +20,34 @@ function parameters(body: string): string {
     .join("");
 }
 
-function choiceReaders(field: FieldModel & { kind: "choice" }): string {
-  const entries = field.members.map(
-    (member) =>
-      `${JSON.stringify(readName(member.namespace, member.xmlName))}: read${member.typeName}`,
-  );
-  return `{ ${entries.join(", ")} }`;
+/**
+ * The readers of a union's members, and the type they read. An empty element
+ * can be left out unless the field requires exactly one.
+ */
+function memberReaders(
+  field: FieldModel & { readonly repeated: boolean },
+  members: readonly { readonly typeName: string }[],
+  context: EmitContext,
+): {
+  readonly reader: (typeName: string) => string;
+  readonly union: string;
+  readonly mayBeAbsent: boolean;
+} {
+  const canLeaveOut = field.optional || field.repeated;
+  const absent =
+    canLeaveOut &&
+    members.some((member) => mayBeAbsent({ kind: "object", name: member.typeName }, context));
+  return {
+    reader: (name) =>
+      canLeaveOut
+        ? optionalElementReader({ kind: "object", name }, context)
+        : elementReader({ kind: "object", name }),
+    union: [
+      ...members.map((member) => context.typeRef(member.typeName)),
+      ...(absent ? ["undefined"] : []),
+    ].join(" | "),
+    mayBeAbsent: absent,
+  };
 }
 
 export function emitRead(type: TypeModel, context: EmitContext): string {
@@ -42,9 +65,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         return [];
     }
   });
-  const declaredAttributes = type.fields.flatMap((field) =>
-    field.kind === "attribute" ? [readName(field.namespace, field.xmlName)] : [],
-  );
+  const attributes = declaredAttributes(type);
   const qualifiedAttributes = type.fields.some(
     (field) => field.kind === "attribute" && field.namespace !== undefined,
   );
@@ -68,13 +89,21 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         expression = `xsiTypeOf(element, scope, options) === ${JSON.stringify(readName(field.namespace, field.value))} ? ${JSON.stringify(field.value)} : undefined`;
         break;
       case "typed": {
-        const union = field.members.map((member) => context.typeRef(member.typeName)).join(" | ");
-        const readers = `{ ${field.members.map((member) => `${JSON.stringify(readName(member.namespace, member.value))}: read${member.typeName}`).join(", ")} }`;
-        const byType = `byXsiType<${union}>(${field.fallback === undefined ? "undefined" : `read${field.fallback}`}, ${readers})`;
+        const members = memberReaders(field, field.members, context);
+        const readers = field.members.map(
+          (member) =>
+            `${JSON.stringify(readName(member.namespace, member.value))}: ${members.reader(member.typeName)}`,
+        );
+        const fallback =
+          field.fallback === undefined ? "undefined" : members.reader(field.fallback);
+        const byType = `byXsiType<${members.union}>(${fallback}, { ${readers.join(", ")} })`;
         const reader = field.nillable ? `nillable(${byType})` : byType;
         const name = JSON.stringify(readName(field.namespace, field.xmlName));
         if (field.repeated) {
           expression = `many(element, path, scope, ${name}, ${reader}, options)`;
+          if (members.mayBeAbsent) {
+            expression = `present(${expression})`;
+          }
           present = `${variable}.length === 0`;
         } else {
           expression = `one(element, path, scope, ${name}, ${reader}, options)`;
@@ -95,8 +124,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       case "anyAttribute":
         expression = qualifiedAttributes
-          ? `otherQualifiedAttributes(element, scope, ${JSON.stringify(declaredAttributes)}, options)`
-          : `otherAttributes(element, ${JSON.stringify(declaredAttributes)})`;
+          ? `otherQualifiedAttributes(element, scope, ${JSON.stringify(attributes)}, options)`
+          : `otherAttributes(element, ${JSON.stringify(attributes)})`;
         present = `Object.keys(${variable}).length === 0`;
         break;
       case "text":
@@ -114,12 +143,14 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       case "element": {
         const name = JSON.stringify(readName(field.namespace, field.xmlName));
-        const reader = field.nillable
-          ? `nillable(${elementReader(field.type)})`
-          : elementReader(field.type);
+        const read =
+          field.optional || field.repeated
+            ? optionalElementReader(field.type, context)
+            : elementReader(field.type);
+        const reader = field.nillable ? `nillable(${read})` : read;
         if (field.repeated) {
           expression = `many(element, path, scope, ${name}, ${reader}, options)`;
-          if (rejectsBlank(field.type)) {
+          if (mayBeAbsent(field.type, context)) {
             expression = `present(${expression})`;
           }
           present = `${variable}.length === 0`;
@@ -132,26 +163,30 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       }
       case "list": {
-        const items = `many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${elementReader(field.type)}, options)`;
-        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => ${rejectsBlank(field.type) ? `present(${items})` : items}, options)`;
+        const items = `many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${optionalElementReader(field.type, context)}, options)`;
+        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => ${mayBeAbsent(field.type, context) ? `present(${items})` : items}, options)`;
         if (!field.optional) {
           expression = `${expression} ?? []`;
         }
         break;
       }
       case "choice": {
-        const union = [
-          ...(field.text ? ["string"] : []),
-          ...field.members.map((member) => context.typeRef(member.typeName)),
-        ].join(" | ");
-        if (field.text) {
-          expression = `mixed<${union}>(element, path, scope, ${choiceReaders(field)}, options)`;
-          present = `${variable}.length === 0`;
-        } else if (field.repeated) {
-          expression = `choice<${union}>(element, path, scope, ${choiceReaders(field)}, options)`;
+        const members = memberReaders(field, field.members, context);
+        const entriesByName = field.members.map(
+          (member) =>
+            `${JSON.stringify(readName(member.namespace, member.xmlName))}: ${members.reader(member.typeName)}`,
+        );
+        const readers = `{ ${entriesByName.join(", ")} }`;
+        if (field.text || field.repeated) {
+          expression = field.text
+            ? `mixed<string | ${members.union}>(element, path, scope, ${readers}, options)`
+            : `choice<${members.union}>(element, path, scope, ${readers}, options)`;
+          if (members.mayBeAbsent) {
+            expression = `present(${expression})`;
+          }
           present = `${variable}.length === 0`;
         } else {
-          expression = `oneOf<${union}>(element, path, scope, ${choiceReaders(field)}, options)`;
+          expression = `oneOf<${members.union}>(element, path, scope, ${readers}, options)`;
           if (!field.optional) {
             expression = `required(${expression}, path)`;
           }
