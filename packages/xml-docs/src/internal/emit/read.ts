@@ -6,10 +6,17 @@ import { key, readName, writeName } from "./names.js";
 import { elementReader, scalarReader } from "./scalars.js";
 import type { EmitContext } from "./context.js";
 
-/** Names `element`, `path` and `scope`, prefixing those the body does not use with `_`. */
+/** Names the parameters of a reader, prefixing those the body does not use with `_`. */
 function parameters(body: string): string {
   const name = (parameter: string): string => (uses(body, parameter) ? parameter : `_${parameter}`);
-  return `${name("element")}: XmlElement, ${name("path")}: string, ${name("scope")}: Scope`;
+  return [
+    `${name("element")}: XmlElement`,
+    `${name("path")}: string`,
+    `${name("scope")}: Scope`,
+    `${name("options")}: XmlReadOptions`,
+  ]
+    .map((parameter) => `  ${parameter},\n`)
+    .join("");
 }
 
 function choiceReaders(field: FieldModel & { kind: "choice" }): string {
@@ -66,10 +73,10 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         const reader = field.nillable ? `nillable(${byType})` : byType;
         const name = JSON.stringify(readName(field.namespace, field.xmlName));
         if (field.repeated) {
-          expression = `many(element, path, scope, ${name}, ${reader})`;
+          expression = `many(element, path, scope, ${name}, ${reader}, options)`;
           present = `${variable}.length === 0`;
         } else {
-          expression = `one(element, path, scope, ${name}, ${reader})`;
+          expression = `one(element, path, scope, ${name}, ${reader}, options)`;
           if (!field.optional) {
             expression = `required(${expression}, path + ${JSON.stringify(`/${field.xmlName}`)})`;
           }
@@ -79,8 +86,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       case "attribute":
         expression =
           field.namespace === undefined
-            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${scalarReader(field.type)})`
-            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${scalarReader(field.type)})`;
+            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${scalarReader(field.type)}, options)`
+            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${scalarReader(field.type)}, options)`;
         if (!field.optional) {
           expression = `required(${expression}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)})`;
         }
@@ -93,8 +100,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       case "text":
         expression = field.optional
-          ? `optionalText(element, path, ${scalarReader(field.type)})`
-          : `${scalarReader(field.type)}(textOf(element), path)`;
+          ? `optionalText(element, path, ${scalarReader(field.type)}, options)`
+          : `${scalarReader(field.type)}(textOf(element), path, options)`;
         break;
       case "any":
         expression = `rawChildren(element, scope, ${JSON.stringify(consumed)}, ${String(!hasText)})`;
@@ -106,10 +113,10 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           ? `nillable(${elementReader(field.type)})`
           : elementReader(field.type);
         if (field.repeated) {
-          expression = `many(element, path, scope, ${name}, ${reader})`;
+          expression = `many(element, path, scope, ${name}, ${reader}, options)`;
           present = `${variable}.length === 0`;
         } else {
-          expression = `one(element, path, scope, ${name}, ${reader})`;
+          expression = `one(element, path, scope, ${name}, ${reader}, options)`;
           if (!field.optional) {
             expression = `required(${expression}, path + ${JSON.stringify(`/${field.xmlName}`)})`;
           }
@@ -117,7 +124,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       }
       case "list":
-        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${elementReader(field.type)}))`;
+        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${elementReader(field.type)}, options), options)`;
         if (!field.optional) {
           expression = `${expression} ?? []`;
         }
@@ -128,13 +135,13 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           ...field.members.map((member) => context.typeRef(member.typeName)),
         ].join(" | ");
         if (field.text) {
-          expression = `mixed<${union}>(element, path, scope, ${choiceReaders(field)})`;
+          expression = `mixed<${union}>(element, path, scope, ${choiceReaders(field)}, options)`;
           present = `${variable}.length === 0`;
         } else if (field.repeated) {
-          expression = `choice<${union}>(element, path, scope, ${choiceReaders(field)})`;
+          expression = `choice<${union}>(element, path, scope, ${choiceReaders(field)}, options)`;
           present = `${variable}.length === 0`;
         } else {
-          expression = `oneOf<${union}>(element, path, scope, ${choiceReaders(field)})`;
+          expression = `oneOf<${union}>(element, path, scope, ${choiceReaders(field)}, options)`;
           if (!field.optional) {
             expression = `required(${expression}, path)`;
           }
@@ -153,7 +160,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
     ? [...lines, `  return new ${context.typeRef(type.name)}({`, ...entries, "  });"].join("\n")
     : [...lines, "  return {", ...entries, "  };"].join("\n");
   return [
-    `function read${type.name}(${parameters(body)}): ${context.typeRef(type.name)} {`,
+    `function read${type.name}(\n${parameters(body)}): ${context.typeRef(type.name)} {`,
     body,
     "}",
   ].join("\n");

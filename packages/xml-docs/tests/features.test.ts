@@ -1024,6 +1024,221 @@ export interface Flags {
   });
 });
 
+const SWITCHES = `
+/** @xmlRoot switches */
+export interface Switches {
+  /** @xmlAttribute */
+  on?: boolean;
+  /**
+   * @xmlAttribute on
+   * @xmlNamespace urn:q q
+   */
+  qualified?: boolean;
+  /** @xmlAttribute */
+  bits?: boolean[];
+  flag?: boolean;
+  /** @xmlElement each */
+  each?: boolean[];
+  /**
+   * @xmlList group
+   * @xmlItem item
+   */
+  group?: boolean[];
+  maybe?: boolean | null;
+  /** @xmlTokens */
+  row?: boolean[];
+  inner?: Inner;
+  soft?: Soft;
+  only?: Yes | No;
+  typed?: Plain | Fancy;
+}
+
+export interface Inner {
+  /** @xmlText */
+  value: boolean;
+}
+
+export interface Soft {
+  /** @xmlText */
+  value?: boolean;
+}
+
+export interface Yes {
+  /** @xmlKind */
+  kind: "yes";
+  /** @xmlAttribute */
+  sure: boolean;
+}
+
+export interface No {
+  /** @xmlKind */
+  kind: "no";
+}
+
+export interface Plain {
+  /** @xmlType */
+  type?: "Plain";
+  /** @xmlAttribute */
+  set?: boolean;
+}
+
+export interface Fancy {
+  /** @xmlType */
+  type: "Fancy";
+  /** @xmlAttribute */
+  set?: boolean;
+}
+
+/** @xmlRoot levers */
+export interface Levers {
+  levers: (Up | Down)[];
+}
+
+export interface Up {
+  /** @xmlKind */
+  kind: "up";
+  /** @xmlAttribute */
+  held: boolean;
+}
+
+export interface Down {
+  /** @xmlKind */
+  kind: "down";
+}
+
+/** @xmlRoot words */
+export interface Words {
+  content: (string | Mark)[];
+}
+
+export interface Mark {
+  /** @xmlKind */
+  kind: "mark";
+  /** @xmlAttribute */
+  strong: boolean;
+}
+`;
+
+const SWITCHES_XML =
+  `<switches xmlns:x="urn:q" xmlns:xsi="${XSI}" on="TRUE" x:on="False" bits="True FALSE 1">` +
+  `<flag> TRUE </flag><each>True</each><each>fAlSe</each><each>0</each>` +
+  `<group><item>FALSE</item><item>true</item></group><maybe>True</maybe><row>TRUE false</row>` +
+  `<inner>False</inner><soft>TRUE</soft><yes sure="TRUE"/>` +
+  `<typed xsi:type="Fancy" set="True"/></switches>`;
+
+describe("read options", () => {
+  it("are an optional third argument of the parse functions", async () => {
+    const { project } = await generateModel(SWITCHES);
+    await project.write(
+      "use.ts",
+      `import type { XmlAdapter, XmlReadOptions } from "@xmlez/adapter";
+import { parseSwitches } from "./out.xml.js";
+declare const adapter: XmlAdapter;
+const options: XmlReadOptions = { booleans: "ignoreCase" };
+export const results = [
+  parseSwitches("", adapter),
+  parseSwitches("", adapter, undefined),
+  parseSwitches("", adapter, {}),
+  parseSwitches("", adapter, options),
+];
+export const third: Parameters<typeof parseSwitches>[2] = options;
+`,
+    );
+    expect(project.typeErrors(["model.ts", "out.xml.ts", "use.ts"])).toEqual([]);
+    await project.write(
+      "misuse.ts",
+      `import type { XmlAdapter } from "@xmlez/adapter";
+import { parseSwitches } from "./out.xml.js";
+declare const adapter: XmlAdapter;
+export const result = parseSwitches("", adapter, { booleans: "loose" });
+`,
+    );
+    expect(project.typeErrors(["misuse.ts"])).toEqual([
+      `Type '"loose"' is not assignable to type '"exact" | "ignoreCase" | undefined'.`,
+    ]);
+  });
+
+  describe("booleans", () => {
+    it("reads any capitalisation of true and false with ignoreCase, wherever a boolean is read", async () => {
+      const { generated } = await generateModel(SWITCHES);
+      expect(
+        generated.fn("parseSwitches")(SWITCHES_XML, adapter, { booleans: "ignoreCase" }),
+      ).toEqual({
+        on: true,
+        qualified: false,
+        bits: [true, false, true],
+        flag: true,
+        each: [true, false, false],
+        group: [false, true],
+        maybe: true,
+        row: [true, false],
+        inner: { value: false },
+        soft: { value: true },
+        only: { kind: "yes", sure: true },
+        typed: { type: "Fancy", set: true },
+      });
+      expect(
+        generated.fn("parseLevers")(`<levers><down/><up held="TRUE"/></levers>`, adapter, {
+          booleans: "ignoreCase",
+        }),
+      ).toEqual({ levers: [{ kind: "down" }, { kind: "up", held: true }] });
+      expect(
+        generated.fn("parseWords")(`<words>a <mark strong="False"/></words>`, adapter, {
+          booleans: "ignoreCase",
+        }),
+      ).toEqual({ content: ["a ", { kind: "mark", strong: false }] });
+    });
+
+    it.each([
+      ["no options", undefined],
+      ["empty options", {}],
+      ["exact", { booleans: "exact" }],
+    ])("reads only true, false, 1 and 0 with %s", async (_name, options) => {
+      const parseSwitches = (await generateModel(SWITCHES)).generated.fn("parseSwitches");
+      const parse = (xml: string): unknown =>
+        options === undefined ? parseSwitches(xml, adapter) : parseSwitches(xml, adapter, options);
+      expect(parse(`<switches on="true" bits="1 0"><flag>false</flag></switches>`)).toEqual({
+        on: true,
+        bits: [true, false],
+        flag: false,
+      });
+      expect(() => parse(`<switches on="TRUE"/>`)).toThrow(
+        `/switches/@on: expected a boolean, got "TRUE"`,
+      );
+      expect(() => parse(`<switches><flag>False</flag></switches>`)).toThrow(
+        `/switches/flag: expected a boolean, got "False"`,
+      );
+      expect(() => parse(`<switches><inner>True</inner></switches>`)).toThrow(
+        `/switches/inner: expected a boolean, got "True"`,
+      );
+    });
+
+    it.each(["yes", "on", "T", "TRUE1", "tr ue", "\u00a0TRUE", ""])(
+      "still rejects %j with ignoreCase",
+      async (text) => {
+        const parseSwitches = (await generateModel(SWITCHES)).generated.fn("parseSwitches");
+        expect(() =>
+          parseSwitches(`<switches><flag>${text}</flag></switches>`, adapter, {
+            booleans: "ignoreCase",
+          }),
+        ).toThrow(`/switches/flag: expected a boolean, got "${text}"`);
+      },
+    );
+
+    it("does not change what is written", async () => {
+      const { generated } = await generateModel(SWITCHES);
+      const value = generated.fn("parseSwitches")(
+        `<switches on="TRUE"><flag>False</flag></switches>`,
+        adapter,
+        { booleans: "ignoreCase" },
+      );
+      expect(generated.fn("buildSwitches")(value, adapter)).toBe(
+        `<switches xmlns:xsi="${XSI}" xmlns:q="urn:q" on="true"><flag>false</flag></switches>`,
+      );
+    });
+  });
+});
+
 describe("@xmlAny", () => {
   it("collects only the children that no other property reads", async () => {
     const { generated } = await generateModel(`

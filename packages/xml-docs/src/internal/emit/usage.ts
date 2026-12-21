@@ -17,6 +17,7 @@ export const ADAPTER_TYPES: readonly string[] = [
   "XmlDocument",
   "XmlElement",
   "XmlNode",
+  "XmlReadOptions",
 ];
 
 export function uses(code: string, name: string): boolean {

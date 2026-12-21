@@ -99,6 +99,29 @@ try {
 
 Malformed XML is the adapter's `XmlParseError` instead.
 
+## Read options
+
+A parse function reads a document exactly as the types say. Documents in the
+wild differ in small ways, so it takes an optional third argument,
+[`XmlReadOptions`](../adapter#read-options), that relaxes how it reads. Without
+it, or with `{}`, nothing changes.
+
+```ts
+parseBook(`<book id="b1" signed="TRUE">…</book>`, adapter, { booleans: "ignoreCase" });
+```
+
+| Option     | Values                              | Meaning                                                                                                                                                                                |
+| ---------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `booleans` | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
+
+The options apply to the whole document: to every boolean element, attribute,
+text and list item. A library built on generated parsers can choose its own
+defaults and let its users override them.
+
+The options change what is read, not what is written. A build function takes
+no options and writes the canonical values, so a document read with
+`booleans: "ignoreCase"` that had `TRUE` in it is written with `true`.
+
 ## Tags
 
 | Tag                        | On                                | Meaning                                                                                                                                                                                                                                                                                                             |
@@ -126,7 +149,8 @@ unions (validated on parse), `number` unioned with string literals (such as
 `number | "unbounded"`), exported named interfaces or type aliases (nested
 elements; an alias may be an intersection such as `Base & { … }`), and arrays
 of these. Booleans parse `true`/`false`/`1`/`0`, with or without white space
-(spaces, tabs and line breaks) around the value. An element's type may also
+(spaces, tabs and line breaks) around the value; the
+[`booleans` read option](#read-options) allows other capitalisations. An element's type may also
 allow `null` (see [Nil elements](#nil-elements-xsi-nil)).
 
 ### Unions of elements
@@ -418,8 +442,9 @@ xml-docs [options] [files...]
   -o, --out <file>              Generated module to write (required)
   -p, --project <tsconfig>      Use this tsconfig's compiler options; with no
                                 files, scan all of its files
-      --adapter-module <name>   Module providing adapter types, helpers and
-                                XmlDataError (default: @xmlez/adapter)
+      --adapter-module <name>   Module providing adapter types (XmlReadOptions
+                                among them), helpers and XmlDataError
+                                (default: @xmlez/adapter)
       --import-extension <ext>  Extension for imports of annotated files:
                                 .js, .ts or none (default: .js)
       --check                   Exit with 1 if the output is out of date

@@ -23,8 +23,9 @@ Options:
   -o, --out <file>              Generated module to write (required)
   -p, --project <tsconfig>      Use this tsconfig's compiler options; with no
                                 files, scan all of its files
-      --adapter-module <name>   Module providing adapter types, helpers and
-                                XmlDataError (default: @xmlez/adapter)
+      --adapter-module <name>   Module providing adapter types (XmlReadOptions
+                                among them), helpers and XmlDataError
+                                (default: @xmlez/adapter)
       --import-extension <ext>  Extension for imports of annotated files:
                                 .js, .ts or none (default: .js)
       --check                   Exit with 1 if the output is out of date

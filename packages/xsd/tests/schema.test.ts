@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { DOMParser } from "@xmldom/xmldom";
+import type { XmlAdapter, XmlReadOptions } from "@xmlez/adapter";
 import { createDomParserAdapter } from "@xmlez/adapter-domparser";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { generate } from "@xmlez/xml-docs";
@@ -203,6 +204,16 @@ describe.each(adapters)("parseSchema with the %s adapter", (_name, adapter) => {
     expect(schema.content).toMatchObject([{ kind: "complexType", name: "T", mixed: true }]);
   });
 
+  it("takes read options", () => {
+    const xml = `<xs:schema xmlns:xs="${XSD_NAMESPACE}"><xs:complexType name="T" mixed="TRUE"/></xs:schema>`;
+    expect(() => parseSchema(xml, adapter)).toThrow(
+      `/schema/complexType[0]/@mixed: expected a boolean, got "TRUE"`,
+    );
+    expect(parseSchema(xml, adapter, { booleans: "ignoreCase" }).content).toMatchObject([
+      { kind: "complexType", name: "T", mixed: true },
+    ]);
+  });
+
   it("rejects documents that are not schemas", () => {
     expect(() => parseSchema("<schema/>", adapter)).toThrow(
       `expected root <{${XSD_NAMESPACE}}schema>, got <schema>`,
@@ -289,6 +300,9 @@ describe("generated parser", () => {
 describe("types", () => {
   it("types the public API", () => {
     expectTypeOf(parseSchema).returns.toEqualTypeOf<Schema>();
+    expectTypeOf(parseSchema).parameter(1).toEqualTypeOf<XmlAdapter>();
+    expectTypeOf(parseSchema).parameter(2).toEqualTypeOf<XmlReadOptions | undefined>();
+    expectTypeOf(parseSchema).toBeCallableWith("", fastXmlParserAdapter);
     expectTypeOf<Schema["content"]>().toEqualTypeOf<readonly SchemaContent[]>();
     expectTypeOf<NestedParticle["kind"]>().toEqualTypeOf<
       "element" | "group" | "choice" | "sequence" | "any"
