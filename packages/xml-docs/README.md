@@ -110,6 +110,7 @@ it, or with `{}`, nothing changes.
 parseKml(xml, adapter, {
   namespaceAliases: { "http://earth.google.com/kml/2.1": "http://www.opengis.net/kml/2.2" },
   booleans: "ignoreCase",
+  emptyScalars: "absent",
 });
 ```
 
@@ -117,6 +118,7 @@ parseKml(xml, adapter, {
 | ------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).          |
 | `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
+| `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                             |
 
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
@@ -124,7 +126,8 @@ can choose its own defaults and let its users override them.
 The options change what is read, not what is written. A build function takes
 no options and writes the namespaces of the types and the canonical values. A
 document read through an alias is therefore written in the namespace it was
-read as, and one that had `TRUE` in it is written with `true`.
+read as, one that had `TRUE` in it is written with `true`, and an empty
+element that was read as absent is not written.
 
 ### Namespace aliases
 
@@ -156,6 +159,34 @@ parseKml(`<kml xmlns="http://earth.google.com/kml/2.1">…</kml>`, adapter, opti
   `b`, not as `c`.
 - Raw `@xmlAny` content and `@xmlAnyAttribute` entries are kept as written,
   with the namespaces the document declared.
+
+### Empty values
+
+Templates and exporters leave elements empty: `<drawOrder/>` where the type
+says `drawOrder?: number`. Empty text is never a number, a boolean or one of
+an enumeration's values, so by default it is an error
+(`expected a number, got ""`). With `emptyScalars: "absent"` it is read as if
+the element, attribute or text were not there:
+
+```ts
+parseKml(`<kml>…<drawOrder/><visibility> </visibility>…</kml>`, adapter, {
+  emptyScalars: "absent",
+}); // no drawOrder and no visibility in the result
+```
+
+- An optional element, attribute or `@xmlText` value is left out of the result.
+- A required one is an error, `missing required value`, as when it is not
+  there.
+- In a repeated element, and in the items of an `@xmlList`, the empty
+  occurrences are left out.
+- Empty means no text, or only the white space XML Schema collapses: spaces,
+  tabs and line breaks.
+- An element with `xsi:nil="true"` is still read as `null`.
+- Strings are not affected (`<name/>` is `""`), nor are list values (an empty
+  list is `[]`), nor an enumeration that has an empty value, such as
+  `"" | "auto"`.
+
+The rule is for the whole document, not for one property.
 
 ## Tags
 

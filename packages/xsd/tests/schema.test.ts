@@ -223,6 +223,15 @@ describe.each(adapters)("parseSchema with the %s adapter", (_name, adapter) => {
     ).toMatchObject([{ kind: "element", name: "a", type: "xsd:string" }]);
   });
 
+  it("leaves an empty number or boolean attribute out with emptyScalars", () => {
+    const xml = `<xs:schema xmlns:xs="${XSD_NAMESPACE}"><xs:element name="a" minOccurs="" nillable=" "/></xs:schema>`;
+    expect(() => parseSchema(xml, adapter)).toThrow(
+      `/schema/element[0]/@minOccurs: expected a number, got ""`,
+    );
+    const [element] = parseSchema(xml, adapter, { emptyScalars: "absent" }).content;
+    expect(element).toEqual({ kind: "element", name: "a" });
+  });
+
   it("rejects documents that are not schemas", () => {
     expect(() => parseSchema("<schema/>", adapter)).toThrow(
       `expected root <{${XSD_NAMESPACE}}schema>, got <schema>`,

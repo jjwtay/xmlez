@@ -105,6 +105,23 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
 }`,
   },
   {
+    // Wraps the scalars for which blank text is never a value, as the emitter
+    // decides. Only the white space XML Schema collapses counts as blank.
+    name: "orAbsent",
+    code: `function orAbsent<T>(read: Scalar<T>): Scalar<T | undefined> {
+  return (text, path, options) =>
+    options.emptyScalars === "absent" && /^[ \\t\\r\\n]*$/.test(text)
+      ? undefined
+      : read(text, path, options);
+}`,
+  },
+  {
+    name: "present",
+    code: `function present<T>(values: readonly (T | undefined)[]): T[] {
+  return values.flatMap((value) => (value === undefined ? [] : [value]));
+}`,
+  },
+  {
     name: "scopeOf",
     code: `function scopeOf(element: XmlElement, parent: Scope): Scope {
   let scope = parent;
