@@ -77,6 +77,22 @@ Lossless round trips are not a goal.
   error.reason; // 'expected a number, got "soon"'
   ```
 
+## Read options
+
+`XmlReadOptions` is the optional third argument of the parse functions
+[`@xmlez/xml-docs`](../xml-docs#read-options) generates. It says how to read a
+document that differs from its schema; an adapter does not use it.
+
+```ts
+import type { XmlReadOptions } from "@xmlez/adapter";
+
+const options: XmlReadOptions = { booleans: "ignoreCase" };
+parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
+```
+
+- `booleans`: `"exact"` (the default) reads `true`, `false`, `1` and `0`.
+  `"ignoreCase"` also reads other capitalisations of `true` and `false`.
+
 ## Helpers
 
 ```ts

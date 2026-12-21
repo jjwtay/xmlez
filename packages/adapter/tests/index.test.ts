@@ -19,6 +19,7 @@ import {
   type XmlDocument,
   type XmlElement,
   type XmlNode,
+  type XmlReadOptions,
   type XmlText,
 } from "@xmlez/adapter";
 
@@ -140,5 +141,14 @@ describe("types", () => {
 
   it("models conformance cases as a discriminated union", () => {
     expectTypeOf<ConformanceCase["kind"]>().toEqualTypeOf<"parse" | "reject" | "roundtrip">();
+  });
+});
+
+describe("XmlReadOptions", () => {
+  it("has only optional, read-only options", () => {
+    expectTypeOf<XmlReadOptions>().toEqualTypeOf<{
+      readonly booleans?: "exact" | "ignoreCase";
+    }>();
+    expectTypeOf<{}>().toExtend<XmlReadOptions>();
   });
 });

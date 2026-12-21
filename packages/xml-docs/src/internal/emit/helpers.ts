@@ -6,13 +6,24 @@
  * Expected element names are either literal tag names, compared as written,
  * or Clark names (`{namespace-uri}local`), resolved against the in-scope
  * namespace declarations.
+ *
+ * The read options of the parse call are passed down as the last argument of
+ * every reader, so that any of them can consult an option.
  */
 export const HELPERS: readonly { readonly name: string; readonly code: string }[] = [
-  { name: "Scalar", code: "type Scalar<T> = (text: string, path: string) => T;" },
+  {
+    name: "Scalar",
+    code: "type Scalar<T> = (text: string, path: string, options: XmlReadOptions) => T;",
+  },
   { name: "Scope", code: "type Scope = Readonly<Record<string, string>>;" },
   {
     name: "Read",
-    code: "type Read<T> = (element: XmlElement, path: string, scope: Scope) => T;",
+    code: `type Read<T> = (
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  options: XmlReadOptions,
+) => T;`,
   },
   {
     name: "Child",
@@ -52,8 +63,9 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
     name: "scalarBoolean",
     // xs:boolean collapses white space, and XML Schema's is narrower than
     // what String.prototype.trim removes: a no-break space stays in the value.
-    code: `const scalarBoolean: Scalar<boolean> = (text, path) => {
-  const value = text.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$/g, "");
+    code: `const scalarBoolean: Scalar<boolean> = (text, path, options) => {
+  const trimmed = text.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$/g, "");
+  const value = options.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
   if (value === "true" || value === "1") {
     return true;
   }
@@ -148,11 +160,11 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   {
     name: "tokens",
     code: `function tokens<T>(read: Scalar<T>): Scalar<T[]> {
-  return (text, path) =>
+  return (text, path, options) =>
     text
       .split(/[ \\t\\r\\n]+/)
       .filter((token) => token !== "")
-      .map((token, index) => read(token, path + "[" + index + "]"));
+      .map((token, index) => read(token, path + "[" + index + "]", options));
 }`,
   },
   {
@@ -162,9 +174,10 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   name: string,
   path: string,
   read: Scalar<T>,
+  options: XmlReadOptions,
 ): T | undefined {
   const raw = getAttributes(element)[name];
-  return raw === undefined ? undefined : read(raw, path + "/@" + name);
+  return raw === undefined ? undefined : read(raw, path + "/@" + name, options);
 }`,
   },
   {
@@ -190,11 +203,12 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   name: string,
   path: string,
   read: Scalar<T>,
+  options: XmlReadOptions,
 ): T | undefined {
   const found = Object.entries(getAttributes(element)).find(
     ([raw]) => raw.includes(":") && attributeName(raw, scope) === name,
   );
-  return found === undefined ? undefined : read(found[1], path);
+  return found === undefined ? undefined : read(found[1], path, options);
 }`,
   },
   {
@@ -232,39 +246,44 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   fallback: Read<T> | undefined,
   readers: Readonly<Record<string, Read<T>>>,
 ): Read<T> {
-  return (element, path, scope) => {
+  return (element, path, scope, options) => {
     const type = xsiTypeOf(element, scope);
     const read = type === undefined ? fallback : readers[type];
     if (read === undefined) {
       return fail(path, type === undefined ? "missing xsi:type" : 'unknown xsi:type "' + type + '"');
     }
-    return read(element, path, scope);
+    return read(element, path, scope, options);
   };
 }`,
   },
   {
     name: "nillable",
     code: `function nillable<T>(read: Read<T>): Read<T | null> {
-  return (element, path, scope) => {
+  return (element, path, scope, options) => {
     const found = Object.entries(getAttributes(element)).find(
       ([raw]) => attributeName(raw, scope) === "{http://www.w3.org/2001/XMLSchema-instance}nil",
     );
     const nil = found?.[1].trim();
-    return nil === "true" || nil === "1" ? null : read(element, path, scope);
+    return nil === "true" || nil === "1" ? null : read(element, path, scope, options);
   };
 }`,
   },
   {
     name: "optionalText",
-    code: `function optionalText<T>(element: XmlElement, path: string, read: Scalar<T>): T | undefined {
+    code: `function optionalText<T>(
+  element: XmlElement,
+  path: string,
+  read: Scalar<T>,
+  options: XmlReadOptions,
+): T | undefined {
   const text = textOf(element);
-  return text === "" ? undefined : read(text, path);
+  return text === "" ? undefined : read(text, path, options);
 }`,
   },
   {
     name: "scalarElement",
     code: `function scalarElement<T>(read: Scalar<T>): Read<T> {
-  return (element, path) => read(textOf(element), path);
+  return (element, path, _scope, options) => read(textOf(element), path, options);
 }`,
   },
   {
@@ -275,6 +294,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   scope: Scope,
   name: string,
   read: Read<T>,
+  options: XmlReadOptions,
 ): T | undefined {
   const found = childElements(element, scope, [name]);
   if (found.length > 1) {
@@ -283,7 +303,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   const [first] = found;
   return first === undefined
     ? undefined
-    : read(first.element, path + "/" + localName(name), first.scope);
+    : read(first.element, path + "/" + localName(name), first.scope, options);
 }`,
   },
   {
@@ -294,9 +314,10 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   scope: Scope,
   name: string,
   read: Read<T>,
+  options: XmlReadOptions,
 ): T[] {
   return childElements(element, scope, [name]).map((child, index) =>
-    read(child.element, path + "/" + localName(name) + "[" + index + "]", child.scope),
+    read(child.element, path + "/" + localName(name) + "[" + index + "]", child.scope, options),
   );
 }`,
   },
@@ -307,10 +328,16 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   path: string,
   scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
+  options: XmlReadOptions,
 ): T[] {
   return childElements(element, scope, Object.keys(readers)).map((child, index) => {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    return read(child.element, path + "/" + localName(child.name) + "[" + index + "]", child.scope);
+    return read(
+      child.element,
+      path + "/" + localName(child.name) + "[" + index + "]",
+      child.scope,
+      options,
+    );
   });
 }`,
   },
@@ -321,6 +348,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   path: string,
   scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
+  options: XmlReadOptions,
 ): T | undefined {
   const names = Object.keys(readers);
   const found = childElements(element, scope, names);
@@ -337,7 +365,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   const read = first === undefined ? undefined : readers[first.name];
   return first === undefined || read === undefined
     ? undefined
-    : read(first.element, path + "/" + localName(first.name), first.scope);
+    : read(first.element, path + "/" + localName(first.name), first.scope, options);
 }`,
   },
   {
@@ -347,6 +375,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   path: string,
   scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
+  options: XmlReadOptions,
 ): (string | T)[] {
   const names = Object.keys(readers);
   let index = 0;
@@ -359,7 +388,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
     const read = name === undefined ? undefined : readers[name];
     return name === undefined || read === undefined
       ? []
-      : [read(node, path + "/" + localName(name) + "[" + index++ + "]", childScope)];
+      : [read(node, path + "/" + localName(name) + "[" + index++ + "]", childScope, options)];
   });
 }`,
   },
@@ -437,11 +466,16 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   },
   {
     name: "rootOf",
-    code: `function rootOf<T>(document: XmlDocument, name: string, read: Read<T>): T {
+    code: `function rootOf<T>(
+  document: XmlDocument,
+  name: string,
+  read: Read<T>,
+  options: XmlReadOptions,
+): T {
   const [root] = document;
   const scope = scopeOf(root, XML_SCOPE);
   return matches(root, scope, name)
-    ? read(root, "/" + localName(name), scope)
+    ? read(root, "/" + localName(name), scope, options)
     : fail("/", "expected root <" + name + ">, got <" + getTagName(root) + ">");
 }`,
   },

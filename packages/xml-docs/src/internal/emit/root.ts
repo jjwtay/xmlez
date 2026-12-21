@@ -18,8 +18,12 @@ export function emitRoot(
       : `declareNamespaces(${written}, ${JSON.stringify(declarations)})`;
   return [
     `/** Parses a \`<${writeName(type.namespace, rootName)}>\` document. */`,
-    `export function parse${type.name}(xml: string, adapter: XmlAdapter): ${typeRef} {`,
-    `  return rootOf(adapter.parse(xml), ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name});`,
+    `export function parse${type.name}(`,
+    "  xml: string,",
+    "  adapter: XmlAdapter,",
+    "  options: XmlReadOptions = {},",
+    `): ${typeRef} {`,
+    `  return rootOf(adapter.parse(xml), ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name}, options);`,
     "}",
     "",
     `/** Builds a \`<${writeName(type.namespace, rootName)}>\` document. */`,

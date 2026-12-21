@@ -7,6 +7,7 @@ export type {
   XmlDocument,
   XmlElement,
   XmlNode,
+  XmlReadOptions,
   XmlText,
 } from "./types.js";
 export {

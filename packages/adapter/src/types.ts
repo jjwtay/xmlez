@@ -51,3 +51,27 @@ export interface XmlAdapter {
   parse(xml: string): XmlDocument;
   serialize(document: XmlDocument): string;
 }
+
+/**
+ * How a generated parse function reads a document that differs from its
+ * schema. Every option is optional, and without it the document is read
+ * exactly as the schema says.
+ *
+ * The options change what is read, not what is written: a build function
+ * writes the canonical values.
+ *
+ * @example
+ * ```ts
+ * const book = parseBook(xml, adapter, { booleans: "ignoreCase" });
+ * ```
+ */
+export interface XmlReadOptions {
+  /**
+   * `"exact"` reads `true`, `false`, `1` and `0` only. `"ignoreCase"` also
+   * reads other capitalisations of `true` and `false`, such as `True` and
+   * `TRUE`. Other words, such as `yes`, are errors with either.
+   *
+   * @defaultValue `"exact"`
+   */
+  readonly booleans?: "exact" | "ignoreCase";
+}
