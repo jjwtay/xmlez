@@ -985,7 +985,8 @@ describe.each(["interface", "type", "class"] as const)(
           { kind: "circle", id: "c1", r: 1 },
         ],
         note: "hi",
-        content: [{ "x:extra": [{ "#text": "e" }] }],
+        // Raw content carries the declaration its prefix needs.
+        content: [{ "x:extra": [{ "#text": "e" }], ":@": { "@_xmlns:x": "urn:x" } }],
         otherAttributes: { xmlns: "urn:s", "xmlns:x": "urn:x", "x:by": "me" },
       };
       const drawing = module.fn("parseDrawing")(SHAPES_XML, fastXmlParserAdapter);

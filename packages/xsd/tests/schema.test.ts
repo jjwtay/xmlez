@@ -114,12 +114,17 @@ describe.each(adapters)("parseSchema with the %s adapter", (_name, adapter) => {
   it.each(["xsd", ""] as const)("reads the same schema written with prefix '%s'", (prefix) => {
     const reference = parseSchema(librarySchema("xs"), adapter);
     const schema = parseSchema(librarySchema(prefix), adapter);
-    // Apart from the namespace declarations, only references to built-in types differ.
+    // Apart from the namespace declarations, only references to built-in types differ, and the
+    // <b> in the documentation: without a prefix for the schema namespace it is in that
+    // namespace, and as raw content it carries the declaration.
     const normalized = (value: Schema): string =>
-      JSON.stringify(withoutNamespaceDeclarations(value)).replaceAll(
-        new RegExp(`"${prefix === "" ? "" : `${prefix}:`}(string|token|dateTime)"`, "g"),
-        '"xs:$1"',
-      );
+      JSON.stringify(withoutNamespaceDeclarations(value))
+        .replaceAll(
+          new RegExp(`"${prefix === "" ? "" : `${prefix}:`}(string|token|dateTime)"`, "g"),
+          '"xs:$1"',
+        )
+        .replaceAll(`,":@":{"@_xmlns":"${XSD_NAMESPACE}"}`, "");
+    expect(JSON.stringify(schema).includes(`"@_xmlns":"${XSD_NAMESPACE}"`)).toBe(prefix === "");
     expect(normalized(schema)).toBe(normalized(reference));
   });
 

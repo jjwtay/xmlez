@@ -1,10 +1,22 @@
+import { DOMParser as XmldomParser, onErrorStopParsing } from "@xmldom/xmldom";
 import { XmlDataError } from "@xmlez/adapter";
+import { createDomParserAdapter } from "@xmlez/adapter-domparser";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { describe, expect, it } from "vitest";
 
 import { generateFromProgram, type GenerateResult } from "@xmlez/xml-docs";
 
 import { createTestProject, type LoadedModule, type TestProject } from "./helpers.js";
+
+/** xmldom configured to stop on recoverable errors too, as browsers do. */
+class StrictDomParser extends XmldomParser {
+  constructor() {
+    super({ onError: onErrorStopParsing });
+  }
+}
+
+/** A namespace-aware adapter: it rejects a prefix that has no declaration. */
+const domAdapter = createDomParserAdapter({ DOMParser: StrictDomParser });
 
 /** Generates `out.xml.ts` from `model.ts`, writes it, and loads it. */
 async function generateModel(
@@ -995,6 +1007,143 @@ describe("@xmlAny", () => {
     `);
     expect(generated.fn("parsePara")(`<Para><b>a</b> <i>b</i></Para>`, adapter)).toEqual({
       content: [{ b: [{ "#text": "a" }] }, { "#text": " " }, { i: [{ "#text": "b" }] }],
+    });
+  });
+});
+
+describe("@xmlAny content from other namespaces", () => {
+  // Neither type has an @xmlAnyAttribute property, so nothing else carries declarations along.
+  const ENVELOPE = `
+    import type { XmlNode } from "@xmlez/adapter";
+    /**
+     * @xmlRoot envelope
+     * @xmlNamespace urn:e e
+     */
+    export interface Envelope {
+      /** @xmlNamespace urn:e e */
+      data?: Data;
+    }
+    export interface Data {
+      /** @xmlAny */
+      content?: XmlNode[];
+    }
+  `;
+
+  it("rejects an undeclared prefix with the namespace-aware adapter", () => {
+    expect(() => domAdapter.parse(`<a><my:foo/></a>`)).toThrow();
+  });
+
+  it.each([
+    [
+      "an ancestor",
+      `<envelope xmlns="urn:e" xmlns:my="urn:my"><data><my:foo>1</my:foo></data></envelope>`,
+    ],
+    [
+      "the parent",
+      `<envelope xmlns="urn:e"><data xmlns:my="urn:my"><my:foo>1</my:foo></data></envelope>`,
+    ],
+  ])("copies a prefix's declaration from %s onto the raw node", async (_where, xml) => {
+    const { generated } = await generateModel(ENVELOPE);
+    const parseEnvelope = generated.fn("parseEnvelope");
+    const envelope = parseEnvelope(xml, domAdapter);
+    expect(envelope).toEqual({
+      data: { content: [{ "my:foo": [{ "#text": "1" }], ":@": { "@_xmlns:my": "urn:my" } }] },
+    });
+    const built = generated.fn("buildEnvelope")(envelope, domAdapter);
+    expect(built).toBe(
+      `<e:envelope xmlns:e="urn:e"><e:data><my:foo xmlns:my="urn:my">1</my:foo></e:data></e:envelope>`,
+    );
+    expect(parseEnvelope(built, domAdapter)).toEqual(envelope);
+  });
+
+  it("copies the default namespace onto an unprefixed raw node", async () => {
+    const { generated } = await generateModel(ENVELOPE);
+    const parseEnvelope = generated.fn("parseEnvelope");
+    const envelope = parseEnvelope(
+      `<envelope xmlns="urn:e"><data><foo><bar/></foo></data></envelope>`,
+      domAdapter,
+    );
+    expect(envelope).toEqual({
+      data: { content: [{ foo: [{ bar: [] }], ":@": { "@_xmlns": "urn:e" } }] },
+    });
+    const built = generated.fn("buildEnvelope")(envelope, domAdapter);
+    expect(built).toBe(
+      `<e:envelope xmlns:e="urn:e"><e:data><foo xmlns="urn:e"><bar/></foo></e:data></e:envelope>`,
+    );
+    expect(parseEnvelope(built, domAdapter)).toEqual(envelope);
+  });
+
+  it("copies the declarations for the prefixes of attributes and of descendants", async () => {
+    const { generated } = await generateModel(ENVELOPE);
+    const parseEnvelope = generated.fn("parseEnvelope");
+    const envelope = parseEnvelope(
+      `<e:envelope xmlns:e="urn:e" xmlns:a="urn:a" xmlns:b="urn:b" xmlns:unused="urn:unused">` +
+        `<e:data><foo a:id="1" plain="2"><b:bar/></foo></e:data></e:envelope>`,
+      domAdapter,
+    );
+    expect(envelope).toEqual({
+      data: {
+        content: [
+          {
+            foo: [{ "b:bar": [] }],
+            ":@": {
+              "@_xmlns:a": "urn:a",
+              "@_xmlns:b": "urn:b",
+              "@_a:id": "1",
+              "@_plain": "2",
+            },
+          },
+        ],
+      },
+    });
+    const built = generated.fn("buildEnvelope")(envelope, domAdapter);
+    expect(parseEnvelope(built, domAdapter)).toEqual(envelope);
+  });
+
+  it("leaves alone a raw node that needs no declaration from outside", async () => {
+    const { generated } = await generateModel(ENVELOPE);
+    const xml =
+      `<e:envelope xmlns:e="urn:e" xmlns:my="urn:other"><e:data>` +
+      `<my:foo xmlns:my="urn:my" xml:lang="en"><my:bar/></my:foo>` +
+      `<plain><inner xmlns:n="urn:n"><n:deep n:a="1"/></inner></plain>` +
+      `</e:data></e:envelope>`;
+    expect(generated.fn("parseEnvelope")(xml, domAdapter)).toEqual({
+      data: {
+        content: [
+          {
+            "my:foo": [{ "my:bar": [] }],
+            ":@": { "@_xmlns:my": "urn:my", "@_xml:lang": "en" },
+          },
+          {
+            plain: [
+              {
+                inner: [{ "n:deep": [], ":@": { "@_n:a": "1" } }],
+                ":@": { "@_xmlns:n": "urn:n" },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("copies a declaration that a descendant makes too late for the raw node itself", async () => {
+    const { generated } = await generateModel(ENVELOPE);
+    const parseEnvelope = generated.fn("parseEnvelope");
+    const envelope = parseEnvelope(
+      `<e:envelope xmlns:e="urn:e" xmlns:my="urn:my"><e:data>` +
+        `<my:foo><my:bar xmlns:my="urn:inner"/></my:foo></e:data></e:envelope>`,
+      domAdapter,
+    );
+    expect(envelope).toEqual({
+      data: {
+        content: [
+          {
+            "my:foo": [{ "my:bar": [], ":@": { "@_xmlns:my": "urn:inner" } }],
+            ":@": { "@_xmlns:my": "urn:my" },
+          },
+        ],
+      },
     });
   });
 });
