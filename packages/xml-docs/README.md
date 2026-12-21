@@ -125,7 +125,8 @@ Supported property types are `string`, `number`, `boolean`, string literal
 unions (validated on parse), `number` unioned with string literals (such as
 `number | "unbounded"`), exported named interfaces or type aliases (nested
 elements; an alias may be an intersection such as `Base & { … }`), and arrays
-of these. Booleans parse `true`/`false`/`1`/`0`. An element's type may also
+of these. Booleans parse `true`/`false`/`1`/`0`, with or without white space
+(spaces, tabs and line breaks) around the value. An element's type may also
 allow `null` (see [Nil elements](#nil-elements-xsi-nil)).
 
 ### Unions of elements
