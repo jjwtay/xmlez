@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 
+import { DOMParser as XmldomParser, onErrorStopParsing } from "@xmldom/xmldom";
+import { createDomParserAdapter } from "@xmlez/adapter-domparser";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { generate } from "@xmlez/xml-docs";
 import { describe, expect, it } from "vitest";
@@ -27,6 +29,16 @@ const KML_XML = `<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:atom="http://
     <Folder><name>Empty</name></Folder>
   </Document>
 </kml>`;
+
+/** xmldom configured to stop on recoverable errors too, as browsers do. */
+class StrictDomParser extends XmldomParser {
+  constructor() {
+    super({ onError: onErrorStopParsing });
+  }
+}
+
+/** A namespace-aware adapter: it rejects a prefix that has no declaration. */
+const domAdapter = createDomParserAdapter({ DOMParser: StrictDomParser });
 
 /** Generates from the KML schema and the Atom schema it imports; xAL is not available. */
 async function generateKml(): Promise<CodegenResult> {
@@ -126,4 +138,37 @@ export interface Kml extends KmlType {`);
     const xml = module.fn("buildKml")(kml, fastXmlParserAdapter);
     expect(module.fn("parseKml")(xml, fastXmlParserAdapter)).toEqual(kml);
   }, 60_000);
+
+  // No KML 2.2 type has a catch-all for attributes, so nothing else carries declarations along.
+  it.each([
+    ["<kml>", ` xmlns:my="urn:my"`, ""],
+    ["<ExtendedData>", "", ` xmlns:my="urn:my"`],
+  ])(
+    "builds other-namespace content of <ExtendedData> with its declaration, made on %s",
+    async (_where, onRoot, onExtendedData) => {
+      const { code } = await generateKml();
+      const project = await createTestProject({ "kml.ts": code });
+      const parser = generate({
+        files: [project.file("kml.ts")],
+        outFile: project.file("kml.xml.ts"),
+        compilerOptions: STRICT_OPTIONS,
+      });
+      await project.write("kml.xml.ts", parser.code);
+      const module = await project.load("kml.xml.ts");
+
+      const kml = module.fn("parseKml")(
+        `<kml xmlns="http://www.opengis.net/kml/2.2"${onRoot}><Placemark>` +
+          `<ExtendedData${onExtendedData}><my:foo>1</my:foo></ExtendedData>` +
+          `</Placemark></kml>`,
+        domAdapter,
+      );
+      const xml = module.fn("buildKml")(kml, domAdapter);
+      expect(xml).toContain(
+        `<kml:ExtendedData><my:foo xmlns:my="urn:my">1</my:foo></kml:ExtendedData>`,
+      );
+      // The namespace-aware adapter would reject an undeclared prefix.
+      expect(module.fn("parseKml")(xml, domAdapter)).toEqual(kml);
+    },
+    60_000,
+  );
 });

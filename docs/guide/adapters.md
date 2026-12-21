@@ -75,7 +75,9 @@ const document: XmlDocument = [
 - A document is a one-element array holding the root element.
 
 You meet the tree directly in `@xmlAny` properties, which keep content that
-no other property reads as `XmlNode[]`. `@xmlez/adapter` has helpers for it:
+no other property reads as `XmlNode[]`. An element kept there also has the
+namespace declarations its names need, copied from further up in the document.
+`@xmlez/adapter` has helpers for it:
 
 ```ts
 import {

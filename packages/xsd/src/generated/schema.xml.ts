@@ -184,19 +184,67 @@ function oneOf<T>(
     : read(first.element, path + "/" + localName(first.name), first.scope);
 }
 
+function freePrefixes(node: XmlNode, declared: ReadonlySet<string>, free: Set<string>): void {
+  if (isXmlText(node)) {
+    return;
+  }
+  const attributes = Object.keys(getAttributes(node));
+  const inScope = new Set(declared);
+  for (const name of attributes) {
+    if (name === "xmlns") {
+      inScope.add("");
+    } else if (name.startsWith("xmlns:")) {
+      inScope.add(name.slice(6));
+    }
+  }
+  // An attribute without a prefix is in no namespace, whatever the default one is.
+  const prefixed = attributes.filter((name) => name.includes(":") && !name.startsWith("xmlns:"));
+  for (const name of [getTagName(node), ...prefixed]) {
+    const colon = name.indexOf(":");
+    const prefix = colon === -1 ? "" : name.slice(0, colon);
+    if (!inScope.has(prefix)) {
+      free.add(prefix);
+    }
+  }
+  for (const child of getChildren(node)) {
+    freePrefixes(child, inScope, free);
+  }
+}
+
+function selfContained(element: XmlElement, scope: Scope): XmlElement {
+  const free = new Set<string>();
+  freePrefixes(element, new Set(["xml"]), free);
+  const declarations: Record<string, string> = {};
+  for (const prefix of free) {
+    const uri = scope[prefix] ?? "";
+    if (uri !== "") {
+      declarations[prefix === "" ? "xmlns" : "xmlns:" + prefix] = uri;
+    }
+  }
+  return Object.keys(declarations).length === 0
+    ? element
+    : createElement(
+        getTagName(element),
+        { ...declarations, ...getAttributes(element) },
+        getChildren(element),
+      );
+}
+
 function rawChildren(
   element: XmlElement,
   scope: Scope,
   consumed: readonly string[],
   includeText: boolean,
 ): XmlNode[] {
-  return getChildren(element).filter((node) => {
+  return getChildren(element).flatMap((node): XmlNode[] => {
     if (isXmlText(node)) {
       // Beside elements that other properties read, whitespace is formatting.
-      return includeText && (consumed.length === 0 || node["#text"].trim() !== "");
+      return includeText && (consumed.length === 0 || node["#text"].trim() !== "") ? [node] : [];
     }
     const childScope = scopeOf(node, scope);
-    return !consumed.some((name) => matches(node, childScope, name));
+    return consumed.some((name) => matches(node, childScope, name))
+      ? []
+      : [selfContained(node, scope)];
   });
 }
 
