@@ -195,6 +195,14 @@ describe.each(adapters)("parseSchema with the %s adapter", (_name, adapter) => {
     }
   });
 
+  it("reads a boolean attribute with white space around it", () => {
+    const schema = parseSchema(
+      `<xs:schema xmlns:xs="${XSD_NAMESPACE}"><xs:complexType name="T" mixed=" true "/></xs:schema>`,
+      adapter,
+    );
+    expect(schema.content).toMatchObject([{ kind: "complexType", name: "T", mixed: true }]);
+  });
+
   it("rejects documents that are not schemas", () => {
     expect(() => parseSchema("<schema/>", adapter)).toThrow(
       `expected root <{${XSD_NAMESPACE}}schema>, got <schema>`,

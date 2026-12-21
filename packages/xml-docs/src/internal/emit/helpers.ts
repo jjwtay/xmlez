@@ -50,11 +50,14 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   },
   {
     name: "scalarBoolean",
+    // xs:boolean collapses white space, and XML Schema's is narrower than
+    // what String.prototype.trim removes: a no-break space stays in the value.
     code: `const scalarBoolean: Scalar<boolean> = (text, path) => {
-  if (text === "true" || text === "1") {
+  const value = text.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$/g, "");
+  if (value === "true" || value === "1") {
     return true;
   }
-  if (text === "false" || text === "0") {
+  if (value === "false" || value === "0") {
     return false;
   }
   return fail(path, 'expected a boolean, got "' + text + '"');

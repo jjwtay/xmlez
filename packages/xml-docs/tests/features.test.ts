@@ -956,6 +956,74 @@ describe("number or literal unions", () => {
   });
 });
 
+describe("white space around a boolean", () => {
+  const FLAGS = `
+/** @xmlRoot flags */
+export interface Flags {
+  /** @xmlAttribute */
+  on?: boolean;
+  /** @xmlElement flag */
+  flags: boolean[];
+}
+`;
+
+  it.each([
+    [" true ", true],
+    ["\ttrue\t", true],
+    ["\n    true\n  ", true],
+    ["\r\nfalse\r\n", false],
+    [" 1 ", true],
+    ["\n0\t", false],
+  ])("reads the element text %j", async (text, value) => {
+    const parseFlags = (await generateModel(FLAGS)).generated.fn("parseFlags");
+    expect(parseFlags(`<flags><flag>${text}</flag></flags>`, adapter)).toEqual({ flags: [value] });
+  });
+
+  it.each([
+    ["  true ", true],
+    [" false  ", false],
+    [" 1", true],
+    ["0 ", false],
+  ])("reads the attribute value %j", async (text, value) => {
+    const parseFlags = (await generateModel(FLAGS)).generated.fn("parseFlags");
+    expect(parseFlags(`<flags on="${text}"/>`, adapter)).toEqual({ on: value, flags: [] });
+  });
+
+  it("is read from an attribute written with character references", async () => {
+    // Without the references, a parser turns a tab or a line break in an attribute into a space.
+    const parseFlags = (await generateModel(FLAGS)).generated.fn("parseFlags");
+    expect(parseFlags(`<flags on="&#9;true&#10;&#13;"/>`, adapter)).toEqual({
+      on: true,
+      flags: [],
+    });
+  });
+
+  it.each([
+    ["tr ue", "tr ue"],
+    ["1 0", "1 0"],
+    // A no-break space is not white space in XML Schema.
+    ["\u00a0true\u00a0", "\u00a0true\u00a0"],
+    ["\u00a01", "\u00a01"],
+    [" \u2003false", " \u2003false"],
+    ["   ", "   "],
+  ])("rejects %j, quoting the text as written", async (text, quoted) => {
+    const parseFlags = (await generateModel(FLAGS)).generated.fn("parseFlags");
+    expect(() => parseFlags(`<flags><flag>${text}</flag></flags>`, adapter)).toThrow(
+      `/flags/flag[0]: expected a boolean, got "${quoted}"`,
+    );
+    expect(() => parseFlags(`<flags on="${text}"/>`, adapter)).toThrow(
+      `/flags/@on: expected a boolean, got "${quoted}"`,
+    );
+  });
+
+  it("quotes the text as written when the value is wrong", async () => {
+    const parseFlags = (await generateModel(FLAGS)).generated.fn("parseFlags");
+    expect(() => parseFlags(`<flags><flag> yes </flag></flags>`, adapter)).toThrow(
+      `/flags/flag[0]: expected a boolean, got " yes "`,
+    );
+  });
+});
+
 describe("@xmlAny", () => {
   it("collects only the children that no other property reads", async () => {
     const { generated } = await generateModel(`
