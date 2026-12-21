@@ -3,7 +3,7 @@
 import type { FieldModel, TypeModel } from "../model.js";
 import { uses } from "./usage.js";
 import { key, readName, writeName } from "./names.js";
-import { elementReader, scalarReader } from "./scalars.js";
+import { blankAwareReader, elementReader, rejectsBlank, scalarReader } from "./scalars.js";
 import type { EmitContext } from "./context.js";
 
 /** Names the parameters of a reader, prefixing those the body does not use with `_`. */
@@ -86,8 +86,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       case "attribute":
         expression =
           field.namespace === undefined
-            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${scalarReader(field.type)}, options)`
-            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${scalarReader(field.type)}, options)`;
+            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${blankAwareReader(field.type)}, options)`
+            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${blankAwareReader(field.type)}, options)`;
         if (!field.optional) {
           expression = `required(${expression}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)})`;
         }
@@ -99,9 +99,13 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         present = `Object.keys(${variable}).length === 0`;
         break;
       case "text":
-        expression = field.optional
-          ? `optionalText(element, path, ${scalarReader(field.type)}, options)`
-          : `${scalarReader(field.type)}(textOf(element), path, options)`;
+        if (field.optional) {
+          expression = `optionalText(element, path, ${blankAwareReader(field.type)}, options)`;
+        } else if (rejectsBlank(field.type)) {
+          expression = `required(${blankAwareReader(field.type)}(textOf(element), path, options), path)`;
+        } else {
+          expression = `${scalarReader(field.type)}(textOf(element), path, options)`;
+        }
         break;
       case "any":
         expression = `rawChildren(element, scope, ${JSON.stringify(consumed)}, ${String(!hasText)}, options)`;
@@ -114,6 +118,9 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           : elementReader(field.type);
         if (field.repeated) {
           expression = `many(element, path, scope, ${name}, ${reader}, options)`;
+          if (rejectsBlank(field.type)) {
+            expression = `present(${expression})`;
+          }
           present = `${variable}.length === 0`;
         } else {
           expression = `one(element, path, scope, ${name}, ${reader}, options)`;
@@ -123,12 +130,14 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         }
         break;
       }
-      case "list":
-        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${elementReader(field.type)}, options), options)`;
+      case "list": {
+        const items = `many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${elementReader(field.type)}, options)`;
+        expression = `one(element, path, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => ${rejectsBlank(field.type) ? `present(${items})` : items}, options)`;
         if (!field.optional) {
           expression = `${expression} ?? []`;
         }
         break;
+      }
       case "choice": {
         const union = [
           ...(field.text ? ["string"] : []),

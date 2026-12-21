@@ -1471,6 +1471,206 @@ describe("namespaceAliases", () => {
   });
 });
 
+const GAUGE = `
+/** @xmlRoot gauge */
+export interface Gauge {
+  /** @xmlAttribute */
+  level?: number;
+  /** @xmlAttribute */
+  live?: boolean;
+  /** @xmlAttribute */
+  mode?: "a" | "b";
+  /**
+   * @xmlAttribute level
+   * @xmlNamespace urn:q q
+   */
+  qualified?: number;
+  /** @xmlAttribute */
+  label?: string;
+  /** @xmlAttribute */
+  sizes?: number[];
+  count?: number;
+  on?: boolean;
+  shape?: "x" | "y";
+  span?: number | "auto";
+  blankable?: "" | "z";
+  name?: string;
+  /** @xmlElement n */
+  ns?: number[];
+  /**
+   * @xmlList group
+   * @xmlItem item
+   */
+  group?: boolean[];
+  maybe?: number | null;
+  /** @xmlElement each */
+  each?: (number | null)[];
+  /** @xmlTokens */
+  row?: number[];
+  inner?: Inner;
+  soft?: Soft;
+}
+
+export interface Inner {
+  /** @xmlText */
+  value: number;
+}
+
+export interface Soft {
+  /** @xmlText */
+  value?: "x" | "y";
+}
+
+/** @xmlRoot strict */
+export interface Strict {
+  /** @xmlAttribute */
+  id: number;
+  count: boolean;
+  /**
+   * @xmlList group
+   * @xmlItem item
+   */
+  group: number[];
+}
+`;
+
+const ABSENT = { emptyScalars: "absent" };
+
+describe("emptyScalars", () => {
+  it.each([
+    [`<gauge level=""/>`, `/gauge/@level: expected a number, got ""`],
+    [`<gauge live=" "/>`, `/gauge/@live: expected a boolean, got " "`],
+    [`<gauge mode=""/>`, `/gauge/@mode: expected one of "a", "b", got ""`],
+    [`<gauge><count/></gauge>`, `/gauge/count: expected a number, got ""`],
+    [`<gauge><on/></gauge>`, `/gauge/on: expected a boolean, got ""`],
+    [`<gauge><shape/></gauge>`, `/gauge/shape: expected one of "x", "y", got ""`],
+    [`<gauge><span/></gauge>`, `/gauge/span: expected a number or one of "auto", got ""`],
+    [`<gauge><n>1</n><n/></gauge>`, `/gauge/n[1]: expected a number, got ""`],
+    [`<gauge><inner/></gauge>`, `/gauge/inner: expected a number, got ""`],
+    [`<gauge><soft> </soft></gauge>`, `/gauge/soft: expected one of "x", "y", got " "`],
+  ])("is an error by default: %s", async (xml, message) => {
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(() => parseGauge(xml, adapter)).toThrow(message);
+    expect(() => parseGauge(xml, adapter, {})).toThrow(message);
+    expect(() => parseGauge(xml, adapter, { emptyScalars: "error" })).toThrow(message);
+  });
+
+  it("leaves out empty optional numbers, booleans and enumerations with absent", async () => {
+    const { project, generated } = await generateModel(GAUGE);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseGauge = generated.fn("parseGauge");
+    expect(
+      parseGauge(
+        `<gauge xmlns:q="urn:q" level="" live=" " mode="" q:level=""><count/><on> </on><shape></shape><span>\n\t</span><soft>\r\n</soft></gauge>`,
+        adapter,
+        ABSENT,
+      ),
+    ).toEqual({ soft: {} });
+  });
+
+  it("still reads the values that are there", async () => {
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(
+      parseGauge(
+        `<gauge xmlns:q="urn:q" level="1" live="true" mode="b" q:level="2"><count> 3 </count><on>0</on><shape>y</shape><span>auto</span><inner>4</inner><soft>x</soft></gauge>`,
+        adapter,
+        ABSENT,
+      ),
+    ).toEqual({
+      level: 1,
+      live: true,
+      mode: "b",
+      qualified: 2,
+      count: 3,
+      on: false,
+      shape: "y",
+      span: "auto",
+      inner: { value: 4 },
+      soft: { value: "x" },
+    });
+    expect(() => parseGauge(`<gauge><count>many</count></gauge>`, adapter, ABSENT)).toThrow(
+      `/gauge/count: expected a number, got "many"`,
+    );
+  });
+
+  it("leaves the empty occurrences of a repeated element out", async () => {
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(
+      parseGauge(
+        `<gauge><n>1</n><n/><n> 2 </n><n> </n><group><item/><item>true</item><item> </item></group></gauge>`,
+        adapter,
+        ABSENT,
+      ),
+    ).toEqual({ ns: [1, 2], group: [true] });
+    expect(parseGauge(`<gauge><n/><group><item/></group></gauge>`, adapter, ABSENT)).toEqual({
+      group: [],
+    });
+  });
+
+  it("fails with missing required value when a required one is empty", async () => {
+    const parseStrict = (await generateModel(GAUGE)).generated.fn("parseStrict");
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(parseStrict(`<strict id="1"><count>1</count></strict>`, adapter, ABSENT)).toEqual({
+      id: 1,
+      count: true,
+      group: [],
+    });
+    expect(() => parseStrict(`<strict id=""><count>1</count></strict>`, adapter, ABSENT)).toThrow(
+      "/strict/@id: missing required value",
+    );
+    expect(() => parseStrict(`<strict id="1"><count> </count></strict>`, adapter, ABSENT)).toThrow(
+      "/strict/count: missing required value",
+    );
+    expect(() => parseGauge(`<gauge><inner/></gauge>`, adapter, ABSENT)).toThrow(
+      "/gauge/inner: missing required value",
+    );
+  });
+
+  it("does not affect strings, token lists and enumerations that have an empty value", async () => {
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    const xml = `<gauge label="" sizes=""><blankable/><name/><row/></gauge>`;
+    const value = { label: "", sizes: [], blankable: "", name: "", row: [] };
+    expect(parseGauge(xml, adapter)).toEqual(value);
+    expect(parseGauge(xml, adapter, ABSENT)).toEqual(value);
+    expect(parseGauge(`<gauge><name> </name></gauge>`, adapter, ABSENT)).toEqual({ name: " " });
+  });
+
+  it("reads xsi:nil before it looks at the text", async () => {
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(
+      parseGauge(
+        `<gauge xmlns:xsi="${XSI}"><maybe xsi:nil="true"/><each xsi:nil="true"/><each/><each>5</each></gauge>`,
+        adapter,
+        ABSENT,
+      ),
+    ).toEqual({ maybe: null, each: [null, 5] });
+    expect(parseGauge(`<gauge><maybe/></gauge>`, adapter, ABSENT)).toEqual({});
+  });
+
+  it("counts only the white space of XML Schema as empty", async () => {
+    const parseGauge = (await generateModel(GAUGE)).generated.fn("parseGauge");
+    expect(() => parseGauge(`<gauge><count>\u00a0</count></gauge>`, adapter, ABSENT)).toThrow(
+      `/gauge/count: expected a number, got "\u00a0"`,
+    );
+    expect(() => parseGauge(`<gauge><on>\u2003</on></gauge>`, adapter, ABSENT)).toThrow(
+      `/gauge/on: expected a boolean, got "\u2003"`,
+    );
+  });
+
+  it("does not change what is written", async () => {
+    const { generated } = await generateModel(GAUGE);
+    const value = generated.fn("parseGauge")(
+      `<gauge level=""><count/><name/><n/><n>1</n></gauge>`,
+      adapter,
+      ABSENT,
+    );
+    expect(value).toEqual({ name: "", ns: [1] });
+    expect(generated.fn("buildGauge")(value, adapter)).toBe(
+      `<gauge xmlns:q="urn:q" xmlns:xsi="${XSI}"><name/><n>1</n></gauge>`,
+    );
+  });
+});
+
 describe("@xmlAny", () => {
   it("collects only the children that no other property reads", async () => {
     const { generated } = await generateModel(`

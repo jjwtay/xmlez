@@ -73,6 +73,13 @@ function scalarEnumOrNumber<const T extends string>(values: readonly T[]): Scala
   };
 }
 
+function orAbsent<T>(read: Scalar<T>): Scalar<T | undefined> {
+  return (text, path, options) =>
+    options.emptyScalars === "absent" && /^[ \t\r\n]*$/.test(text)
+      ? undefined
+      : read(text, path, options);
+}
+
 function scopeOf(element: XmlElement, parent: Scope): Scope {
   let scope = parent;
   for (const [name, value] of Object.entries(getAttributes(element))) {
@@ -327,8 +334,8 @@ function readAll(
   options: XmlReadOptions,
 ): $model.All {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = attribute(element, "minOccurs", path, scalarNumber, options);
-  const v3 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]), options);
+  const v2 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
+  const v3 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
   const v4 = otherAttributes(element, ["id","minOccurs","maxOccurs"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v6 = choice<$model.Element | $model.Any | $model.Group>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}any": readAny, "{http://www.w3.org/2001/XMLSchema}group": readGroup }, options);
@@ -488,9 +495,9 @@ function readAny(
   const v2 = attribute(element, "namespace", path, scalarString, options);
   const v3 = attribute(element, "notNamespace", path, scalarString, options);
   const v4 = attribute(element, "notQName", path, scalarString, options);
-  const v5 = attribute(element, "processContents", path, scalarEnum(["skip","lax","strict"]), options);
-  const v6 = attribute(element, "minOccurs", path, scalarNumber, options);
-  const v7 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]), options);
+  const v5 = attribute(element, "processContents", path, orAbsent(scalarEnum(["skip","lax","strict"])), options);
+  const v6 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
+  const v7 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
   const v8 = otherAttributes(element, ["id","namespace","notNamespace","notQName","processContents","minOccurs","maxOccurs"]);
   const v9 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -550,7 +557,7 @@ function readAnyAttribute(
   const v2 = attribute(element, "namespace", path, scalarString, options);
   const v3 = attribute(element, "notNamespace", path, scalarString, options);
   const v4 = attribute(element, "notQName", path, scalarString, options);
-  const v5 = attribute(element, "processContents", path, scalarEnum(["skip","lax","strict"]), options);
+  const v5 = attribute(element, "processContents", path, orAbsent(scalarEnum(["skip","lax","strict"])), options);
   const v6 = otherAttributes(element, ["id","namespace","notNamespace","notQName","processContents"]);
   const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -714,12 +721,12 @@ function readAttribute(
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
   const v4 = attribute(element, "type", path, scalarString, options);
-  const v5 = attribute(element, "use", path, scalarEnum(["optional","prohibited","required"]), options);
+  const v5 = attribute(element, "use", path, orAbsent(scalarEnum(["optional","prohibited","required"])), options);
   const v6 = attribute(element, "default", path, scalarString, options);
   const v7 = attribute(element, "fixed", path, scalarString, options);
-  const v8 = attribute(element, "form", path, scalarEnum(["qualified","unqualified"]), options);
+  const v8 = attribute(element, "form", path, orAbsent(scalarEnum(["qualified","unqualified"])), options);
   const v9 = attribute(element, "targetNamespace", path, scalarString, options);
-  const v10 = attribute(element, "inheritable", path, scalarBoolean, options);
+  const v10 = attribute(element, "inheritable", path, orAbsent(scalarBoolean), options);
   const v11 = otherAttributes(element, ["id","name","ref","type","use","default","fixed","form","targetNamespace","inheritable"]);
   const v12 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v13 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
@@ -854,8 +861,8 @@ function readChoice(
   options: XmlReadOptions,
 ): $model.Choice {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = attribute(element, "minOccurs", path, scalarNumber, options);
-  const v3 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]), options);
+  const v2 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
+  const v3 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
   const v4 = otherAttributes(element, ["id","minOccurs","maxOccurs"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v6 = choice<$model.Element | $model.Group | $model.Choice | $model.Sequence | $model.Any>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence, "{http://www.w3.org/2001/XMLSchema}any": readAny }, options);
@@ -917,7 +924,7 @@ function readComplexContent(
   options: XmlReadOptions,
 ): $model.ComplexContent {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = attribute(element, "mixed", path, scalarBoolean, options);
+  const v2 = attribute(element, "mixed", path, orAbsent(scalarBoolean), options);
   const v3 = otherAttributes(element, ["id","mixed"]);
   const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v5 = required(oneOf<$model.ComplexContentRestriction | $model.ComplexContentExtension>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}restriction": readComplexContentRestriction, "{http://www.w3.org/2001/XMLSchema}extension": readComplexContentExtension }, options), path);
@@ -1142,11 +1149,11 @@ function readComplexType(
 ): $model.ComplexType {
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
-  const v3 = attribute(element, "mixed", path, scalarBoolean, options);
-  const v4 = attribute(element, "abstract", path, scalarBoolean, options);
+  const v3 = attribute(element, "mixed", path, orAbsent(scalarBoolean), options);
+  const v4 = attribute(element, "abstract", path, orAbsent(scalarBoolean), options);
   const v5 = attribute(element, "final", path, scalarString, options);
   const v6 = attribute(element, "block", path, scalarString, options);
-  const v7 = attribute(element, "defaultAttributesApply", path, scalarBoolean, options);
+  const v7 = attribute(element, "defaultAttributesApply", path, orAbsent(scalarBoolean), options);
   const v8 = otherAttributes(element, ["id","name","mixed","abstract","final","block","defaultAttributesApply"]);
   const v9 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v10 = oneOf<$model.SimpleContent | $model.ComplexContent>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}simpleContent": readSimpleContent, "{http://www.w3.org/2001/XMLSchema}complexContent": readComplexContent }, options);
@@ -1270,8 +1277,8 @@ function readDefaultOpenContent(
   options: XmlReadOptions,
 ): $model.DefaultOpenContent {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = attribute(element, "appliesToEmpty", path, scalarBoolean, options);
-  const v3 = attribute(element, "mode", path, scalarEnum(["interleave","suffix"]), options);
+  const v2 = attribute(element, "appliesToEmpty", path, orAbsent(scalarBoolean), options);
+  const v3 = attribute(element, "mode", path, orAbsent(scalarEnum(["interleave","suffix"])), options);
   const v4 = otherAttributes(element, ["id","appliesToEmpty","mode"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v6 = required(one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}any", readAny, options), path + "/any");
@@ -1356,15 +1363,15 @@ function readElement(
   const v3 = attribute(element, "ref", path, scalarString, options);
   const v4 = attribute(element, "type", path, scalarString, options);
   const v5 = attribute(element, "substitutionGroup", path, scalarString, options);
-  const v6 = attribute(element, "minOccurs", path, scalarNumber, options);
-  const v7 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]), options);
+  const v6 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
+  const v7 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
   const v8 = attribute(element, "default", path, scalarString, options);
   const v9 = attribute(element, "fixed", path, scalarString, options);
-  const v10 = attribute(element, "nillable", path, scalarBoolean, options);
-  const v11 = attribute(element, "abstract", path, scalarBoolean, options);
+  const v10 = attribute(element, "nillable", path, orAbsent(scalarBoolean), options);
+  const v11 = attribute(element, "abstract", path, orAbsent(scalarBoolean), options);
   const v12 = attribute(element, "final", path, scalarString, options);
   const v13 = attribute(element, "block", path, scalarString, options);
-  const v14 = attribute(element, "form", path, scalarEnum(["qualified","unqualified"]), options);
+  const v14 = attribute(element, "form", path, orAbsent(scalarEnum(["qualified","unqualified"])), options);
   const v15 = attribute(element, "targetNamespace", path, scalarString, options);
   const v16 = otherAttributes(element, ["id","name","ref","type","substitutionGroup","minOccurs","maxOccurs","default","fixed","nillable","abstract","final","block","form","targetNamespace"]);
   const v17 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
@@ -1528,8 +1535,8 @@ function readExplicitTimezone(
   options: XmlReadOptions,
 ): $model.ExplicitTimezone {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarEnum(["optional","required","prohibited"]), options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarEnum(["optional","required","prohibited"])), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -1608,8 +1615,8 @@ function readFractionDigits(
   options: XmlReadOptions,
 ): $model.FractionDigits {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarNumber, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -1650,8 +1657,8 @@ function readGroup(
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
-  const v4 = attribute(element, "minOccurs", path, scalarNumber, options);
-  const v5 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]), options);
+  const v4 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
+  const v5 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
   const v6 = otherAttributes(element, ["id","name","ref","minOccurs","maxOccurs"]);
   const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v8 = oneOf<$model.All | $model.Choice | $model.Sequence>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
@@ -1908,8 +1915,8 @@ function readLength(
   options: XmlReadOptions,
 ): $model.Length {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarNumber, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -1991,7 +1998,7 @@ function readMaxExclusive(
 ): $model.MaxExclusive {
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -2031,7 +2038,7 @@ function readMaxInclusive(
 ): $model.MaxInclusive {
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -2070,8 +2077,8 @@ function readMaxLength(
   options: XmlReadOptions,
 ): $model.MaxLength {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarNumber, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -2111,7 +2118,7 @@ function readMinExclusive(
 ): $model.MinExclusive {
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -2151,7 +2158,7 @@ function readMinInclusive(
 ): $model.MinInclusive {
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -2190,8 +2197,8 @@ function readMinLength(
   options: XmlReadOptions,
 ): $model.MinLength {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarNumber, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -2275,7 +2282,7 @@ function readOpenContent(
   options: XmlReadOptions,
 ): $model.OpenContent {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = attribute(element, "mode", path, scalarEnum(["none","interleave","suffix"]), options);
+  const v2 = attribute(element, "mode", path, orAbsent(scalarEnum(["none","interleave","suffix"])), options);
   const v3 = otherAttributes(element, ["id","mode"]);
   const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}any", readAny, options);
@@ -2467,8 +2474,8 @@ function readSchema(
   const v3 = attribute(element, "version", path, scalarString, options);
   const v4 = attribute(element, "finalDefault", path, scalarString, options);
   const v5 = attribute(element, "blockDefault", path, scalarString, options);
-  const v6 = attribute(element, "attributeFormDefault", path, scalarEnum(["qualified","unqualified"]), options);
-  const v7 = attribute(element, "elementFormDefault", path, scalarEnum(["qualified","unqualified"]), options);
+  const v6 = attribute(element, "attributeFormDefault", path, orAbsent(scalarEnum(["qualified","unqualified"])), options);
+  const v7 = attribute(element, "elementFormDefault", path, orAbsent(scalarEnum(["qualified","unqualified"])), options);
   const v8 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
   const v9 = attribute(element, "defaultAttributes", path, scalarString, options);
   const v10 = attribute(element, "xml:lang", path, scalarString, options);
@@ -2620,8 +2627,8 @@ function readSequence(
   options: XmlReadOptions,
 ): $model.Sequence {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = attribute(element, "minOccurs", path, scalarNumber, options);
-  const v3 = attribute(element, "maxOccurs", path, scalarEnumOrNumber(["unbounded"]), options);
+  const v2 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
+  const v3 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
   const v4 = otherAttributes(element, ["id","minOccurs","maxOccurs"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   const v6 = choice<$model.Element | $model.Group | $model.Choice | $model.Sequence | $model.Any>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence, "{http://www.w3.org/2001/XMLSchema}any": readAny }, options);
@@ -3055,8 +3062,8 @@ function readTotalDigits(
   options: XmlReadOptions,
 ): $model.TotalDigits {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarNumber, options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
@@ -3193,8 +3200,8 @@ function readWhiteSpace(
   options: XmlReadOptions,
 ): $model.WhiteSpace {
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = required(attribute(element, "value", path, scalarEnum(["preserve","replace","collapse"]), options), path + "/@value");
-  const v3 = attribute(element, "fixed", path, scalarBoolean, options);
+  const v2 = required(attribute(element, "value", path, orAbsent(scalarEnum(["preserve","replace","collapse"])), options), path + "/@value");
+  const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
   const v4 = otherAttributes(element, ["id","value","fixed"]);
   const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {

@@ -96,6 +96,9 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
   [Namespace aliases](../xml-docs#namespace-aliases).
 - `booleans`: `"exact"` (the default) reads `true`, `false`, `1` and `0`.
   `"ignoreCase"` also reads other capitalisations of `true` and `false`.
+- `emptyScalars`: `"error"` (the default) throws for an empty number, boolean
+  or enumeration, such as `<year/>`. `"absent"` reads it as if it were not
+  there. See [Empty values](../xml-docs#empty-values).
 
 ## Helpers
 

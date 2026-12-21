@@ -97,4 +97,18 @@ export interface XmlReadOptions {
    * @defaultValue `"exact"`
    */
   readonly booleans?: "exact" | "ignoreCase";
+  /**
+   * What an element, attribute or text of a number, boolean or enumeration
+   * type is read as when it has no value. `"error"` throws; `"absent"` reads
+   * it as if it were not there: an optional one is left out, a required one
+   * is a `missing required value` error, and in a repeated element the empty
+   * occurrences are left out.
+   *
+   * Empty means no text, or only the white space XML Schema collapses
+   * (space, tab, line feed and carriage return). Strings, lists of values and
+   * enumerations that have an empty value are not affected.
+   *
+   * @defaultValue `"error"`
+   */
+  readonly emptyScalars?: "error" | "absent";
 }
