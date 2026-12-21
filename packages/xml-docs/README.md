@@ -260,7 +260,10 @@ export interface Doc {
 }
 ```
 
-A non-array union property reads at most one of the members' elements.
+A non-array union property reads at most one of the members' elements. More
+than one is an error that lists them (`expected at most one of <p>, <h>, found
+2`); those that share a local name are listed with their namespace, as
+`<{namespace-uri}name>`.
 
 The kind is also the element's name, unless the tag names the element. Do that
 when two members' elements have the same local name in different namespaces,

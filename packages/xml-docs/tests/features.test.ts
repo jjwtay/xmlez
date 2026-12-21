@@ -461,6 +461,16 @@ describe("@xmlKind with an element name", () => {
     expect(generated.fn("buildCamera")(camera, adapter)).toBe(SAME_NAMES_XML);
   });
 
+  it("tells same-named elements apart when at most one is expected", async () => {
+    const { generated } = await generateModel(
+      SAME_NAMES.replace("modes: (Mode | GxMode | Tour)[]", "mode?: Mode | GxMode | Tour"),
+    );
+    const parseCamera = generated.fn("parseCamera");
+    expect(() => parseCamera(SAME_NAMES_XML, adapter)).toThrow(
+      "/camera: expected at most one of <{urn:kml}altitudeMode>, <{urn:gx}altitudeMode>, <Tour>, found 3",
+    );
+  });
+
   it("reports members that share a kind, whatever their namespaces", async () => {
     const messages = await diagnose(
       SAME_NAMES.replace(

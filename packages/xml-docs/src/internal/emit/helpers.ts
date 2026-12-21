@@ -418,6 +418,15 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
 }`,
   },
   {
+    // For error messages: a local name that several of the names have says
+    // nothing about which element is meant, so those keep their namespace.
+    name: "distinctName",
+    code: `function distinctName(name: string, names: readonly string[]): string {
+  const local = localName(name);
+  return names.some((other) => other !== name && localName(other) === local) ? name : local;
+}`,
+  },
+  {
     name: "oneOf",
     code: `function oneOf<T>(
   element: XmlElement,
@@ -432,7 +441,7 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
     return fail(
       path,
       "expected at most one of " +
-        names.map((name) => "<" + localName(name) + ">").join(", ") +
+        names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
         ", found " +
         found.length,
     );

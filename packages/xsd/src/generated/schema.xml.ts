@@ -199,6 +199,11 @@ function choice<T>(
   });
 }
 
+function distinctName(name: string, names: readonly string[]): string {
+  const local = localName(name);
+  return names.some((other) => other !== name && localName(other) === local) ? name : local;
+}
+
 function oneOf<T>(
   element: XmlElement,
   path: string,
@@ -212,7 +217,7 @@ function oneOf<T>(
     return fail(
       path,
       "expected at most one of " +
-        names.map((name) => "<" + localName(name) + ">").join(", ") +
+        names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
         ", found " +
         found.length,
     );
