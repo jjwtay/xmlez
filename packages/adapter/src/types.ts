@@ -58,7 +58,7 @@ export interface XmlAdapter {
  * exactly as the schema says.
  *
  * The options change what is read, not what is written: a build function
- * writes the canonical values.
+ * writes the namespaces of the types and the canonical values.
  *
  * @example
  * ```ts
@@ -66,6 +66,29 @@ export interface XmlAdapter {
  * ```
  */
 export interface XmlReadOptions {
+  /**
+   * Namespaces read as another one: a name in a namespace that is a key is
+   * read as the same name in the namespace that is its value. This covers
+   * element names, prefixed attribute names and the type named by `xsi:type`.
+   *
+   * The key `""` is a name in no namespace, so a document with no namespace
+   * declaration can be read; it does not cover attributes without a prefix. A
+   * value of `""` is not allowed: the parse function throws a `TypeError`
+   * before it reads the document. Aliases are not chained.
+   *
+   * Raw `@xmlAny` content and `@xmlAnyAttribute` entries are kept as written,
+   * with the namespaces the document declared.
+   *
+   * @defaultValue `{}`
+   *
+   * @example
+   * ```ts
+   * const kml = parseKml(xml, adapter, {
+   *   namespaceAliases: { "http://earth.google.com/kml/2.1": "http://www.opengis.net/kml/2.2" },
+   * });
+   * ```
+   */
+  readonly namespaceAliases?: Readonly<Record<string, string>>;
   /**
    * `"exact"` reads `true`, `false`, `1` and `0` only. `"ignoreCase"` also
    * reads other capitalisations of `true` and `false`, such as `True` and

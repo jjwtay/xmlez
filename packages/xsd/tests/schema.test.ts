@@ -214,6 +214,15 @@ describe.each(adapters)("parseSchema with the %s adapter", (_name, adapter) => {
     ]);
   });
 
+  it("reads a schema in another namespace through an alias", () => {
+    const old = "http://www.w3.org/2000/10/XMLSchema";
+    const xml = `<xsd:schema xmlns:xsd="${old}"><xsd:element name="a" type="xsd:string"/></xsd:schema>`;
+    expect(() => parseSchema(xml, adapter)).toThrow("expected root");
+    expect(
+      parseSchema(xml, adapter, { namespaceAliases: { [old]: XSD_NAMESPACE } }).content,
+    ).toMatchObject([{ kind: "element", name: "a", type: "xsd:string" }]);
+  });
+
   it("rejects documents that are not schemas", () => {
     expect(() => parseSchema("<schema/>", adapter)).toThrow(
       `expected root <{${XSD_NAMESPACE}}schema>, got <schema>`,

@@ -90,6 +90,10 @@ const options: XmlReadOptions = { booleans: "ignoreCase" };
 parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
 ```
 
+- `namespaceAliases`: namespaces read as another one, such as
+  `{ "urn:old": "urn:new" }`. The key `""` stands for names in no namespace; a
+  value of `""` is not allowed. See
+  [Namespace aliases](../xml-docs#namespace-aliases).
 - `booleans`: `"exact"` (the default) reads `true`, `false`, `1` and `0`.
   `"ignoreCase"` also reads other capitalisations of `true` and `false`.
 

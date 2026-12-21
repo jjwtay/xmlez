@@ -107,20 +107,55 @@ wild differ in small ways, so it takes an optional third argument,
 it, or with `{}`, nothing changes.
 
 ```ts
-parseBook(`<book id="b1" signed="TRUE">…</book>`, adapter, { booleans: "ignoreCase" });
+parseKml(xml, adapter, {
+  namespaceAliases: { "http://earth.google.com/kml/2.1": "http://www.opengis.net/kml/2.2" },
+  booleans: "ignoreCase",
+});
 ```
 
-| Option     | Values                              | Meaning                                                                                                                                                                                |
-| ---------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booleans` | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
+| Option             | Values                              | Meaning                                                                                                                                                                                |
+| ------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).          |
+| `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
 
-The options apply to the whole document: to every boolean element, attribute,
-text and list item. A library built on generated parsers can choose its own
-defaults and let its users override them.
+The options apply to the whole document. A library built on generated parsers
+can choose its own defaults and let its users override them.
 
 The options change what is read, not what is written. A build function takes
-no options and writes the canonical values, so a document read with
-`booleans: "ignoreCase"` that had `TRUE` in it is written with `true`.
+no options and writes the namespaces of the types and the canonical values. A
+document read through an alias is therefore written in the namespace it was
+read as, and one that had `TRUE` in it is written with `true`.
+
+### Namespace aliases
+
+A vocabulary that changes its namespace between versions keeps its element
+names, so a parser for one version can read the other:
+
+```ts
+const options = {
+  namespaceAliases: {
+    "http://earth.google.com/kml/2.1": "http://www.opengis.net/kml/2.2",
+    "http://earth.google.com/kml/2.2": "http://www.opengis.net/kml/2.2",
+  },
+};
+parseKml(`<kml xmlns="http://earth.google.com/kml/2.1">…</kml>`, adapter, options);
+```
+
+- An alias covers element names (the root's too), prefixed attribute names and
+  the type named by `xsi:type`, wherever in the document the namespace is
+  declared. The namespace of the types is still read as itself.
+- The key `""` stands for names in no namespace, so
+  `{ "": "http://www.opengis.net/kml/2.2" }` reads a document that declares no
+  namespace at all. It does not cover attributes without a prefix, which are
+  in no namespace whatever the default namespace is, nor a prefix that has no
+  declaration.
+- A value of `""` is not allowed: a namespace cannot be read as no namespace.
+  The parse function throws a `TypeError`, not an `XmlDataError`, before it
+  reads the document.
+- Aliases are not chained: with `{ a: "b", b: "c" }`, a name in `a` is read as
+  `b`, not as `c`.
+- Raw `@xmlAny` content and `@xmlAnyAttribute` entries are kept as written,
+  with the namespaces the document declared.
 
 ## Tags
 
