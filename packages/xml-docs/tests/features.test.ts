@@ -1726,6 +1726,93 @@ describe("@xmlAny", () => {
   });
 });
 
+describe("@xmlAny beside an xsi:type union", () => {
+  const SKETCH = `
+import type { XmlNode } from "@xmlez/adapter";
+
+/** @xmlRoot sketch */
+export interface Sketch {
+  title?: string;
+  shape?: Round | Flat;
+  /** @xmlElement part */
+  parts?: (Round | Flat)[];
+  /** @xmlAny */
+  extra?: XmlNode[];
+}
+
+export interface Round {
+  /** @xmlType */
+  type?: "Round";
+}
+
+export interface Flat {
+  /** @xmlType */
+  type: "Flat";
+}
+`;
+
+  const PLAN = `
+import type { XmlNode } from "@xmlez/adapter";
+
+/**
+ * @xmlRoot plan
+ * @xmlNamespace urn:p p
+ */
+export interface Plan {
+  shape?: Curved | Straight;
+  /** @xmlAny */
+  extra?: XmlNode[];
+}
+
+/** @xmlNamespace urn:p p */
+export interface Curved {
+  /** @xmlType */
+  type?: "Curved";
+}
+
+/** @xmlNamespace urn:p p */
+export interface Straight {
+  /** @xmlType */
+  type: "Straight";
+}
+`;
+
+  const SKETCH_XML =
+    `<sketch xmlns:xsi="${XSI}"><title>T</title><shape xsi:type="Flat"/>` +
+    `<part/><part xsi:type="Flat"/><other/></sketch>`;
+
+  it("does not keep the union's elements as raw content", async () => {
+    const { project, generated } = await generateModel(SKETCH);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    expect(generated.fn("parseSketch")(SKETCH_XML, adapter)).toEqual({
+      title: "T",
+      shape: { type: "Flat" },
+      parts: [{}, { type: "Flat" }],
+      extra: [{ other: [] }],
+    });
+  });
+
+  it("writes the union's elements once after a read", async () => {
+    const { generated } = await generateModel(SKETCH);
+    const value = generated.fn("parseSketch")(SKETCH_XML, adapter);
+    expect(generated.fn("buildSketch")(value, adapter)).toBe(SKETCH_XML);
+  });
+
+  it("matches the union's element by namespace", async () => {
+    const parsePlan = (await generateModel(PLAN)).generated.fn("parsePlan");
+    expect(
+      parsePlan(
+        `<a:plan xmlns:a="urn:p" xmlns:xsi="${XSI}"><a:shape xsi:type="a:Straight"/><shape/><a:other/></a:plan>`,
+        adapter,
+      ),
+    ).toEqual({
+      shape: { type: "Straight" },
+      // <shape> in no namespace is not the union's element.
+      extra: [{ shape: [] }, { "a:other": [], ":@": { "@_xmlns:a": "urn:p" } }],
+    });
+  });
+});
+
 describe("@xmlAny content from other namespaces", () => {
   // Neither type has an @xmlAnyAttribute property, so nothing else carries declarations along.
   const ENVELOPE = `
