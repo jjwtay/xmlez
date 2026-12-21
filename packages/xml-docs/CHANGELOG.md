@@ -1,5 +1,43 @@
 # @xmlez/xml-docs
 
+## 0.5.0
+
+### Minor Changes
+
+- af6e3cb: Generated parse functions take read options, the first of which reads booleans in any capitalisation.
+
+  - `@xmlez/adapter`: the new `XmlReadOptions` type, with one option so far. `booleans: "ignoreCase"` reads other capitalisations of `true` and `false`, such as `True` and `TRUE`; the default, `"exact"`, reads `true`, `false`, `1` and `0` as before. Other words, such as `yes`, are errors with either.
+  - `@xmlez/xml-docs`: a generated `parse<Type>` function takes the options as an optional third argument, `parseKml(xml, adapter, { booleans: "ignoreCase" })`. Without it nothing changes. The options change what is read, not what is written: build functions are as before and write `true` and `false`. Generated modules now import the `XmlReadOptions` type from the adapter module, so a module named with `--adapter-module` or `adapterModule` must export it. Regenerate parsers to get the argument.
+  - `@xmlez/xsd`: the schema parser is regenerated, so `parseSchema` takes the same options.
+
+- b6b11e2: Generated parsers can read an empty number, boolean or enumeration as absent, with the `emptyScalars` read option.
+
+  - `@xmlez/adapter`: `XmlReadOptions` gains `emptyScalars`, `"error"` (the default) or `"absent"`.
+  - `@xmlez/xml-docs`: with `parseKml(xml, adapter, { emptyScalars: "absent" })`, an element, attribute or `@xmlText` value of a number, boolean or enumeration type that has no text, or only spaces, tabs and line breaks, is read as if it were not there. `<drawOrder/>` used to throw `expected a number, got ""`. An optional one is left out of the result, a required one is a `missing required value` error, and in a repeated element or an `@xmlList` the empty occurrences are left out. Strings, list values and enumerations that have an empty value are not affected, and `xsi:nil="true"` is still read as `null`. Without the option nothing changes. Regenerate parsers to get the option.
+  - `@xmlez/xsd`: the schema parser is regenerated, so `parseSchema` takes the same option.
+
+- ab3b7e6: Generated parsers can read one namespace as another, with the `namespaceAliases` read option.
+
+  - `@xmlez/adapter`: `XmlReadOptions` gains `namespaceAliases`, an object whose keys are namespaces read as the namespace that is their value.
+  - `@xmlez/xml-docs`: `parseKml(xml, adapter, { namespaceAliases: { "http://earth.google.com/kml/2.1": "http://www.opengis.net/kml/2.2" } })` reads a document in the older namespace, which used to fail with `expected root`. An alias covers element names, prefixed attribute names and the type named by `xsi:type`. The key `""` stands for names in no namespace, so a document with no namespace declaration can be read; it does not cover attributes without a prefix. A value of `""` is not allowed, and the parse function throws a `TypeError` before it reads the document. Aliases are not chained. Raw `@xmlAny` content and `@xmlAnyAttribute` entries are kept as written, with the namespaces the document declared, and build functions write the namespaces of the types as before. Regenerate parsers to get the option.
+  - `@xmlez/xsd`: the schema parser is regenerated, so `parseSchema` takes the same option.
+
+### Patch Changes
+
+- 3151953: Generated parsers read a boolean that has white space around it.
+
+  - `@xmlez/xml-docs`: a boolean element, attribute or text with spaces, tabs or line breaks around the value is read, as `xs:boolean` allows: `<visibility> 1 </visibility>`, or `true` on a line of its own, used to throw `expected a boolean`. Only the white space XML Schema collapses is ignored (space, tab, line feed and carriage return), so a no-break space around the value is still an error. Numbers and the `xsi:nil` and `xsi:type` values are read as before. Regenerate parsers to get the fix.
+  - `@xmlez/xsd`: the schema parser is regenerated, so boolean attributes such as `mixed=" true "` are read in the same way.
+
+- dd200c0: An element read through an `xsi:type` union is no longer also kept in the type's `@xmlAny` property.
+
+  A type with both a property that is a union chosen by `xsi:type` and an `@xmlAny` property read the union's element twice: as the typed value, and once more as raw content. A build then wrote the element twice, so a document that was read and built again gained a copy of it. Parsed values change: the `@xmlAny` property no longer holds those elements. Regenerate parsers to get the fix.
+
+- Updated dependencies [af6e3cb]
+- Updated dependencies [b6b11e2]
+- Updated dependencies [ab3b7e6]
+  - @xmlez/adapter@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

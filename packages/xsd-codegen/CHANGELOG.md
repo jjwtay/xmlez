@@ -1,5 +1,17 @@
 # @xmlez/xsd-codegen
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [3151953]
+- Updated dependencies [af6e3cb]
+- Updated dependencies [b6b11e2]
+- Updated dependencies [ab3b7e6]
+  - @xmlez/xsd@0.5.0
+  - @xmlez/adapter@0.5.0
+  - @xmlez/adapter-fast-xml-parser@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
