@@ -1,5 +1,13 @@
 # @xmlez/xsd
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [d12fede]
+  - @xmlez/adapter@0.5.1
+  - @xmlez/xml-docs@0.5.1
+
 ## 0.5.0
 
 ### Minor Changes
