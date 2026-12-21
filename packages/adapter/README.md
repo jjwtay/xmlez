@@ -99,6 +99,10 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
 - `emptyScalars`: `"error"` (the default) throws for an empty number, boolean
   or enumeration, such as `<year/>`. `"absent"` reads it as if it were not
   there. See [Empty values](../xml-docs#empty-values).
+- `preferElements`: the elements to keep, such as `["{urn:a}mode"]`, when a
+  document has more than one element of a union where at most one is expected.
+  The default, `[]`, makes that an error. See
+  [Preferred elements](../xml-docs#preferred-elements).
 
 ## Helpers
 

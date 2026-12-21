@@ -119,6 +119,7 @@ parseKml(xml, adapter, {
 | `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).          |
 | `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
 | `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                             |
+| `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                      |
 
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
@@ -196,6 +197,37 @@ parseKml(`<kml>…<drawOrder/><visibility> </visibility>…</kml>`, adapter, {
   `"" | "auto"`.
 
 The rule is for the whole document, not for one property.
+
+### Preferred elements
+
+A union property that is not an array reads at most one element (see
+[Unions of elements](#unions-of-elements)), so a document that has two of them
+is an error. Real KML files have both `<altitudeMode>` and
+`<gx:altitudeMode>`, for example. `preferElements` lists the elements to keep:
+
+```ts
+parseKml(xml, adapter, {
+  preferElements: ["{http://www.opengis.net/kml/2.2}altitudeMode"],
+});
+```
+
+- When exactly one of the elements found is listed, it is read. The others are
+  left out: they are not read, so an invalid value in them is not an error, not
+  reported, and not written back.
+- Otherwise it is still an error: when none of them is listed, when several
+  are, or when a listed one occurs twice.
+- A name is the one the type has, `{namespace-uri}name`, or `name` when it has
+  no namespace. With `namespaceAliases`, an element in the old namespace is
+  found by its name in the new one.
+- It is an error too when the listed element is empty and is read as absent
+  with `emptyScalars: "absent"`, so that the other value is not lost for
+  nothing. An empty string is a value: a listed element whose text is a string
+  or optional is kept when it is empty.
+- Only unions are covered. An element that occurs twice where a property reads
+  one is still an error.
+
+List only elements whose alternatives can be lost. Where the elements of a
+union are content, such as the geometries of a placemark, an error is better.
 
 ## Tags
 

@@ -427,6 +427,9 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
 }`,
   },
   {
+    // With more than one element, the read option preferElements can single
+    // one out. If that one is empty and reads as absent, it is still an error:
+    // the values of the others are not dropped for nothing.
     name: "oneOf",
     code: `function oneOf<T>(
   element: XmlElement,
@@ -437,20 +440,25 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
 ): T | undefined {
   const names = Object.keys(readers);
   const found = childElements(element, scope, names, options);
-  if (found.length > 1) {
-    return fail(
-      path,
-      "expected at most one of " +
-        names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
-        ", found " +
-        found.length,
-    );
-  }
-  const [first] = found;
+  const preferred =
+    found.length > 1
+      ? found.filter((child) => options.preferElements?.includes(child.name) === true)
+      : found;
+  const [first] = preferred;
   const read = first === undefined ? undefined : readers[first.name];
-  return first === undefined || read === undefined
-    ? undefined
-    : read(first.element, path + "/" + localName(first.name), first.scope, options);
+  const value =
+    first === undefined || read === undefined || preferred.length > 1
+      ? undefined
+      : read(first.element, path + "/" + localName(first.name), first.scope, options);
+  return found.length > 1 && value === undefined
+    ? fail(
+        path,
+        "expected at most one of " +
+          names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
+          ", found " +
+          found.length,
+      )
+    : value;
 }`,
   },
   {

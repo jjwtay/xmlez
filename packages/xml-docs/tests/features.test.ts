@@ -524,6 +524,179 @@ export interface Para {
 
 const PARA_XML = `<p id="1">Hello <b>bold</b> and <a href="x">link</a>.</p>`;
 
+const ABSENT = { emptyScalars: "absent" };
+
+const PREFER_SOURCE = `
+import type { XmlNode } from "@xmlez/adapter";
+
+/**
+ * @xmlRoot view
+ * @xmlNamespace urn:kml kml
+ */
+export interface View {
+  mode?: Mode | GxMode;
+  shape?: Dot | Line;
+  single?: number;
+  /** @xmlAny */
+  rest?: XmlNode[];
+}
+
+/**
+ * @xmlRoot strict
+ * @xmlNamespace urn:kml kml
+ */
+export interface StrictView {
+  mode: Mode | GxMode;
+}
+
+/**
+ * @xmlRoot views
+ * @xmlNamespace urn:kml kml
+ */
+export interface Views {
+  modes: (Mode | GxMode)[];
+}
+
+/** @xmlNamespace urn:kml kml */
+export interface Mode {
+  /** @xmlKind */
+  kind: "mode";
+  /** @xmlText */
+  value: "ground" | "absolute";
+}
+
+/** @xmlNamespace urn:gx gx */
+export interface GxMode {
+  /** @xmlKind mode */
+  kind: "gx:mode";
+  /** @xmlText */
+  value: "sea";
+}
+
+export interface Dot {
+  /** @xmlKind */
+  kind: "dot";
+  /** @xmlText */
+  value: string;
+}
+
+export interface Line {
+  /** @xmlKind */
+  kind: "line";
+}
+`;
+
+function viewXml(content: string, root = "view", uri = "urn:kml"): string {
+  return `<${root} xmlns="${uri}" xmlns:gx="urn:gx">${content}</${root}>`;
+}
+
+describe("preferElements", () => {
+  const KML_MODE = { preferElements: ["{urn:kml}mode"] };
+  const GX_MODE = { preferElements: ["{urn:gx}mode"] };
+  const BOTH = `<mode>ground</mode><gx:mode>sea</gx:mode>`;
+  const TOO_MANY = "expected at most one of <{urn:kml}mode>, <{urn:gx}mode>, found";
+
+  it("is an error by default", async () => {
+    const { project, generated } = await generateModel(PREFER_SOURCE);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseView = generated.fn("parseView");
+    for (const options of [undefined, {}, { preferElements: [] }]) {
+      expect(() => parseView(viewXml(BOTH), adapter, options)).toThrow(`/view: ${TOO_MANY} 2`);
+    }
+  });
+
+  it("keeps the listed element, in either order, and leaves the other out", async () => {
+    const { generated } = await generateModel(PREFER_SOURCE);
+    const parseView = generated.fn("parseView");
+    const kml = { mode: { kind: "mode", value: "ground" } };
+    const gx = { mode: { kind: "gx:mode", value: "sea" } };
+    const reversed = `<gx:mode>sea</gx:mode><mode>ground</mode>`;
+    expect(parseView(viewXml(BOTH), adapter, KML_MODE)).toEqual(kml);
+    expect(parseView(viewXml(reversed), adapter, KML_MODE)).toEqual(kml);
+    expect(parseView(viewXml(BOTH), adapter, GX_MODE)).toEqual(gx);
+    expect(generated.fn("parseStrictView")(viewXml(BOTH, "strict"), adapter, KML_MODE)).toEqual(
+      kml,
+    );
+  });
+
+  it("reads one element as without the option, listed or not", async () => {
+    const parseView = (await generateModel(PREFER_SOURCE)).generated.fn("parseView");
+    expect(parseView(viewXml(`<gx:mode>sea</gx:mode>`), adapter, KML_MODE)).toEqual({
+      mode: { kind: "gx:mode", value: "sea" },
+    });
+    expect(parseView(viewXml(""), adapter, KML_MODE)).toEqual({});
+  });
+
+  it("finds the listed element under an aliased namespace", async () => {
+    const parseView = (await generateModel(PREFER_SOURCE)).generated.fn("parseView");
+    expect(
+      parseView(viewXml(BOTH, "view", "urn:old"), adapter, {
+        ...KML_MODE,
+        namespaceAliases: { "urn:old": "urn:kml" },
+      }),
+    ).toEqual({ mode: { kind: "mode", value: "ground" } });
+  });
+
+  it("is still an error when the list does not single one out", async () => {
+    const parseView = (await generateModel(PREFER_SOURCE)).generated.fn("parseView");
+    expect(() =>
+      parseView(viewXml(BOTH), adapter, { preferElements: ["{urn:kml}mode", "{urn:gx}mode"] }),
+    ).toThrow(`${TOO_MANY} 2`);
+    expect(() =>
+      parseView(viewXml(`<mode>ground</mode><mode>absolute</mode>`), adapter, KML_MODE),
+    ).toThrow(`${TOO_MANY} 2`);
+    expect(() => parseView(viewXml(`<mode>ground</mode>${BOTH}`), adapter, KML_MODE)).toThrow(
+      `${TOO_MANY} 3`,
+    );
+    expect(() => parseView(viewXml(`${BOTH}<dot/><line/>`), adapter, KML_MODE)).toThrow(
+      /at most one of <.*dot>, <.*line>, found 2/,
+    );
+  });
+
+  it("does not cover an element that occurs twice as a single property", async () => {
+    const parseView = (await generateModel(PREFER_SOURCE)).generated.fn("parseView");
+    expect(() =>
+      parseView(viewXml(`<single>1</single><single>2</single>`), adapter, {
+        preferElements: ["{urn:kml}single"],
+      }),
+    ).toThrow("expected at most one <single>, found 2");
+  });
+
+  it("does not affect a repeated union", async () => {
+    const parseViews = (await generateModel(PREFER_SOURCE)).generated.fn("parseViews");
+    expect(parseViews(viewXml(BOTH, "views"), adapter, KML_MODE)).toEqual({
+      modes: [
+        { kind: "mode", value: "ground" },
+        { kind: "gx:mode", value: "sea" },
+      ],
+    });
+  });
+
+  it("is an error when the listed element is empty, so that no value is lost", async () => {
+    const { generated } = await generateModel(PREFER_SOURCE);
+    const parseView = generated.fn("parseView");
+    const xml = `<mode/><gx:mode>sea</gx:mode>`;
+    expect(() => parseView(viewXml(xml), adapter, { ...KML_MODE, ...ABSENT })).toThrow(
+      `/view: ${TOO_MANY} 2`,
+    );
+    expect(() => parseView(viewXml(xml), adapter, KML_MODE)).toThrow(XmlDataError);
+    expect(() =>
+      generated.fn("parseStrictView")(viewXml(xml, "strict"), adapter, { ...KML_MODE, ...ABSENT }),
+    ).toThrow(XmlDataError);
+  });
+
+  it("does not read the element it leaves out", async () => {
+    const parseView = (await generateModel(PREFER_SOURCE)).generated.fn("parseView");
+    const kml = { mode: { kind: "mode", value: "ground" } };
+    for (const other of [`<gx:mode/>`, `<gx:mode>bogus</gx:mode>`]) {
+      expect(parseView(viewXml(`<mode>ground</mode>${other}`), adapter, KML_MODE)).toEqual(kml);
+      expect(
+        parseView(viewXml(`<mode>ground</mode>${other}`), adapter, { ...KML_MODE, ...ABSENT }),
+      ).toEqual(kml);
+    }
+  });
+});
+
 describe("mixed content", () => {
   it("reads text and elements in document order", async () => {
     const { project, generated } = await generateModel(MIXED_CONTENT);
@@ -1543,8 +1716,6 @@ export interface Strict {
   group: number[];
 }
 `;
-
-const ABSENT = { emptyScalars: "absent" };
 
 describe("emptyScalars", () => {
   it.each([

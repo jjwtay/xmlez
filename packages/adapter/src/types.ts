@@ -113,4 +113,26 @@ export interface XmlReadOptions {
    * @defaultValue `"error"`
    */
   readonly emptyScalars?: "error" | "absent";
+  /**
+   * Elements to keep when a document has more than one element of a union
+   * where at most one is expected. When exactly one of the elements found is
+   * listed, it is read and the others are left out, without being read or
+   * reported. Otherwise it is an error, as it is when the listed element is an
+   * empty one that `emptyScalars` reads as absent.
+   *
+   * An element is given by the name its type has: `{namespace-uri}name`, or
+   * `name` when it has no namespace. An element in a namespace that
+   * `namespaceAliases` reads as that one is found too.
+   *
+   * @defaultValue `[]`
+   *
+   * @example
+   * ```ts
+   * // Reads <altitudeMode> when there is a <gx:altitudeMode> beside it.
+   * const kml = parseKml(xml, adapter, {
+   *   preferElements: ["{http://www.opengis.net/kml/2.2}altitudeMode"],
+   * });
+   * ```
+   */
+  readonly preferElements?: readonly string[];
 }
