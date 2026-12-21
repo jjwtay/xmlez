@@ -64,7 +64,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           entries.push(`    ${key(field.property)}: ${JSON.stringify(field.value)},`);
           return;
         }
-        expression = `xsiTypeOf(element, scope) === ${JSON.stringify(readName(field.namespace, field.value))} ? ${JSON.stringify(field.value)} : undefined`;
+        expression = `xsiTypeOf(element, scope, options) === ${JSON.stringify(readName(field.namespace, field.value))} ? ${JSON.stringify(field.value)} : undefined`;
         break;
       case "typed": {
         const union = field.members.map((member) => context.typeRef(member.typeName)).join(" | ");
@@ -94,7 +94,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         break;
       case "anyAttribute":
         expression = qualifiedAttributes
-          ? `otherQualifiedAttributes(element, scope, ${JSON.stringify(declaredAttributes)})`
+          ? `otherQualifiedAttributes(element, scope, ${JSON.stringify(declaredAttributes)}, options)`
           : `otherAttributes(element, ${JSON.stringify(declaredAttributes)})`;
         present = `Object.keys(${variable}).length === 0`;
         break;
@@ -104,7 +104,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           : `${scalarReader(field.type)}(textOf(element), path, options)`;
         break;
       case "any":
-        expression = `rawChildren(element, scope, ${JSON.stringify(consumed)}, ${String(!hasText)})`;
+        expression = `rawChildren(element, scope, ${JSON.stringify(consumed)}, ${String(!hasText)}, options)`;
         present = `${variable}.length === 0`;
         break;
       case "element": {

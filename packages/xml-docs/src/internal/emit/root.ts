@@ -23,7 +23,7 @@ export function emitRoot(
     "  adapter: XmlAdapter,",
     "  options: XmlReadOptions = {},",
     `): ${typeRef} {`,
-    `  return rootOf(adapter.parse(xml), ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name}, options);`,
+    `  return rootOf(xml, adapter, ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name}, options);`,
     "}",
     "",
     `/** Builds a \`<${writeName(type.namespace, rootName)}>\` document. */`,

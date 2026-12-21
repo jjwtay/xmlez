@@ -1239,6 +1239,238 @@ export const result = parseSwitches("", adapter, { booleans: "loose" });
   });
 });
 
+const ATLAS = `
+import type { XmlNode } from "@xmlez/adapter";
+
+/**
+ * @xmlRoot atlas
+ * @xmlNamespace urn:new n
+ */
+export interface Atlas {
+  /** @xmlAttribute */
+  version?: string;
+  /**
+   * @xmlAttribute rank
+   * @xmlNamespace urn:new n
+   */
+  rank?: number;
+  place?: Place[];
+  /** @xmlAny */
+  extra?: XmlNode[];
+  /** @xmlAnyAttribute */
+  other?: Record<string, string>;
+}
+
+/**
+ * @xmlRoot sketch
+ * @xmlNamespace urn:new n
+ */
+export interface Sketch {
+  shape?: Round | Flat;
+}
+
+/** @xmlNamespace urn:new n */
+export interface Place {
+  /** @xmlAttribute */
+  id: string;
+  name?: string;
+  sealed?: boolean | null;
+}
+
+/** @xmlNamespace urn:new n */
+export interface Round {
+  /** @xmlType */
+  type?: "Round";
+}
+
+/** @xmlNamespace urn:new n */
+export interface Flat {
+  /** @xmlType */
+  type: "Flat";
+}
+`;
+
+const OLD_TO_NEW = { namespaceAliases: { "urn:old": "urn:new" } };
+
+describe("namespaceAliases", () => {
+  it("is off without the option", async () => {
+    const parseAtlas = (await generateModel(ATLAS)).generated.fn("parseAtlas");
+    expect(() => parseAtlas(`<atlas xmlns="urn:old"/>`, adapter)).toThrow(
+      "/: expected root <{urn:new}atlas>, got <atlas>",
+    );
+    expect(() => parseAtlas(`<atlas xmlns="urn:old"/>`, adapter, {})).toThrow("expected root");
+    expect(() => parseAtlas(`<atlas xmlns="urn:old"/>`, adapter, { namespaceAliases: {} })).toThrow(
+      "expected root",
+    );
+  });
+
+  it("reads the root and nested elements of an aliased namespace", async () => {
+    const { project, generated } = await generateModel(ATLAS);
+    expect(project.typeErrors(["model.ts", "out.xml.ts"])).toEqual([]);
+    const parseAtlas = generated.fn("parseAtlas");
+    const value = {
+      version: "1",
+      place: [{ id: "a", name: "A" }, { id: "b" }],
+    };
+    expect(
+      parseAtlas(
+        `<atlas xmlns="urn:old" version="1"><place id="a"><name>A</name></place><place id="b"/></atlas>`,
+        adapter,
+        OLD_TO_NEW,
+      ),
+    ).toEqual({ ...value, other: { xmlns: "urn:old" } });
+    expect(
+      parseAtlas(
+        `<o:atlas xmlns:o="urn:old" version="1"><o:place id="a"><o:name>A</o:name></o:place><o:place id="b"/></o:atlas>`,
+        adapter,
+        OLD_TO_NEW,
+      ),
+    ).toEqual({ ...value, other: { "xmlns:o": "urn:old" } });
+  });
+
+  it("still reads the namespace of the types, and both in one document", async () => {
+    const parseAtlas = (await generateModel(ATLAS)).generated.fn("parseAtlas");
+    expect(
+      parseAtlas(
+        `<n:atlas xmlns:n="urn:new" xmlns:o="urn:old"><o:place id="a"/><n:place id="b"/></n:atlas>`,
+        adapter,
+        OLD_TO_NEW,
+      ),
+    ).toMatchObject({ place: [{ id: "a" }, { id: "b" }] });
+  });
+
+  it("applies to a declaration made on a nested element", async () => {
+    const parseAtlas = (await generateModel(ATLAS)).generated.fn("parseAtlas");
+    expect(
+      parseAtlas(
+        `<n:atlas xmlns:n="urn:new"><place xmlns="urn:old" id="a"><name>A</name></place><n:place id="b"><x:name xmlns:x="urn:old">B</x:name></n:place></n:atlas>`,
+        adapter,
+        OLD_TO_NEW,
+      ),
+    ).toMatchObject({
+      place: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+    });
+  });
+
+  it("applies to prefixed attributes, xsi:type and xsi:nil", async () => {
+    const { generated } = await generateModel(ATLAS);
+    const options = { namespaceAliases: { "urn:old": "urn:new", "urn:old-xsi": XSI } };
+    expect(
+      generated.fn("parseAtlas")(
+        `<o:atlas xmlns:o="urn:old" xmlns:i="urn:old-xsi" o:rank="2"><o:place id="a"><o:sealed i:nil="true"/></o:place></o:atlas>`,
+        adapter,
+        options,
+      ),
+    ).toEqual({
+      rank: 2,
+      place: [{ id: "a", sealed: null }],
+      other: { "xmlns:o": "urn:old", "xmlns:i": "urn:old-xsi" },
+    });
+    const parseSketch = generated.fn("parseSketch");
+    const sketch = `<o:sketch xmlns:o="urn:old" xmlns:i="urn:old-xsi"><o:shape i:type="o:Flat"/></o:sketch>`;
+    expect(parseSketch(sketch, adapter, options)).toEqual({ shape: { type: "Flat" } });
+    // The element is read, but its xsi:type is in a namespace that is not aliased.
+    expect(parseSketch(sketch, adapter, OLD_TO_NEW)).toEqual({ shape: {} });
+    expect(() =>
+      parseSketch(sketch, adapter, { namespaceAliases: { "urn:old-xsi": XSI } }),
+    ).toThrow("expected root");
+  });
+
+  it("leaves raw content and other attributes as written, with the namespaces the document declared", async () => {
+    const parseAtlas = (await generateModel(ATLAS)).generated.fn("parseAtlas");
+    expect(
+      parseAtlas(
+        `<o:atlas xmlns:o="urn:old" o:extra="e"><o:place id="a"/><o:unknown o:x="1"><o:place id="raw"/></o:unknown></o:atlas>`,
+        adapter,
+        OLD_TO_NEW,
+      ),
+    ).toEqual({
+      place: [{ id: "a" }],
+      extra: [
+        {
+          "o:unknown": [{ "o:place": [], ":@": { "@_id": "raw" } }],
+          ":@": { "@_xmlns:o": "urn:old", "@_o:x": "1" },
+        },
+      ],
+      other: { "xmlns:o": "urn:old", "o:extra": "e" },
+    });
+  });
+
+  it('reads names in no namespace through the key "", but not unprefixed attributes', async () => {
+    const { generated } = await generateModel(ATLAS);
+    const parseAtlas = generated.fn("parseAtlas");
+    const options = { namespaceAliases: { "": "urn:new" } };
+    expect(() => parseAtlas(`<atlas/>`, adapter)).toThrow(
+      "/: expected root <{urn:new}atlas>, got <atlas>",
+    );
+    expect(
+      parseAtlas(
+        `<atlas version="1" rank="9"><place id="a"><name>A</name></place></atlas>`,
+        adapter,
+        options,
+      ),
+    ).toEqual({
+      version: "1",
+      place: [{ id: "a", name: "A" }],
+      // rank is in no namespace, so it is not the rank of urn:new.
+      other: { rank: "9" },
+    });
+    expect(
+      generated.fn("parseSketch")(
+        `<sketch xmlns:xsi="${XSI}"><shape xsi:type="Flat"/></sketch>`,
+        adapter,
+        options,
+      ),
+    ).toEqual({ shape: { type: "Flat" } });
+    // The key "" is for names in no namespace, not for those of another one.
+    expect(() => parseAtlas(`<atlas xmlns="urn:old"/>`, adapter, options)).toThrow("expected root");
+    // Nor for a prefix that has no declaration.
+    expect(parseAtlas(`<atlas><u:place id="a"/></atlas>`, adapter, options)).toEqual({
+      extra: [{ "u:place": [], ":@": { "@_id": "a" } }],
+    });
+  });
+
+  it("does not chain aliases", async () => {
+    const parseAtlas = (await generateModel(ATLAS)).generated.fn("parseAtlas");
+    const options = { namespaceAliases: { "urn:older": "urn:old", "urn:old": "urn:new" } };
+    expect(parseAtlas(`<atlas xmlns="urn:old"/>`, adapter, options)).toEqual({
+      other: { xmlns: "urn:old" },
+    });
+    expect(() => parseAtlas(`<atlas xmlns="urn:older"/>`, adapter, options)).toThrow(
+      "/: expected root <{urn:new}atlas>, got <atlas>",
+    );
+  });
+
+  it("rejects an alias to no namespace before it reads the document", async () => {
+    const parseAtlas = (await generateModel(ATLAS)).generated.fn("parseAtlas");
+    const parse = (): unknown =>
+      parseAtlas(`<not well-formed`, adapter, {
+        namespaceAliases: { "urn:old": "urn:new", "urn:other": "" },
+      });
+    expect(parse).toThrow(TypeError);
+    expect(parse).toThrow(
+      'Invalid read options: namespaceAliases reads "urn:other" as "", and a namespace cannot be read as no namespace',
+    );
+    expect(parse).not.toThrow(XmlDataError);
+  });
+
+  it("does not change what is written", async () => {
+    const { generated } = await generateModel(ATLAS);
+    const value = generated.fn("parseAtlas")(
+      `<o:atlas xmlns:o="urn:old" o:rank="2"><o:place id="a"/></o:atlas>`,
+      adapter,
+      OLD_TO_NEW,
+    );
+    expect(generated.fn("buildAtlas")({ rank: 2, place: [{ id: "a" }] }, adapter)).toBe(
+      `<n:atlas xmlns:n="urn:new" xmlns:xsi="${XSI}" n:rank="2"><n:place id="a"/></n:atlas>`,
+    );
+    expect(value).toEqual({ rank: 2, place: [{ id: "a" }], other: { "xmlns:o": "urn:old" } });
+  });
+});
+
 describe("@xmlAny", () => {
   it("collects only the children that no other property reads", async () => {
     const { generated } = await generateModel(`
