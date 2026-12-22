@@ -156,6 +156,7 @@ describe("XmlReadOptions", () => {
       readonly inexactIntegers?: "error" | "round";
       readonly preferElements?: readonly string[];
       readonly onReport?: (report: XmlReadReport) => void;
+      readonly errors?: "throw" | "report";
     }>();
     expectTypeOf<{}>().toExtend<XmlReadOptions>();
   });
@@ -164,7 +165,14 @@ describe("XmlReadOptions", () => {
 describe("XmlReadReport", () => {
   it("has the known reasons, and allows for new ones", () => {
     expectTypeOf<XmlReadReportReason>().toEqualTypeOf<
-      "unknownElement" | "unknownAttribute" | "unknownText" | "emptyValue" | "notPreferred"
+      | "unknownElement"
+      | "unknownAttribute"
+      | "unknownText"
+      | "emptyValue"
+      | "notPreferred"
+      | "invalid"
+      | "tooMany"
+      | "defaultUsed"
     >();
     expectTypeOf<XmlReadReportReason>().toExtend<XmlReadReport["reason"]>();
     expectTypeOf<"aLaterReason">().toExtend<XmlReadReport["reason"]>();
@@ -176,6 +184,7 @@ describe("XmlReadReport", () => {
       readonly path: string;
       readonly name?: string;
       readonly message: string;
+      readonly error?: XmlDataError;
     }>();
   });
 });

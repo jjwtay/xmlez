@@ -165,6 +165,10 @@ parseLibrary(xml, fastXmlParserAdapter, {
 });
 ```
 
+To read a document that has errors, add `errors: "report"`. What cannot be read
+is then left out and reported, instead of rejecting the document. See
+[Documents with errors](/packages/xml-docs#documents-with-errors).
+
 ## 5. Keep it up to date
 
 Both generators have `--check`, which exits with 1 instead of writing when

@@ -231,6 +231,27 @@ function changedAt(
   return copy(root);
 }
 
+/** Changes that make most elements unreadable. */
+const DAMAGES: readonly ((element: XmlElement) => XmlElement)[] = [
+  (element) => createElement(getTagName(element), getAttributes(element), [createText("damaged")]),
+  (element) => createElement(getTagName(element), getAttributes(element), []),
+  (element) =>
+    createElement(getTagName(element), getAttributes(element), [
+      ...getChildren(element),
+      ...getChildren(element),
+    ]),
+];
+
+/** The result, or `undefined` for a document that does not match the types. */
+function resultOf(read: () => unknown): unknown {
+  try {
+    return read();
+  } catch (error) {
+    expect(error).toBeInstanceOf(XmlDataError);
+    return undefined;
+  }
+}
+
 /** What the parser reports for a document, which it must read the same without a callback. */
 function reportsOf(
   kmlModule: LoadedModule,
@@ -327,6 +348,34 @@ describe("KML files from other projects", () => {
       expect(reported).toBeGreaterThan(0);
     });
   });
+
+  it.each(kmlFiles(FILES_URL).filter((name) => name.startsWith("togeojson")))(
+    "reads what it can of %s when it is damaged",
+    async (name) => {
+      const parseKml = kmlModule.fn("parseKml");
+      const [root] = adapter.parse(await readFile(new URL(name, FILES_URL), "utf8"));
+      let damaged = 0;
+      for (let position = 1; position < countElements(root); position += 1) {
+        for (const damage of DAMAGES) {
+          const tree = { ...adapter, parse: () => [changedAt(root, position, damage)] };
+          const strict = resultOf(() => parseKml("", tree));
+          const reports: XmlReadReport[] = [];
+          const onReport = (report: XmlReadReport): number => reports.push(report);
+          const kml = parseKml("", tree, { errors: "report", onReport });
+          if (strict === undefined) {
+            damaged += 1;
+            expect(reports.some(({ error }) => error instanceof XmlDataError)).toBe(true);
+          } else {
+            expect(JSON.stringify(kml) === JSON.stringify(strict)).toBe(true);
+          }
+          // The result fits the types: it is written, and read without the option.
+          const again = parseKml(kmlModule.fn("buildKml")(kml, adapter), adapter);
+          expect(JSON.stringify(again) === JSON.stringify(kml)).toBe(true);
+        }
+      }
+      expect(damaged).toBeGreaterThan(0);
+    },
+  );
 
   it.each(kmlFiles(INVALID_URL))("rejects invalid/%s, naming the place", async (name) => {
     const xml = await readFile(new URL(name, INVALID_URL), "utf8");

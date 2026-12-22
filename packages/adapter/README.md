@@ -109,6 +109,9 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
 - `onReport`: called with an `XmlReadReport` for what the document has and the
   result does not, such as an unknown element. See
   [Reports](../xml-docs#reports).
+- `errors`: `"throw"` (the default) rejects a document that does not match the
+  types. `"report"` leaves out what cannot be read, tells `onReport`, and reads
+  on. See [Documents with errors](../xml-docs#documents-with-errors).
 
 ## Write options
 

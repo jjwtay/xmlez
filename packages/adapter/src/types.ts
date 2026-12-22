@@ -8,6 +8,8 @@
  * ```
  */
 
+import type { XmlDataError } from "./internal/errors.js";
+
 /** Attribute values keyed by `@_` + qualified name, in document order. */
 export type XmlAttributes = Readonly<Record<`@_${string}`, string>>;
 
@@ -169,6 +171,38 @@ export interface XmlReadOptions {
    * ```
    */
   readonly onReport?: (report: XmlReadReport) => void;
+  /**
+   * What happens to content that does not match the types. `"throw"` rejects
+   * the document with an {@link XmlDataError}. `"report"` leaves the content
+   * out, tells `onReport`, and reads on:
+   *
+   * - A value that cannot be read is left out. A list of values, such as
+   *   `1 two 3`, is left out as a whole.
+   * - Where one element is expected and there are more, the first that can be
+   *   read is kept, with those of `preferElements` before the others.
+   * - A required attribute or element that is missing or cannot be read gets
+   *   the value of its `@default` tag. Without one, the object that needs it is
+   *   left out, and at the root the document is rejected after all.
+   *
+   * What is returned always matches the types. An optional value never gets its
+   * default, and neither does the text of an element. A document that is not
+   * well-formed is rejected with either.
+   *
+   * `"report"` needs `onReport`: without it, the parse function throws a
+   * `TypeError` before it reads the document. The reports from inside an
+   * element come when that element is kept, so most of them come late.
+   *
+   * @defaultValue `"throw"`
+   *
+   * @example
+   * ```ts
+   * const kml = parseKml(xml, adapter, {
+   *   errors: "report",
+   *   onReport: ({ path, message }) => console.warn(`${path}: ${message}`),
+   * });
+   * ```
+   */
+  readonly errors?: "throw" | "report";
 }
 
 /**
@@ -182,17 +216,26 @@ export interface XmlReadOptions {
  *   because of `emptyScalars: "absent"`.
  * - `"notPreferred"`: an element was left out because `preferElements` has
  *   another one.
+ * - `"invalid"`: something was left out because it, or something required in
+ *   it, cannot be read. Only with `errors: "report"`, as the next two.
+ * - `"tooMany"`: an element was left out because one before it was read, and
+ *   the type has one.
+ * - `"defaultUsed"`: a required value is missing or cannot be read, and is the
+ *   one of its `@default` tag.
  */
 export type XmlReadReportReason =
   | "unknownElement"
   | "unknownAttribute"
   | "unknownText"
   | "emptyValue"
-  | "notPreferred";
+  | "notPreferred"
+  | "invalid"
+  | "tooMany"
+  | "defaultUsed";
 
 /**
- * Something that a document has and the result of a generated parse function
- * does not, as given to the read option `onReport` of {@link XmlReadOptions}.
+ * Something in which a document and the result of a generated parse function
+ * differ, as given to the read option `onReport` of {@link XmlReadOptions}.
  */
 export interface XmlReadReport {
   /**
@@ -216,6 +259,11 @@ export interface XmlReadReport {
   readonly name?: string;
   /** What happened, for people: `unknown element`. */
   readonly message: string;
+  /**
+   * The error that `errors: "report"` did not throw. Its path is where the
+   * problem is, which can be inside of what was left out.
+   */
+  readonly error?: XmlDataError;
 }
 
 /**

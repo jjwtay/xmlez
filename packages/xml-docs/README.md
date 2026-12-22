@@ -114,14 +114,15 @@ parseKml(xml, adapter, {
 });
 ```
 
-| Option             | Values                              | Meaning                                                                                                                                                                                |
-| ------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).          |
-| `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
-| `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                             |
-| `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).           |
-| `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                      |
-| `onReport`         | a function (default none)           | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                     |
+| Option             | Values                              | Meaning                                                                                                                                                                                             |
+| ------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).                       |
+| `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors.              |
+| `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                                          |
+| `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).                        |
+| `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                                   |
+| `onReport`         | a function (default none)           | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                                  |
+| `errors`           | `"throw"` (default), `"report"`     | What happens to content that does not match the types. `"throw"` rejects the document; `"report"` leaves the content out and tells `onReport`. See [Documents with errors](#documents-with-errors). |
 
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
@@ -246,13 +247,14 @@ parseKml(xml, adapter, {
 });
 ```
 
-| `reason`           | When                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `unknownElement`   | The type does not have the element there. It can be a known one in the wrong place. |
-| `unknownAttribute` | The type does not have the attribute there.                                         |
-| `unknownText`      | The element has text and its type has none.                                         |
-| `emptyValue`       | An element or attribute was left out by [`emptyScalars: "absent"`](#empty-values).  |
-| `notPreferred`     | An element was left out by [`preferElements`](#preferred-elements).                 |
+| `reason`                            | When                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------- |
+| `unknownElement`                    | The type does not have the element there. It can be a known one in the wrong place. |
+| `unknownAttribute`                  | The type does not have the attribute there.                                         |
+| `unknownText`                       | The element has text and its type has none.                                         |
+| `emptyValue`                        | An element or attribute was left out by [`emptyScalars: "absent"`](#empty-values).  |
+| `invalid`, `tooMany`, `defaultUsed` | Only with [`errors: "report"`](#documents-with-errors).                             |
+| `notPreferred`                      | An element was left out by [`preferElements`](#preferred-elements).                 |
 
 **Later versions can add reasons**, so handle one that you do not know as well,
 for example with the `default` of a `switch`.
@@ -275,6 +277,57 @@ for example with the `default` of a `switch`.
   parser.
 
 `onReport` does not change what is read, and does not keep the content.
+
+### Documents with errors
+
+One bad value rejects the whole document. With `errors: "report"`, a parse
+function leaves out what it cannot read, reports it, and reads on:
+
+```ts
+parseOrder(xml, adapter, {
+  errors: "report",
+  onReport: ({ path, message }) => console.warn(`${path}: ${message}`),
+});
+```
+
+What is returned always matches the types. For an `order` with a required `id`,
+an optional `note` and `gift` (a boolean), and `item` elements with a required
+`sku` and a required `count` that has `@default 1`:
+
+| In the document                               | Result            | `reason`      |
+| --------------------------------------------- | ----------------- | ------------- |
+| `<gift>yes</gift>`                            | no `gift`         | `invalid`     |
+| `<note>a</note><note>b</note>`                | `note: "a"`       | `tooMany`     |
+| `<item><sku>x</sku></item>`                   | `count: 1`        | `defaultUsed` |
+| `<item><sku>x</sku><count>two</count></item>` | `count: 1`        | `defaultUsed` |
+| `<item><count>2</count></item>`               | no such `item`    | `invalid`     |
+| `<order>` without `id`                        | an `XmlDataError` |               |
+
+- **A value that cannot be read** is left out. A list of values, such as
+  `1 two 3`, is left out as a whole, since a shorter list would be another value.
+- **More elements than one:** the first that can be read is kept, with those of
+  [`preferElements`](#preferred-elements) before the others.
+- **A required attribute or element** that is missing or cannot be read gets the
+  value of its `@default` tag. Without one, the object that needs it is left out.
+  If that object is required too, so is the one around it, and at the root the
+  document is rejected.
+- **An optional value never gets its default,** so that you can see that it was
+  not there. The `@default` of an `@xmlText` property is never used either: an
+  optional element would become its default.
+- **A `@default`** has to be JSON of the property's type, such as `1`, `"a"` or
+  `[1,2]`, as [`@xmlez/xsd-codegen`](../xsd-codegen) writes it. Others are
+  ignored, and so is `@const`.
+- **An element with an unknown `xsi:type`** is left out.
+- XML that is not well-formed is still an `XmlParseError`.
+
+In these reports, `path` is what was left out, and `error` is the `XmlDataError`
+that there would be without the option. Its own path can be further inside:
+`/order/item[0]/sku` for the `item` above. What is left out with an object has no
+report of its own.
+
+The option needs `onReport`, so that nothing is lost unnoticed: without it, the
+parse function throws a `TypeError`. The reports from inside an element come when
+that element is kept, so most of them come late.
 
 ## Write options
 

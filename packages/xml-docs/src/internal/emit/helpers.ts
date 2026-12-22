@@ -3,6 +3,7 @@
 import type { Helper } from "./context.js";
 import { DECLARATION_HELPERS } from "./declaration-helpers.js";
 import { PREFIX_HELPERS } from "./prefix-helpers.js";
+import { RECOVERY_HELPERS } from "./recovery-helpers.js";
 import { REPORT_HELPERS } from "./report-helpers.js";
 
 /**
@@ -286,6 +287,27 @@ export const HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // An error in a needed one is for the element that has it.
+    name: "attributeValue",
+    code: `function attributeValue<T>(
+  raw: string,
+  path: string,
+  name: string,
+  read: Scalar<T>,
+  options: XmlReadOptions,
+  needed: boolean,
+): T | undefined {
+  const readRaw = (inner: XmlReadOptions): T => {
+    const value = read(raw, path, inner);
+    if (value === undefined) {
+      reportEmpty(path, name, inner);
+    }
+    return value;
+  };
+  return needed ? readRaw(options) : kept(readRaw, path, name, options)[0];
+}`,
+  },
+  {
     name: "attribute",
     code: `function attribute<T>(
   element: XmlElement,
@@ -293,13 +315,12 @@ export const HELPERS: readonly Helper[] = [
   path: string,
   read: Scalar<T>,
   options: XmlReadOptions,
+  needed = false,
 ): T | undefined {
   const raw = ownValue(getAttributes(element), name);
-  const value = raw === undefined ? undefined : read(raw, path + "/@" + name, options);
-  if (raw !== undefined && value === undefined) {
-    reportEmpty(path + "/@" + name, name, options);
-  }
-  return value;
+  return raw === undefined
+    ? undefined
+    : attributeValue(raw, path + "/@" + name, name, read, options, needed);
 }`,
   },
   {
@@ -335,15 +356,14 @@ export const HELPERS: readonly Helper[] = [
   path: string,
   read: Scalar<T>,
   options: XmlReadOptions,
+  needed = false,
 ): T | undefined {
   const found = Object.entries(getAttributes(element)).find(
     ([raw]) => raw.includes(":") && attributeName(raw, scope, options) === name,
   );
-  const value = found === undefined ? undefined : read(found[1], path, options);
-  if (found !== undefined && value === undefined) {
-    reportEmpty(path, name, options);
-  }
-  return value;
+  return found === undefined
+    ? undefined
+    : attributeValue(found[1], path, name, read, options, needed);
 }`,
   },
   {
@@ -483,7 +503,9 @@ export const HELPERS: readonly Helper[] = [
   options: XmlReadOptions,
 ): T | undefined {
   const text = textOf(element);
-  return text === "" ? undefined : read(text, path, options);
+  return text === ""
+    ? undefined
+    : kept((inner) => read(text, path, inner), path, undefined, options)[0];
 }`,
   },
   {
@@ -510,10 +532,23 @@ export const HELPERS: readonly Helper[] = [
   name: string,
   read: Read<T>,
   options: XmlReadOptions,
+  needed = false,
 ): T | undefined {
   const found = childElements(element, scope, [name], options);
+  const tooMany = (): XmlDataError =>
+    new XmlDataError(path, "expected at most one <" + localName(name) + ">, found " + found.length);
+  if (options.errors === "report") {
+    return firstReadable(
+      found,
+      path,
+      (child, at, inner) => read(child.element, at, child.scope, inner),
+      tooMany,
+      needed,
+      options,
+    );
+  }
   if (found.length > 1) {
-    return fail(path, "expected at most one <" + localName(name) + ">, found " + found.length);
+    throw tooMany();
   }
   const [first] = found;
   return first === undefined
@@ -531,9 +566,10 @@ export const HELPERS: readonly Helper[] = [
   read: Read<T>,
   options: XmlReadOptions,
 ): T[] {
-  return childElements(element, scope, [name], options).map((child, index) =>
-    read(child.element, path + "/" + localName(name) + "[" + index + "]", child.scope, options),
-  );
+  return childElements(element, scope, [name], options).flatMap((child, index) => {
+    const at = path + "/" + localName(name) + "[" + index + "]";
+    return kept((inner) => read(child.element, at, child.scope, inner), at, name, options);
+  });
 }`,
   },
   {
@@ -545,14 +581,10 @@ export const HELPERS: readonly Helper[] = [
   readers: Readonly<Record<string, Read<T>>>,
   options: XmlReadOptions,
 ): T[] {
-  return childElements(element, scope, Object.keys(readers), options).map((child, index) => {
+  return childElements(element, scope, Object.keys(readers), options).flatMap((child, index) => {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    return read(
-      child.element,
-      path + "/" + localName(child.name) + "[" + index + "]",
-      child.scope,
-      options,
-    );
+    const at = path + "/" + localName(child.name) + "[" + index + "]";
+    return kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options);
   });
 }`,
   },
@@ -576,6 +608,7 @@ export const HELPERS: readonly Helper[] = [
   scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
   options: XmlReadOptions,
+  needed = false,
 ): T | undefined {
   const names = Object.keys(readers);
   const found = childElements(element, scope, names, options);
@@ -583,6 +616,25 @@ export const HELPERS: readonly Helper[] = [
     found.length > 1
       ? found.filter((child) => options.preferElements?.includes(child.name) === true)
       : found;
+  const tooMany = (): XmlDataError =>
+    new XmlDataError(
+      path,
+      "expected at most one of " +
+        names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
+        ", found " +
+        found.length,
+    );
+  if (options.errors === "report") {
+    return firstReadable(
+      [...preferred, ...found.filter((child) => !preferred.includes(child))],
+      path,
+      ({ element: child, name, scope: childScope }, at, inner) =>
+        (readers[name] ?? fail(at, "no reader for " + name))(child, at, childScope, inner),
+      found.length > 1 && preferred.length === 1 ? undefined : tooMany,
+      needed,
+      options,
+    );
+  }
   const [first] = preferred;
   const read = first === undefined ? undefined : readers[first.name];
   const value =
@@ -590,13 +642,7 @@ export const HELPERS: readonly Helper[] = [
       ? undefined
       : read(first.element, path + "/" + localName(first.name), first.scope, options);
   if (found.length > 1 && value === undefined) {
-    return fail(
-      path,
-      "expected at most one of " +
-        names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
-        ", found " +
-        found.length,
-    );
+    throw tooMany();
   }
   if (found.length > 1 && options.onReport !== undefined) {
     const others = found.filter((child) => child !== first);
@@ -616,16 +662,18 @@ export const HELPERS: readonly Helper[] = [
 ): (string | T)[] {
   const names = Object.keys(readers);
   let index = 0;
-  return getChildren(element).flatMap((node): (string | T)[] => {
+  return getChildren(element).flatMap((node): readonly (string | T)[] => {
     if (isXmlText(node)) {
       return [node["#text"]];
     }
     const childScope = scopeOf(node, scope);
     const name = names.find((candidate) => matches(node, childScope, candidate, options));
     const read = name === undefined ? undefined : readers[name];
-    return name === undefined || read === undefined
-      ? []
-      : [read(node, path + "/" + localName(name) + "[" + index++ + "]", childScope, options)];
+    if (name === undefined || read === undefined) {
+      return [];
+    }
+    const at = path + "/" + localName(name) + "[" + index++ + "]";
+    return kept((inner) => read(node, at, childScope, inner), at, name, options);
   });
 }`,
   },
@@ -716,6 +764,9 @@ export const HELPERS: readonly Helper[] = [
       );
     }
   }
+  if (options.errors === "report" && options.onReport === undefined) {
+    throw new TypeError('Invalid read options: errors: "report" needs onReport');
+  }
 }`,
   },
   {
@@ -748,6 +799,7 @@ export const HELPERS: readonly Helper[] = [
 }`,
   },
   ...REPORT_HELPERS,
+  ...RECOVERY_HELPERS,
   ...PREFIX_HELPERS,
   ...DECLARATION_HELPERS,
 ];

@@ -1,6 +1,7 @@
 /** Emits a type's reader function. */
 
 import type { FieldModel, TypeModel } from "../model.js";
+import { defaultOf } from "./defaults.js";
 import { declaredAttributes, mayBeAbsent, optionalElementReader } from "./empty.js";
 import { emitReaders } from "./members.js";
 import { uses } from "./usage.js";
@@ -51,6 +52,16 @@ function memberReaders(
   };
 }
 
+/** A single value that has to be there, or else its `@default` when errors are reported. */
+function requiredField(field: FieldModel, single: string, place: string): string {
+  const path = place === "" ? "path" : `path + ${JSON.stringify(place)}`;
+  const read = `required(${single}, ${path})`;
+  const value = defaultOf(field);
+  return value === undefined || (field.kind !== "attribute" && field.kind !== "element")
+    ? read
+    : `orDefault((options) => ${read}, ${path}, ${JSON.stringify(readName(field.namespace, field.xmlName))}, ${value}, options)`;
+}
+
 export function emitRead(type: TypeModel, context: EmitContext): string {
   const lines: string[] = [];
   const entries: string[] = [];
@@ -82,6 +93,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
     const variable = `v${index}`;
     let expression: string;
     let present = `${variable} === undefined`;
+    // The readers of a single value are told when one is needed.
+    const last = field.optional ? "options" : "options, true";
     switch (field.kind) {
       case "kind":
         entries.push(`    ${key(field.property)}: ${JSON.stringify(field.value)},`);
@@ -114,9 +127,9 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           }
           present = `${variable}.length === 0`;
         } else {
-          expression = `one(element, path, ${scope}, ${name}, ${reader}, options)`;
+          expression = `one(element, path, ${scope}, ${name}, ${reader}, ${last})`;
           if (!field.optional) {
-            expression = `required(${expression}, path + ${JSON.stringify(`/${field.xmlName}`)})`;
+            expression = requiredField(field, expression, `/${field.xmlName}`);
           }
         }
         break;
@@ -124,10 +137,14 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       case "attribute":
         expression =
           field.namespace === undefined
-            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${blankAwareReader(field.type)}, options)`
-            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${blankAwareReader(field.type)}, options)`;
+            ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${blankAwareReader(field.type)}, ${last})`
+            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${blankAwareReader(field.type)}, ${last})`;
         if (!field.optional) {
-          expression = `required(${expression}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)})`;
+          expression = requiredField(
+            field,
+            expression,
+            `/@${writeName(field.namespace, field.xmlName)}`,
+          );
         }
         break;
       case "anyAttribute":
@@ -163,9 +180,9 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           }
           present = `${variable}.length === 0`;
         } else {
-          expression = `one(element, path, ${scope}, ${name}, ${reader}, options)`;
+          expression = `one(element, path, ${scope}, ${name}, ${reader}, ${last})`;
           if (!field.optional) {
-            expression = `required(${expression}, path + ${JSON.stringify(`/${field.xmlName}`)})`;
+            expression = requiredField(field, expression, `/${field.xmlName}`);
           }
         }
         break;
@@ -191,9 +208,9 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           }
           present = `${variable}.length === 0`;
         } else {
-          expression = `oneOf<${members.union}>(element, path, ${scope}, ${readers}, options)`;
+          expression = `oneOf<${members.union}>(element, path, ${scope}, ${readers}, ${last})`;
           if (!field.optional) {
-            expression = `required(${expression}, path)`;
+            expression = requiredField(field, expression, "");
           }
         }
         break;
