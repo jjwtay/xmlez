@@ -40,7 +40,7 @@ export interface Book {
 Generated parsers do their XML work through an
 **[adapter](/guide/adapters)**, a two-method interface (`parse` and
 `serialize`) over a plain-object tree. You choose the XML engine:
-fast-xml-parser for Node.js and browsers, or the browser's own `DOMParser`.
+fast-xml-parser for Node.js, or the browser's own `DOMParser`.
 
 ## What you can build
 

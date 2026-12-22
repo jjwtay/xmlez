@@ -2,7 +2,7 @@
 
 An [`XmlAdapter`](../adapter) backed by
 [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser).
-It works in Node.js and in browsers.
+It works in Node.js, and in browsers with [an override](#in-browsers) for now.
 
 Parsing uses `XMLParser`, well-formedness checks use `fast-xml-validator`, and
 serialization uses `fast-xml-builder`.
@@ -32,6 +32,28 @@ With [`@xmlez/xml-docs`](../xml-docs), pass the adapter to generated functions:
 ```ts
 const book = parseBook(xml, fastXmlParserAdapter);
 ```
+
+## In browsers
+
+At the moment, the adapter can fail to load in a browser, with
+`Buffer is not defined`. The cause is a dependency of `fast-xml-validator`,
+`detailed-xml-validator` 2.2.0. Whether it fails depends on how the app is
+built: it does with esbuild, Rollup, the development server of Vite and without
+a bundler, but not in production builds of Vite 8 and webpack 5.
+
+In web pages, you can use [`@xmlez/adapter-domparser`](../adapter-domparser)
+instead. Web workers have no `DOMParser`. There, or to use this adapter in a web
+page, add an override to the `package.json` of the app, and install again:
+
+| Package manager | In `package.json`                                                |
+| --------------- | ---------------------------------------------------------------- |
+| npm             | `"overrides": { "detailed-xml-validator": "2.1.0" }`             |
+| pnpm 10         | `"pnpm": { "overrides": { "detailed-xml-validator": "2.1.0" } }` |
+| Yarn 1          | `"resolutions": { "detailed-xml-validator": "2.1.0" }`           |
+
+This changes nothing in how XML is read. Remove the override once
+[the crash is fixed](https://github.com/jjwtay/xmlez/issues/29): until then it
+keeps the app on 2.1.0, also when a newer version works.
 
 ## Behavior
 
