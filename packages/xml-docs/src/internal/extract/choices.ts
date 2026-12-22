@@ -8,7 +8,7 @@ import type { FieldCommon } from "./field-common.js";
 import { xmlTags } from "./jsdoc.js";
 import { tagText } from "./tag-names.js";
 import { typeNamespaceOf } from "./namespaces.js";
-import { requireNamedType } from "./declarations.js";
+import { lastDeclared, requireNamedType } from "./declarations.js";
 import type { Extraction } from "./state.js";
 
 interface Kind {
@@ -21,7 +21,9 @@ interface Kind {
 /** The `@xmlKind` property of an object type, if it has one. */
 function kindOf(state: Extraction, type: Type): Kind | undefined {
   for (const property of state.checker.getPropertiesOfType(type)) {
-    const tag = xmlTags(state, property).find((candidate) => candidate.name === "xmlKind");
+    const tag = xmlTags(state, lastDeclared(state, property)).find(
+      (candidate) => candidate.name === "xmlKind",
+    );
     if (tag !== undefined) {
       const propertyType = state.checker.getTypeOfSymbol(property);
       return isStringLiteral(propertyType)

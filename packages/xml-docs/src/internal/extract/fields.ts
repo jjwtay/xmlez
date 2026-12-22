@@ -8,7 +8,7 @@ import { isObject, isStringLiteral, isUnion, scalarOf, tokensOf, typeNodeOf } fr
 import { validName } from "./xml-names.js";
 import { annotationsOf, docOf, xmlTags } from "./jsdoc.js";
 import { parseNamespace, typeNamespaceOf } from "./namespaces.js";
-import { declarationOf, declaringTypeOf } from "./declarations.js";
+import { declarationOf, declaringTypeOf, lastDeclared } from "./declarations.js";
 import { literalsInSourceOrder } from "./literals.js";
 import { arrayElementOf, isStringRecord, isXmlNodeArray } from "./arrays.js";
 import { valueTypeOf } from "./value-types.js";
@@ -31,8 +31,9 @@ export function fieldOf(
   readingNamespace: Namespace | undefined,
   ownerName: string,
 ): FieldModel | undefined {
-  const node: Node = declarationOf(state, property) ?? fallback;
-  const tags = xmlTags(state, property);
+  const own = lastDeclared(state, property);
+  const node: Node = declarationOf(state, own) ?? fallback;
+  const tags = xmlTags(state, own);
   const unknown = tags.find((tag) => !PROPERTY_TAGS.has(tag.name));
   if (unknown !== undefined) {
     state.report(node, `Unknown tag @${unknown.name}`);
@@ -64,14 +65,14 @@ export function fieldOf(
   }
   const xmlName = tagText(kindTag) || property.name;
   const declaringSymbol =
-    declarationOf(state, property) === undefined ? undefined : declaringTypeOf(state, node);
+    declarationOf(state, own) === undefined ? undefined : declaringTypeOf(state, node);
   const base = {
     property: property.name,
     optional,
     declaredBy: declaringSymbol?.name ?? ownerName,
     alias: aliasOfProperty(state, node),
-    doc: docOf(state, property),
-    annotations: annotationsOf(state, property),
+    doc: docOf(state, own),
+    annotations: annotationsOf(state, own),
   };
   const tokensTag = tags.find((tag) => tag.name === "xmlTokens");
   if (tokensTag !== undefined && kind !== "xmlElement") {
@@ -92,7 +93,7 @@ export function fieldOf(
     return undefined;
   }
   const declaring =
-    declarationOf(state, property) === undefined ? undefined : declaringTypeOf(state, node);
+    declarationOf(state, own) === undefined ? undefined : declaringTypeOf(state, node);
   let namespace = declaring === undefined ? readingNamespace : typeNamespaceOf(state, declaring);
   if (namespaceTag !== undefined) {
     const parsed = parseNamespace(state, namespaceTag, node, true);

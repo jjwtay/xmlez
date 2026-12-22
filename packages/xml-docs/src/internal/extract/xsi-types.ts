@@ -8,7 +8,7 @@ import { isStringLiteral, isUnion } from "./scalars.js";
 import type { FieldCommon } from "./field-common.js";
 import { xmlTags } from "./jsdoc.js";
 import { typeNamespaceOf } from "./namespaces.js";
-import { declarationOf, declaringTypeOf, requireNamedType } from "./declarations.js";
+import { declarationOf, declaringTypeOf, lastDeclared, requireNamedType } from "./declarations.js";
 import type { Extraction } from "./state.js";
 
 /** A type's `@xmlType` property, its value and namespace, without diagnostics. */
@@ -24,7 +24,8 @@ export function typeNameOf(
     }
   | undefined {
   for (const property of state.checker.getPropertiesOfType(type)) {
-    const tag = xmlTags(state, property).find((candidate) => candidate.name === "xmlType");
+    const own = lastDeclared(state, property);
+    const tag = xmlTags(state, own).find((candidate) => candidate.name === "xmlType");
     if (tag === undefined) {
       continue;
     }
@@ -35,7 +36,7 @@ export function typeNameOf(
     }
     const parts = tagText(tag).split(/\s+/);
     const [uri, prefix] = parts;
-    const declaration = declarationOf(state, property);
+    const declaration = declarationOf(state, own);
     const declaring = declaration === undefined ? undefined : declaringTypeOf(state, declaration);
     return {
       property: property.name,

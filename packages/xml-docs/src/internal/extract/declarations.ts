@@ -9,6 +9,8 @@ import {
 import {
   isClassDeclaration,
   isInterfaceDeclaration,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
   isTypeAliasDeclaration,
 } from "typescript/ast/is";
 import type { Symbol as TsSymbol, Type } from "typescript/sync";
@@ -51,6 +53,29 @@ export function declaringTypeOf(state: Extraction, node: Node): TsSymbol | undef
     }
   }
   return undefined;
+}
+
+/**
+ * A property as the last type that declares it has it, for its tags, comment
+ * and place. When several types of an intersection such as `Base & { … }`
+ * declare it, the checker has one property with all of the declarations; an
+ * interface or class that redeclares a property has only its own. The type
+ * of the property, and whether it is optional, come from the checker's.
+ */
+export function lastDeclared(state: Extraction, property: TsSymbol): TsSymbol {
+  if (property.declarations.length < 2) {
+    return property;
+  }
+  const nodes = property.declarations.map((declaration) => declaration.resolve(state.project));
+  const owners = new Set(
+    nodes.map((node) => (node === undefined ? undefined : declaringTypeOf(state, node))),
+  );
+  const last = nodes.at(-1);
+  return owners.size > 1 &&
+    last !== undefined &&
+    (isPropertySignatureDeclaration(last) || isPropertyDeclaration(last))
+    ? (state.checker.getSymbolAtLocation(last.name) ?? property)
+    : property;
 }
 
 /** Checks that a named object type can be imported by generated code, then queues it. */

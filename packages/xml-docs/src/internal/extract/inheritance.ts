@@ -10,7 +10,7 @@ import {
   isTypeReferenceNode,
 } from "typescript/ast/is";
 import { type Symbol as TsSymbol, SymbolFlags } from "typescript/sync";
-import { declarationOf, declaringTypeOf } from "./declarations.js";
+import { declarationOf, declaringTypeOf, lastDeclared } from "./declarations.js";
 import type { Extraction } from "./state.js";
 
 /** The name of the type a declaration extends, or of the first member of its intersection. */
@@ -40,7 +40,7 @@ export function baseOf(state: Extraction, node: Node): string | undefined {
 }
 
 function ownerOf(state: Extraction, property: TsSymbol): TsSymbol | undefined {
-  const declaration = declarationOf(state, property);
+  const declaration = declarationOf(state, lastDeclared(state, property));
   return declaration === undefined ? undefined : declaringTypeOf(state, declaration);
 }
 
@@ -61,6 +61,31 @@ function ancestryOf(state: Extraction, symbol: TsSymbol): number {
 }
 
 /**
+ * The checker has a property that several types of an intersection declare
+ * where the first of them has it. This puts it where the last one does.
+ */
+function inDeclaredOrder(
+  state: Extraction,
+  properties: readonly TsSymbol[],
+  rank: (property: TsSymbol) => number,
+): readonly TsSymbol[] {
+  const isMoved = (property: TsSymbol): boolean => lastDeclared(state, property) !== property;
+  const position = (property: TsSymbol): number =>
+    declarationOf(state, lastDeclared(state, property))?.pos ?? 0;
+  // Types in the order of the properties that stay, base types first.
+  const owners = new Set(
+    properties
+      .toSorted((a, b) => rank(a) - rank(b) || Number(isMoved(a)) - Number(isMoved(b)))
+      .map((property) => ownerOf(state, property)),
+  );
+  return [...owners].flatMap((owner) =>
+    properties
+      .filter((property) => ownerOf(state, property) === owner)
+      .toSorted((a, b) => position(a) - position(b)),
+  );
+}
+
+/**
  * A type's properties with inherited ones first, the most distant ancestor's
  * first, as XSD extensions put the base type's content before their own.
  */
@@ -74,5 +99,8 @@ export function inheritedFirst(state: Extraction, symbol: TsSymbol): readonly Ts
       ? Number.MAX_SAFE_INTEGER
       : ancestryOf(state, owner);
   };
-  return properties.toSorted((a, b) => rank(a) - rank(b));
+  const sorted = properties.toSorted((a, b) => rank(a) - rank(b));
+  return properties.some((property) => lastDeclared(state, property) !== property)
+    ? inDeclaredOrder(state, sorted, rank)
+    : sorted;
 }

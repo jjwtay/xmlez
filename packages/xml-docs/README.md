@@ -503,6 +503,11 @@ writes the inherited attributes and elements first, the most distant
 ancestor's first, then its own, as an XSD extension puts its base type's
 content first.
 
+When a type declares a property that it inherits too, the last declaration
+counts: its tags, its namespace, its comment and its place among the others. In
+an intersection, `Base & { … }`, that is the declaration in the last of its
+types that has the property. The property has to have a type that both allow.
+
 ## Namespaces
 
 `@xmlNamespace uri prefix` on a type puts its root element and the elements

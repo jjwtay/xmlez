@@ -97,6 +97,15 @@ describe("the order of a wildcard among elements", () => {
     expect(await written(schemaOf(sequence(A, ANY, B)), ["a x:p b"], style)).toEqual(["a x:p b"]);
   });
 
+  it.each<CodegenStyle>(["interface", "type", "class"])(
+    "is kept with style %s when a base type and its extension both have one",
+    async (style) => {
+      const anyAttribute = `<xs:anyAttribute namespace="##other"/>`;
+      const xsd = extending(sequence(A, ANY) + anyAttribute, sequence(ANY, B) + anyAttribute);
+      expect(await written(xsd, ["a x:p b"], style)).toEqual(["a x:p b"]);
+    },
+  );
+
   it("does not matter in xs:all, which gives no warning", async () => {
     expect(await warningsOf(schemaOf(all(A, ANY, B)))).toEqual([]);
     expect(await warningsOf(schemaOf(all(ANY, A, B, ANY)))).toEqual([]);
