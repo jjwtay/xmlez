@@ -453,7 +453,8 @@ schemas back with the same components, and the declarations type-check and
 generate an xml-docs parser:
 
 - [OGC KML 2.2](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd) with Atom
-- [GPX 1.1](https://www.topografix.com/GPX/1/1/gpx.xsd)
+- [GPX 1.0](https://www.topografix.com/GPX/1/0/gpx.xsd) and
+  [GPX 1.1](https://www.topografix.com/GPX/1/1/gpx.xsd)
 - [Maven POM 4.0.0](https://maven.apache.org/xsd/maven-4.0.0.xsd) (`xs:all`,
   `anyAttribute`)
 - [Sitemaps 0.9](https://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd)

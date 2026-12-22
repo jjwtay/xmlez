@@ -378,6 +378,27 @@ export type Whole = number;`);
     });
   });
 
+  it("gives the GPX 1.0 schema's ranges to ts-json-schema-generator", async () => {
+    const xml = await readFile(new URL("fixtures/gpx-1.0.xsd", import.meta.url), "utf8");
+    const { code } = generateTypes(await schemaSet(xml));
+    const definitions = await jsonSchema(code);
+    expect(definitions["LongitudeType"]).toMatchObject({
+      type: "number",
+      minimum: -180,
+      maximum: 180,
+    });
+    // Unlike in GPX 1.1, 360 itself is allowed.
+    expect(definitions["DegreesType"]).toMatchObject({ type: "number", minimum: 0, maximum: 360 });
+    expect(definitions["DgpsStationType"]).toMatchObject({
+      type: "integer",
+      minimum: 0,
+      maximum: 1023,
+    });
+    // The pattern of an e-mail address uses \p{L}, which ECMAScript reads differently.
+    expect(definitions["EmailType"]).toEqual({ type: "string" });
+    expect(code).not.toContain("@pattern");
+  });
+
   it("keeps the constraints from XSD to TypeScript and back, without roundTrip", async () => {
     const { code } = generateTypes(await schemaSet(ORDER_XSD));
     const project = await createTestProject({ "model.ts": code });

@@ -35,6 +35,10 @@ const SCHEMAS: readonly PublishedSchema[] = [
     ],
   },
   {
+    name: "GPX 1.0",
+    documents: [["https://www.topografix.com/GPX/1/0/gpx.xsd", fixture("gpx-1.0.xsd")]],
+  },
+  {
     name: "GPX 1.1",
     documents: [["https://www.topografix.com/GPX/1/1/gpx.xsd", fixture("gpx.xsd")]],
   },

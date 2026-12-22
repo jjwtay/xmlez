@@ -87,7 +87,7 @@ npx xsd-codegen schemas/library.xsd --out src/library.ts --round-trip
 ```
 
 `generateXsd` then writes the schema back with the same components. The
-OGC KML 2.2, GPX 1.1, Maven POM 4.0.0, Sitemaps 0.9 and W3C XML Signature
+OGC KML 2.2, GPX 1.0 and 1.1, Maven POM 4.0.0, Sitemaps 0.9 and W3C XML Signature
 schemas are tested this way, in every declaration style.
 
 The `@xsd*` tags leave out what the JSON Schema tags already say, so the

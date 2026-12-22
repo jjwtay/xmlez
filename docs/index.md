@@ -47,7 +47,7 @@ features:
     linkText: Adapters
   - icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#6d5dfc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
     title: Tested against real schemas
-    details: OGC KML 2.2, GPX 1.1, Maven POM, Sitemaps and W3C XML Signature are round-tripped in every declaration style, with strict TypeScript throughout.
+    details: OGC KML 2.2, GPX 1.0 and 1.1, Maven POM, Sitemaps and W3C XML Signature are round-tripped in every declaration style, with strict TypeScript throughout.
     link: /packages/xsd-codegen#tested-with
     linkText: Tested with
 ---
