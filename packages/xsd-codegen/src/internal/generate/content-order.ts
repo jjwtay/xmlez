@@ -35,8 +35,8 @@ export interface ContentOrder {
   /** In the order of the schema, those of base types first. */
   readonly steps: Step[];
   readonly precedences: Precedence[];
-  /** The number of steps that come from base types. */
-  inherited: number;
+  /** Where the steps of each type start: the most distant base type first, the type itself last. */
+  readonly starts: number[];
 }
 
 /** An element's step, or `undefined` for an element that gets no property. */
@@ -201,7 +201,7 @@ function addType(
     }
   }
   const inherited = order.steps.length;
-  order.inherited = inherited;
+  order.starts.push(inherited);
   const particle = content === undefined ? node.particle : content.derivation.particle;
   if (particle === undefined) {
     return;
@@ -223,7 +223,7 @@ export function contentOrderOf(
   node: ComplexType,
   document: SchemaDocument,
 ): ContentOrder {
-  const order: ContentOrder = { steps: [], precedences: [], inherited: 0 };
+  const order: ContentOrder = { steps: [], precedences: [], starts: [] };
   addType(state, node, document, order, new Set([node]));
   return order;
 }

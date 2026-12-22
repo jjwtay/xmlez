@@ -7,25 +7,48 @@ import type { GeneratorState } from "./state.js";
 
 /**
  * The place of each step's property among the others. An element's property is
- * where the element is first, and the wildcards' is where the last of them is.
+ * where the element is first. When an extension declares an element of its base
+ * type again, the last declaration counts, so it is where the element is first
+ * in the last type that has it. The wildcards' is where the last of them is.
  * Mixed content has one property for all elements, before the wildcards'.
  */
-function placesOf(steps: readonly Step[], isMixed: boolean): readonly number[] {
+function placesOf(
+  steps: readonly Step[],
+  starts: readonly number[],
+  isMixed: boolean,
+): readonly number[] {
   const lastWildcard = steps.findLastIndex((step) => step.names === undefined);
-  const places: number[] = [];
-  for (const [index, { names, elements }] of steps.entries()) {
-    if (names === undefined) {
-      places.push(isMixed ? steps.length : lastWildcard);
-    } else if (isMixed) {
-      places.push(0);
-    } else {
-      const same = steps
-        .slice(0, index)
-        .findIndex((step) => step.elements.some((element) => elements.includes(element)));
-      places.push(places[same] ?? index);
+  /** The first step with the same element, for each step. */
+  const firsts: number[] = [];
+  /** The place of what is first at a step. A later type moves it. */
+  const placeOfFirst = new Map<number, number>();
+  for (const [index, { elements }] of steps.entries()) {
+    const same = steps
+      .slice(0, index)
+      .findIndex((step) => step.elements.some((element) => elements.includes(element)));
+    const first = firsts[same] ?? index;
+    firsts.push(first);
+    const start = starts.findLast((candidate) => candidate <= index) ?? 0;
+    if ((placeOfFirst.get(first) ?? -1) < start) {
+      placeOfFirst.set(first, index);
     }
   }
-  return places;
+  return steps.map(({ names }, index) => {
+    if (names === undefined) {
+      return isMixed ? steps.length : lastWildcard;
+    }
+    return isMixed ? 0 : (placeOfFirst.get(firsts[index] ?? index) ?? index);
+  });
+}
+
+/** The elements of a step that other steps have too, or its own name if it has only one. */
+function sharedNames(steps: readonly Step[], index: number): readonly string[] {
+  const { names = [], elements = [] } = steps[index] ?? {};
+  if (names.length === 1) {
+    return names;
+  }
+  const others = new Set(steps.flatMap((step, other) => (other === index ? [] : step.elements)));
+  return elements.filter((element) => others.has(element));
 }
 
 const listOf = (names: ReadonlySet<string>): string =>
@@ -45,8 +68,15 @@ export function warnContentOrder(
   isMixed: boolean,
   context: Context,
 ): void {
-  const { steps, precedences, inherited } = contentOrderOf(state, node, context.document);
-  const places = placesOf(steps, isMixed);
+  const { steps, precedences, starts } = contentOrderOf(state, node, context.document);
+  const places = placesOf(steps, starts, isMixed);
+  const inherited = starts.at(-1) ?? 0;
+  const basePlaces = placesOf(steps.slice(0, inherited), starts.slice(0, -1), false);
+  /** Whether the base type loses the order of two steps by itself. */
+  const isLostInBase = (before: number, after: number): boolean => {
+    const [first, second] = [basePlaces[before], basePlaces[after]];
+    return first !== undefined && second !== undefined && first > second;
+  };
   let repeated: "sequence" | "choice" | undefined;
   /** Pairs of places whose order a repetition loses already. */
   const lost = new Set<string>();
@@ -55,12 +85,12 @@ export function warnContentOrder(
     for (let before = precedence.before[0]; before < precedence.before[1]; before++) {
       for (let after = precedence.after[0]; after < precedence.after[1]; after++) {
         const [first = 0, second = 0] = [places[before], places[after]];
-        if (first <= second) {
+        if (first <= second || isLostInBase(before, after)) {
           continue;
         }
         if (precedence.repeated === undefined) {
           late.push({ before, after });
-        } else if (before >= inherited || after >= inherited) {
+        } else {
           repeated = repeated === "choice" ? repeated : precedence.repeated;
           lost.add(`${first} ${second}`);
         }
@@ -75,18 +105,23 @@ export function warnContentOrder(
   const severalPlaces = new Set<string>();
   const afterWildcard = new Set<string>();
   for (const { before, after } of late) {
-    const step = steps[after];
-    if (step?.names === undefined || lost.has(`${places[before]} ${places[after]}`)) {
+    const [first = 0, second = 0] = [places[before], places[after]];
+    if (lost.has(`${first} ${second}`)) {
       continue;
     }
     if (steps[before]?.names === undefined) {
-      step.names.forEach((name) => afterWildcard.add(name));
-    } else if (!isWarned && (before >= inherited || after >= inherited)) {
-      const earlier = new Set(steps.slice(0, after).flatMap(({ elements }) => elements));
-      const shared = step.elements.filter((element) => earlier.has(element));
-      // An element's own name says more than those of its substitutes.
-      const names = step.names.length === 1 ? step.names : shared;
-      names.forEach((name) => severalPlaces.add(name));
+      steps[after]?.names?.forEach((name) => afterWildcard.add(name));
+      continue;
+    }
+    if (isWarned) {
+      continue;
+    }
+    // One of the two is written somewhere else than where it is here.
+    if (first > before) {
+      sharedNames(steps, before).forEach((name) => severalPlaces.add(name));
+    }
+    if (second < after) {
+      sharedNames(steps, after).forEach((name) => severalPlaces.add(name));
     }
   }
   if (severalPlaces.size > 0) {

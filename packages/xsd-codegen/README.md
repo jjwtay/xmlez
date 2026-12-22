@@ -416,7 +416,8 @@ generation continues:
   are written before all definitions;
 - an element with more than one place in the content, such as `a`, `b`, `a` or a
   choice of `(a, b)` and `(b, c, a)`: it has one property, which is written
-  where the element is first, so the document can become invalid;
+  where the element is first, so the document can become invalid. An element
+  that an extension declares again is written in the extension's place;
 - an `xs:any` and elements that can follow it, when the order of the two is not
   kept (see [Wildcards](#wildcards));
 - two elements of a union that share a kind (the same local name in different

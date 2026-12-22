@@ -110,6 +110,46 @@ describe("a warning for an element with more than one place", () => {
   });
 });
 
+/** What an extension declares again is written in the extension's place. */
+describe("an element that a base type and its extension both have", () => {
+  const MANY_A = repeated(A);
+
+  it.each<[string, string, string, string]>([
+    ["a, then b | a*", extending(sequence(A), choice(B, MANY_A)), "a b", "b a"],
+    ["a, then any | a*", extending(sequence(A), choice(ANY, MANY_A)), "a x:p", "x:p a"],
+    ["(a, b), then a*", extending(sequence(A, B), sequence(MANY_A)), "a b", "b a"],
+  ])("gives a warning when it is written later: %s", async (_label, xsd, document, result) => {
+    expect(await warningsOf(xsd)).toEqual([places('"a"')]);
+    expect(await written(xsd, [document])).toEqual([result]);
+  });
+
+  it.each<[string, string, readonly string[]]>([
+    ["b | c, then b*", extending(choice(B, C), sequence(repeated(B))), ["b b", "c b"]],
+    ["b, then b*, c", extending(sequence(B), sequence(repeated(B), C)), ["b b c"]],
+  ])("gives none when nothing is out of place: %s", async (_label, xsd, documents) => {
+    expect(await warningsOf(xsd)).toEqual([]);
+    expect(await written(xsd, documents)).toEqual(documents);
+  });
+
+  it("gives a warning when it is in a repeated choice of both", async () => {
+    const xsd = extending(
+      sequence(repeated(choice(A, B)), C),
+      repeated(choice(A, `<xs:element name="d" type="xs:string"/>`)),
+    );
+    expect(await warningsOf(xsd)).toEqual([places('"a"')]);
+  });
+
+  it("is not reported again for what the base type loses by itself", async () => {
+    const order = "the order of an xs:any and the elements that can follow it is not kept";
+    expect(await warningsOf(extending(sequence(ANY, A, ANY), sequence(B)))).toEqual([
+      `complexType "Base": ${order}: "a"`,
+    ]);
+    expect(await warningsOf(extending(sequence(A, B, A), sequence(C)))).toEqual([
+      places('"a"').replace('element "r"', 'complexType "Base"'),
+    ]);
+  });
+});
+
 describe("no warning when the order is kept", () => {
   it.each<[string, string, readonly string[]]>([
     ["(a)*", schemaOf(repeated(sequence(A))), ["a a"]],
