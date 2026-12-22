@@ -7,6 +7,7 @@ import { isStringLiteral } from "./scalars.js";
 import type { FieldCommon } from "./field-common.js";
 import { typeNameOf } from "./xsi-types.js";
 import { xmlTags } from "./jsdoc.js";
+import { reportIgnoredTagsIn } from "./ignored-tags.js";
 import { tagText } from "./tag-names.js";
 import { typeNamespaceOf } from "./namespaces.js";
 import { lastDeclared, requireNamedType } from "./declarations.js";
@@ -91,6 +92,10 @@ export function choiceOf(
   namespace: Namespace | undefined,
   node: Node,
 ): ChoiceField | undefined {
+  // Without its tag, a member would get an error that hides the cause.
+  if (reportIgnoredTagsIn(state, members)) {
+    return undefined;
+  }
   const resolved: ChoiceMember[] = [];
   let discriminant: string | undefined;
   for (const member of members) {

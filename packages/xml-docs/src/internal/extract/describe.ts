@@ -15,6 +15,7 @@ import { parseNamespace } from "./namespaces.js";
 import { declarationOf, lastDeclared } from "./declarations.js";
 import { fieldOf } from "./fields.js";
 import { baseOf, inheritedFirst } from "./inheritance.js";
+import { reportIgnoredTags } from "./ignored-tags.js";
 import { withIntegers } from "./integers.js";
 import type { Extraction } from "./state.js";
 
@@ -43,6 +44,8 @@ function writeAttributeName(namespace: Namespace | undefined, local: string): st
 }
 
 export function describe(state: Extraction, name: string, symbol: TsSymbol, node: Node): TypeModel {
+  // Types can come from other files than the ones that are searched for roots.
+  reportIgnoredTags(state, node);
   const fields: FieldModel[] = [];
   const attributeNames = new Set<string>();
   const elementNames = new Set<string>();

@@ -6,6 +6,7 @@ import type { FieldModel, Namespace } from "../model.js";
 import { KIND_TAGS, PROPERTY_TAGS, tagText } from "./tag-names.js";
 import { isObject, isStringLiteral, isUnion, scalarOf, tokensOf, typeNodeOf } from "./scalars.js";
 import { validName } from "./xml-names.js";
+import { reportIgnoredPropertyTags } from "./ignored-tags.js";
 import { annotationsOf, docOf, xmlTags } from "./jsdoc.js";
 import { parseNamespace, typeNamespaceOf } from "./namespaces.js";
 import { declarationOf, declaringTypeOf, lastDeclared } from "./declarations.js";
@@ -40,6 +41,9 @@ export function fieldOf(
 ): FieldModel | undefined {
   const own = lastDeclared(state, property);
   const node: Node = declarationOf(state, own) ?? fallback;
+  if (reportIgnoredPropertyTags(state, node)) {
+    return undefined;
+  }
   const tags = xmlTags(state, own);
   const unknown = tags.find((tag) => !PROPERTY_TAGS.has(tag.name));
   if (unknown !== undefined) {

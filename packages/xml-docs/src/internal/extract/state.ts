@@ -1,10 +1,19 @@
 /** The state of one extraction: the program, the types found so far and the problems reported. */
 
-import type { Node } from "typescript/ast";
+import type { Node, SourceFile } from "typescript/ast";
 import type { Checker, Program, Project, Symbol as TsSymbol } from "typescript/sync";
 import type { XmlDocsDiagnostic } from "../../types.js";
 import type { AliasModel, Namespace, TypeModel } from "../model.js";
 import type { ExtractOptions } from "./options.js";
+
+function diagnosticAt(
+  sourceFile: SourceFile,
+  position: number,
+  message: string,
+): XmlDocsDiagnostic {
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(position);
+  return { file: sourceFile.fileName, line: line + 1, column: character + 1, message };
+}
 
 /** What one extraction knows so far: the program, the types found and the problems reported. */
 export class Extraction {
@@ -43,12 +52,23 @@ export class Extraction {
 
   report(node: Node, message: string): void {
     const sourceFile = node.getSourceFile();
-    const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile, true));
-    this.diagnostics.push({
-      file: sourceFile.fileName,
-      line: position.line + 1,
-      column: position.character + 1,
-      message,
-    });
+    this.diagnostics.push(diagnosticAt(sourceFile, node.getStart(sourceFile, true), message));
+  }
+
+  /** Reports a problem at a position, unless it was before: types share what they inherit. */
+  reportOnceAt(sourceFile: SourceFile, position: number, message: string): void {
+    const diagnostic = diagnosticAt(sourceFile, position, message);
+    const { file, line, column } = diagnostic;
+    if (
+      !this.diagnostics.some(
+        (other) =>
+          other.file === file &&
+          other.line === line &&
+          other.column === column &&
+          other.message === message,
+      )
+    ) {
+      this.diagnostics.push(diagnostic);
+    }
   }
 }

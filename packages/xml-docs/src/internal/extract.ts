@@ -9,6 +9,7 @@ import type { ExtractOptions, ExtractResult } from "./extract/options.js";
 import { TYPE_TAGS, tagText } from "./extract/tag-names.js";
 import { validName } from "./extract/xml-names.js";
 import { xmlTags } from "./extract/jsdoc.js";
+import { reportIgnoredTags } from "./extract/ignored-tags.js";
 import { exportedNames } from "./extract/declarations.js";
 import { describe } from "./extract/describe.js";
 import { collect } from "./extract/collect.js";
@@ -35,6 +36,7 @@ function run(state: Extraction): ExtractResult {
       ) {
         continue;
       }
+      reportIgnoredTags(state, statement);
       const name = statement.name;
       if (name === undefined) {
         continue;

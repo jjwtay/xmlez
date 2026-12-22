@@ -825,8 +825,10 @@ on xml-docs: [`@xmlez/xsd`](../xsd) reads its `@xsd*` tags from them.
 
 ## Limitations
 
-- Put each annotated member on its own line. TypeScript 7 does not attach a
-  JSDoc comment to a member that starts on the same line as the previous one.
+- Start the comment of each annotated type and member on a new line. TypeScript
+  does not attach a comment that starts after other code on its line, as in
+  `{ /** @xmlAttribute */ id: string }`. An `@xml*` tag in one is an error:
+  `@xmlAttribute is ignored: start its comment on a new line`.
 - An element without a namespace matches its name literally, so a prefixed
   name such as `p:item` is a plain name there; an element in a namespace cannot
   have a prefixed name. Attributes without `@xmlNamespace` are matched by name
