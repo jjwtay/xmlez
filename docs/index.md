@@ -42,7 +42,7 @@ features:
     linkText: JSON Schema
   - icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#6d5dfc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/></svg>'
     title: Bring your own XML engine
-    details: Generated code works through a tiny XmlAdapter interface. Use fast-xml-parser in Node.js and browsers, or the DOMParser you already have, with no other dependencies.
+    details: Generated code works through a tiny XmlAdapter interface. Use fast-xml-parser in Node.js, or the DOMParser that browsers already have, with no other dependencies.
     link: /guide/adapters
     linkText: Adapters
   - icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#6d5dfc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
@@ -137,7 +137,7 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 | [`@xmlez/xsd-codegen`](/packages/xsd-codegen)                         | Generate TypeScript interfaces, types or classes, annotated for xml-docs, from XML Schema |
 | [`@xmlez/xsd`](/packages/xsd)                                         | XML Schema 1.0 and 1.1 as typed objects; load schema sets; write schemas from TypeScript  |
 | [`@xmlez/adapter`](/packages/adapter)                                 | The `XmlAdapter` interface and the plain-object XML tree every package shares             |
-| [`@xmlez/adapter-fast-xml-parser`](/packages/adapter-fast-xml-parser) | An adapter backed by fast-xml-parser, for Node.js and browsers                            |
+| [`@xmlez/adapter-fast-xml-parser`](/packages/adapter-fast-xml-parser) | An adapter backed by fast-xml-parser, for Node.js                                         |
 | [`@xmlez/adapter-domparser`](/packages/adapter-domparser)             | An adapter backed by the DOM's `DOMParser`, with no other dependencies                    |
 
 </div>

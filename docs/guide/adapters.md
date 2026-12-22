@@ -14,12 +14,12 @@ So you choose the XML engine, and every package works with any of them.
 
 ## Choosing an adapter
 
-|              | [`@xmlez/adapter-fast-xml-parser`](/packages/adapter-fast-xml-parser)     | [`@xmlez/adapter-domparser`](/packages/adapter-domparser)    |
-| ------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Engine       | [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) | the DOM's `DOMParser`                                        |
-| Runs in      | Node.js and browsers                                                      | browsers; Node.js with `@xmldom/xmldom` or another DOMParser |
-| Dependencies | fast-xml-parser and its validator and builder                             | none besides `@xmlez/adapter`                                |
-| Good for     | servers, CLIs, tests                                                      | small browser bundles                                        |
+|              | [`@xmlez/adapter-fast-xml-parser`](/packages/adapter-fast-xml-parser)                       | [`@xmlez/adapter-domparser`](/packages/adapter-domparser)    |
+| ------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Engine       | [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser)                   | the DOM's `DOMParser`                                        |
+| Runs in      | Node.js; browsers with [an override](/packages/adapter-fast-xml-parser#in-browsers) for now | browsers; Node.js with `@xmldom/xmldom` or another DOMParser |
+| Dependencies | fast-xml-parser and its validator and builder                                               | none besides `@xmlez/adapter`                                |
+| Good for     | servers, CLIs, tests                                                                        | small browser bundles                                        |
 
 Both produce the same tree and pass the same
 [conformance cases](#writing-an-adapter), so you can switch at any time.
