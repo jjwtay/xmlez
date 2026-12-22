@@ -679,6 +679,18 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
     return rawAt(element, outer);
   }
   const { names } = outer;
+  const own = prefixOf(tag);
+  const uri = NAMESPACES[own];
+  const chosen = names.written[own] ?? own;
+  if (!(":@" in element) && uri !== undefined && outer.scope[chosen] === uri) {
+    const local = tag.slice(own.length + 1);
+    const within = outer.inNamespace ? outer : { ...outer, inNamespace: true };
+    return createElement(
+      chosen === "" ? local : chosen + ":" + local,
+      {},
+      getChildren(element).map((child) => (isXmlText(child) ? child : settle(child, within))),
+    );
+  }
   const attributes = Object.entries(getAttributes(element));
   const meant = meantBelow(element, outer);
   const kept = keptAt(element, names);
@@ -689,12 +701,11 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
     kept,
   };
   for (const prefix of names.changed ? Object.keys(kept).map(prefixOf) : []) {
-    const uri = prefix === "xmlns" ? undefined : meant[prefix];
-    if (prefix !== "" && uri !== undefined && uri !== place.scope[prefix]) {
-      declareAt(place, prefix, uri);
+    const before = prefix === "xmlns" ? undefined : meant[prefix];
+    if (prefix !== "" && before !== undefined && before !== place.scope[prefix]) {
+      declareAt(place, prefix, before);
     }
   }
-  const namespaced = NAMESPACES[prefixOf(tag)] !== undefined;
   const isBareType = attributes.some(([, value]) => namesBareType(value));
   const name = nameAt(place, tag, !isBareType);
   if (!tag.includes(":") && (place.scope[""] ?? "") !== (meant[""] ?? "")) {
@@ -709,7 +720,7 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
           : [nameAt(place, attribute, false), value],
       ),
   );
-  const below: Outer = { names, scope: place.scope, meant, inNamespace: namespaced };
+  const below: Outer = { names, scope: place.scope, meant, inNamespace: uri !== undefined };
   const children = getChildren(element).map((child) =>
     isXmlText(child) ? child : settle(child, below),
   );
