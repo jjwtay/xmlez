@@ -124,8 +124,9 @@ parseKml(xml, adapter, {
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
 
-The options change what is read, not what is written. A build function takes
-no options and writes the namespaces of the types and the canonical values. A
+The options change what is read, not what is written. A build function writes
+the namespaces of the types and the canonical values; only the prefixes can be
+chosen, with its own [write options](#write-options). A
 document read through an alias is therefore written in the namespace it was
 read as, one that had `TRUE` in it is written with `true`, and an empty
 element that was read as absent is not written.
@@ -228,6 +229,45 @@ parseKml(xml, adapter, {
 
 List only elements whose alternatives can be lost. Where the elements of a
 union are content, such as the geometries of a placemark, an error is better.
+
+## Write options
+
+A build function writes the prefixes of the `@xmlNamespace` tags. Its optional
+third argument, [`XmlWriteOptions`](../adapter#write-options), chooses others.
+Some programs look elements up by their literal tag name and find nothing in
+`<kml:Placemark>`, for example:
+
+```ts
+buildKml(kml, adapter, { prefixes: { "http://www.opengis.net/kml/2.2": "" } });
+// <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" …>
+//   <Placemark><gx:Track>…
+```
+
+`prefixes` has the prefix to write for a namespace, by its URI; `""` makes it the
+default namespace. A namespace that is not listed keeps its prefix, and one that
+the module does not have is ignored, so the same options can be used with several
+generated modules. The document means the same with any prefixes.
+
+- The declarations of the tags' prefixes stay beside the new one, since text can
+  contain a prefix, as a qualified name does. With another prefix than `""`, one
+  is left out when its prefix is now used for something else.
+- With `""`, an element in no namespace is written with `xmlns=""`, and one in
+  the namespace declares it again below that.
+- With `""`, two names keep a prefix: an attribute with an `@xmlNamespace`, which
+  a default namespace does not cover, and an element whose `xsi:type` names a type
+  in no namespace.
+- Raw `@xmlAny` content keeps its names. It gets `xmlns=""` where it needs that,
+  which is then part of the value when the document is read again. Kept
+  attributes keep their names too, but with `""` a kept `xmlns` for another
+  namespace is not written.
+- In raw content and kept attributes only names are looked at, not values: an
+  `xsi:type="Foo"` without a prefix there means a type in the default namespace,
+  and so in the one that `""` is for.
+- The build function throws a `TypeError` before it writes anything when a prefix
+  is not a valid name, when two namespaces would have the same one, or when
+  `xsi` would get another prefix. The prefixes that stay beside a `""` count:
+  with tags `a` and `b`, `{ "urn:a": "b", "urn:b": "a" }` is valid, and
+  `{ "urn:a": "", "urn:b": "a" }` is not.
 
 ## Tags
 
@@ -490,7 +530,8 @@ export interface Feed {
   as with XSD's `elementFormDefault="unqualified"`.
 - A union member's element uses the member type's `@xmlNamespace`, or the
   property's namespace when the member type has none.
-- Every prefix in use is declared on the root element when building. A
+- Every prefix in use is declared on the root element when building
+  ([write options](#write-options) can choose others). A
   prefix must mean the same namespace everywhere.
 - Attributes are in no namespace, whatever their element's, unless the
   property has its own `@xmlNamespace uri prefix`. Such an attribute is matched
@@ -578,7 +619,8 @@ xml-docs [options] [files...]
   -p, --project <tsconfig>      Use this tsconfig's compiler options; with no
                                 files, scan all of its files
       --adapter-module <name>   Module providing adapter types (XmlReadOptions
-                                among them), helpers and XmlDataError
+                                and XmlWriteOptions among them), helpers and
+                                XmlDataError
                                 (default: @xmlez/adapter)
       --import-extension <ext>  Extension for imports of annotated files:
                                 .js, .ts or none (default: .js)

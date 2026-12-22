@@ -20,6 +20,7 @@ import {
   type XmlElement,
   type XmlNode,
   type XmlReadOptions,
+  type XmlWriteOptions,
   type XmlText,
 } from "@xmlez/adapter";
 
@@ -153,5 +154,14 @@ describe("XmlReadOptions", () => {
       readonly preferElements?: readonly string[];
     }>();
     expectTypeOf<{}>().toExtend<XmlReadOptions>();
+  });
+});
+
+describe("XmlWriteOptions", () => {
+  it("has only optional, read-only options", () => {
+    expectTypeOf<XmlWriteOptions>().toEqualTypeOf<{
+      readonly prefixes?: Readonly<Record<string, string>>;
+    }>();
+    expectTypeOf<{}>().toExtend<XmlWriteOptions>();
   });
 });

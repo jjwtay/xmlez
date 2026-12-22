@@ -76,8 +76,9 @@ optional [read options](../xml-docs#read-options) as a third argument:
   such as attributes from other namespaces. `appinfo` and `documentation`
   keep their content as adapter nodes.
 - Schemas are matched by namespace, so `xs:`, `xsd:` or a default namespace
-  all work. `buildSchema` always writes the `xs` prefix and keeps the original
-  declarations, which QName values may still need.
+  all work. `buildSchema` writes the `xs` prefix, unless its third argument, the
+  [write options](../xml-docs#write-options), chooses another or none, and keeps
+  the original declarations, which QName values may still need.
 
 It is tested against real-world schemas such as the
 [OGC KML 2.2 schema](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd).

@@ -9,6 +9,7 @@ export type {
   XmlNode,
   XmlReadOptions,
   XmlText,
+  XmlWriteOptions,
 } from "./types.js";
 export {
   ATTRIBUTES_KEY,

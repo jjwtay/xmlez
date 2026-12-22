@@ -104,6 +104,21 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
   The default, `[]`, makes that an error. See
   [Preferred elements](../xml-docs#preferred-elements).
 
+## Write options
+
+`XmlWriteOptions` is the optional third argument of the generated build
+functions. Like the read options, an adapter does not use it.
+
+```ts
+import type { XmlWriteOptions } from "@xmlez/adapter";
+
+const options: XmlWriteOptions = { prefixes: { "urn:example:books": "" } };
+buildBook(book, adapter, options); // <book xmlns="urn:example:books" …>
+```
+
+- `prefixes`: the prefix to write for a namespace, by its URI. `""` makes it the
+  default namespace. See [Write options](../xml-docs#write-options).
+
 ## Helpers
 
 ```ts

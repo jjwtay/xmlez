@@ -5,9 +5,11 @@ import type { TypeModel } from "../model.js";
 export interface EmitContext {
   readonly types: ReadonlyMap<string, TypeModel>;
   readonly typeRef: (typeName: string) => string;
+  /** Whether there are namespaces, so that a caller can choose their prefixes. */
+  readonly namespaced: boolean;
   /**
-   * Whether writers mark kept attributes and raw content, for `settle`: a type
-   * keeps attributes, and there are namespaces whose prefixes they can clash with.
+   * Whether writers mark kept attributes, raw content and types' names, for
+   * `settle`: there are any, and namespaces whose prefixes they can clash with.
    */
   readonly marks: boolean;
 }

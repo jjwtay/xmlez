@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { DOMParser } from "@xmldom/xmldom";
-import type { XmlAdapter, XmlReadOptions } from "@xmlez/adapter";
+import type { XmlAdapter, XmlReadOptions, XmlWriteOptions } from "@xmlez/adapter";
 import { createDomParserAdapter } from "@xmlez/adapter-domparser";
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 import { generate } from "@xmlez/xml-docs";
@@ -315,12 +315,28 @@ describe("generated parser", () => {
   });
 });
 
+describe("buildSchema with prefixes", () => {
+  it("writes a schema in the default namespace", () => {
+    const schema = parseSchema(
+      `<xs:schema xmlns:xs="${XSD_NAMESPACE}"><xs:element name="a" type="xs:string"/></xs:schema>`,
+      fastXmlParserAdapter,
+    );
+    const xml = buildSchema(schema, fastXmlParserAdapter, { prefixes: { [XSD_NAMESPACE]: "" } });
+    // The type is a QName in text, so the declaration of xs stays.
+    expect(xml).toBe(
+      `<schema xmlns="${XSD_NAMESPACE}" xmlns:xs="${XSD_NAMESPACE}"><element name="a" type="xs:string"/></schema>`,
+    );
+    expect(parseSchema(xml, fastXmlParserAdapter).content).toEqual(schema.content);
+  });
+});
+
 describe("types", () => {
   it("types the public API", () => {
     expectTypeOf(parseSchema).returns.toEqualTypeOf<Schema>();
     expectTypeOf(parseSchema).parameter(1).toEqualTypeOf<XmlAdapter>();
     expectTypeOf(parseSchema).parameter(2).toEqualTypeOf<XmlReadOptions | undefined>();
     expectTypeOf(parseSchema).toBeCallableWith("", fastXmlParserAdapter);
+    expectTypeOf(buildSchema).parameter(2).toEqualTypeOf<XmlWriteOptions | undefined>();
     expectTypeOf<Schema["content"]>().toEqualTypeOf<readonly SchemaContent[]>();
     expectTypeOf<NestedParticle["kind"]>().toEqualTypeOf<
       "element" | "group" | "choice" | "sequence" | "any"

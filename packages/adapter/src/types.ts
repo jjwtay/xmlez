@@ -58,7 +58,8 @@ export interface XmlAdapter {
  * exactly as the schema says.
  *
  * The options change what is read, not what is written: a build function
- * writes the namespaces of the types and the canonical values.
+ * writes the namespaces of the types and the canonical values. How it writes
+ * them is chosen with {@link XmlWriteOptions}.
  *
  * @example
  * ```ts
@@ -135,4 +136,34 @@ export interface XmlReadOptions {
    * ```
    */
   readonly preferElements?: readonly string[];
+}
+
+/**
+ * How a generated build function writes a document. Every option is optional,
+ * and without it the document is written with the prefixes of the types.
+ *
+ * @example
+ * ```ts
+ * const xml = buildBook(book, adapter, { prefixes: { "urn:example:books": "" } });
+ * // <book xmlns="urn:example:books" …><title>Dune</title></book>
+ * ```
+ */
+export interface XmlWriteOptions {
+  /**
+   * The prefix to write for a namespace, by its URI. `""` makes it the default
+   * namespace, so that its elements have no prefix. A namespace that is not
+   * listed keeps the prefix of its `@xmlNamespace` tag, and one that the module
+   * does not have is ignored.
+   *
+   * The declaration of the tag's prefix stays beside the new one, since text
+   * can contain it. Attributes in a namespace always have a prefix.
+   *
+   * The build function throws a `TypeError` before it writes anything when a
+   * prefix is not a valid name, when two namespaces would have the same prefix
+   * (the ones that stay count too), and for another prefix than `xsi` for the
+   * XML Schema instance namespace.
+   *
+   * @defaultValue `{}`
+   */
+  readonly prefixes?: Readonly<Record<string, string>>;
 }

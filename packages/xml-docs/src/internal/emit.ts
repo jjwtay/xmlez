@@ -8,11 +8,8 @@ import { emitWrite } from "./emit/write.js";
 import { emitRoot } from "./emit/root.js";
 import { moduleSpecifier, namespaceFor } from "./emit/modules.js";
 
-/** The prefixes the builders declare, for the helpers of kept declarations. */
-function emitNamespaces(declarations: Readonly<Record<string, string>>): string {
-  const namespaces = Object.fromEntries(
-    Object.entries(declarations).map(([name, uri]) => [name.slice("xmlns:".length), uri]),
-  );
+/** The prefixes of the types, for the helpers that name elements and attributes. */
+function emitNamespaces(namespaces: Readonly<Record<string, string>>): string {
   return `const NAMESPACES: Scope = ${JSON.stringify(namespaces)};`;
 }
 
@@ -26,30 +23,35 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
   const taken = new Set<string>();
   const importNames = new Map(files.map((file) => [file, namespaceFor(file, taken)]));
   const byName = new Map(types.map((type) => [type.name, type]));
-  const declarations: Record<string, string> = {};
+  const namespaces: Record<string, string> = {};
   // Types' own namespaces first, so that a root's comes before its children's.
   for (const namespace of [
     ...types.flatMap((type) => (type.namespace === undefined ? [] : [type.namespace])),
     ...types.flatMap(namespacesOf),
   ]) {
-    declarations[`xmlns:${namespace.prefix}`] ??= namespace.uri;
+    namespaces[namespace.prefix] ??= namespace.uri;
   }
-  const keeps = types.some((type) => type.fields.some((field) => field.kind === "anyAttribute"));
+  const namespaced = Object.keys(namespaces).length > 0;
+  const fields = types.flatMap((type) => type.fields);
+  const keeps = fields.some((field) => field.kind === "anyAttribute");
   const context: EmitContext = {
     types: byName,
     typeRef: (typeName) => {
       const type = byName.get(typeName);
       return type === undefined ? typeName : `${importNames.get(type.fileName) ?? ""}.${typeName}`;
     },
-    marks: keeps && Object.keys(declarations).length > 0,
+    namespaced,
+    marks:
+      namespaced &&
+      fields.some((field) => ["anyAttribute", "any", "typeName"].includes(field.kind)),
   };
 
   const body = [
-    ...(keeps ? [emitNamespaces(declarations)] : []),
+    ...(namespaced || keeps ? [emitNamespaces(namespaces)] : []),
     ...types.flatMap((type) => [emitRead(type, context), emitWrite(type, context)]),
     ...types.flatMap((type) => {
       const rootName = model.roots.get(type.name);
-      return rootName === undefined ? [] : [emitRoot(type, rootName, context, declarations)];
+      return rootName === undefined ? [] : [emitRoot(type, rootName, context)];
     }),
   ].join("\n\n");
 

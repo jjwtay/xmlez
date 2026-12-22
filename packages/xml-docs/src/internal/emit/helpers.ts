@@ -2,6 +2,7 @@
 
 import type { Helper } from "./context.js";
 import { DECLARATION_HELPERS } from "./declaration-helpers.js";
+import { PREFIX_HELPERS } from "./prefix-helpers.js";
 
 /**
  * Runtime helpers, emitted in this order when (transitively) referenced.
@@ -616,18 +617,6 @@ export const HELPERS: readonly Helper[] = [
   return createElement(name, { "xsi:nil": "true" }, []);
 }`,
   },
-  {
-    name: "declareNamespaces",
-    code: `function declareNamespaces(
-  element: XmlElement,
-  declarations: Readonly<Record<string, string>>,
-): XmlElement {
-  return createElement(
-    getTagName(element),
-    { ...declarations, ...getAttributes(element) },
-    getChildren(element),
-  );
-}`,
-  },
+  ...PREFIX_HELPERS,
   ...DECLARATION_HELPERS,
 ];
