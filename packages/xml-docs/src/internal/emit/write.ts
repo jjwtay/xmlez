@@ -1,7 +1,7 @@
 /** Emits a type's writer function. */
 
 import type { FieldModel, TypeModel } from "../model.js";
-import { access, writeName } from "./names.js";
+import { access, isInherited, writeName } from "./names.js";
 import { emitWriters } from "./members.js";
 import { uses } from "./usage.js";
 import { elementWriter, scalarText } from "./scalars.js";
@@ -88,8 +88,11 @@ export function emitWrite(type: TypeModel, context: EmitContext): string {
     if (statement === undefined) {
       return [];
     }
+    const declared = isInherited(field.property)
+      ? `declares(value, ${JSON.stringify(field.property)}) && `
+      : "";
     return field.optional
-      ? [`  if (${value} !== undefined) {\n    ${indent(statement)}\n  }`]
+      ? [`  if (${declared}${value} !== undefined) {\n    ${indent(statement)}\n  }`]
       : [`  ${statement}`];
   });
   // A type with only a required `@xmlType` or an `@xmlNil` writes a constant.

@@ -13,7 +13,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
     code: `function undeclaredPrefix(name: string, scope: Scope): string | undefined {
   const colon = name.indexOf(":");
   const prefix = name.slice(0, Math.max(colon, 0));
-  return prefix === "" || (scope[prefix] ?? "") !== "" ? undefined : prefix;
+  return prefix === "" || (ownValue(scope, prefix) ?? "") !== "" ? undefined : prefix;
 }`,
   },
   {

@@ -49,6 +49,32 @@ export const HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // For names that a document or a caller gives: a plain lookup would also
+    // find what every object inherits, such as `toString`.
+    name: "ownValue",
+    code: `function ownValue<T>(record: Readonly<Record<string, T>>, name: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, name) ? record[name] : undefined;
+}`,
+  },
+  {
+    // For properties with a name that every object inherits. In a class, a
+    // getter is a value and a method is not; what has no prototype itself is
+    // Object.prototype.
+    name: "declares",
+    code: `function declares(value: object, name: string): boolean {
+  let owner: object | null = value;
+  while (owner !== null) {
+    const found = Object.getOwnPropertyDescriptor(owner, name);
+    const parent: object | null = Object.getPrototypeOf(owner);
+    if (found !== undefined) {
+      return owner === value || (parent !== null && found.get !== undefined);
+    }
+    owner = parent;
+  }
+  return false;
+}`,
+  },
+  {
     name: "required",
     code: `function required<T>(value: T | undefined, path: string): T {
   return value === undefined ? fail(path, "missing required value") : value;
@@ -195,7 +221,7 @@ export const HELPERS: readonly Helper[] = [
     // is not a name in no namespace, so the key "" does not cover it.
     name: "namespaceOf",
     code: `function namespaceOf(scope: Scope, prefix: string, options: XmlReadOptions): string {
-  const uri = scope[prefix] ?? "";
+  const uri = ownValue(scope, prefix) ?? "";
   const alias = uri === "" && prefix !== "" ? undefined : options.namespaceAliases?.[uri];
   return typeof alias === "string" ? alias : uri;
 }`,
@@ -268,7 +294,7 @@ export const HELPERS: readonly Helper[] = [
   read: Scalar<T>,
   options: XmlReadOptions,
 ): T | undefined {
-  const raw = getAttributes(element)[name];
+  const raw = ownValue(getAttributes(element), name);
   const value = raw === undefined ? undefined : read(raw, path + "/@" + name, options);
   if (raw !== undefined && value === undefined) {
     reportEmpty(path + "/@" + name, name, options);
@@ -367,7 +393,7 @@ export const HELPERS: readonly Helper[] = [
 ): Read<T> {
   return (element, path, scope, options) => {
     const type = xsiTypeOf(element, scope, options);
-    const read = type === undefined ? fallback : readers[type];
+    const read = type === undefined ? fallback : ownValue(readers, type);
     if (read === undefined) {
       return fail(path, type === undefined ? "missing xsi:type" : 'unknown xsi:type "' + type + '"');
     }
@@ -641,7 +667,7 @@ export const HELPERS: readonly Helper[] = [
   freePrefixes(element, new Set(["xml"]), free);
   const declarations: Record<string, string> = {};
   for (const prefix of free) {
-    const uri = scope[prefix] ?? "";
+    const uri = ownValue(scope, prefix) ?? "";
     if (uri !== "") {
       declarations[prefix === "" ? "xmlns" : "xmlns:" + prefix] = uri;
     }

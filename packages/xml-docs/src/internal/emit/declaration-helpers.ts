@@ -30,14 +30,14 @@ export const DECLARATION_HELPERS: readonly Helper[] = [
   const missing: Record<string, string> = {};
   for (const name of Object.keys(attributes)) {
     const prefix = prefixOf(name);
-    const uri = scope[prefix];
+    const uri = ownValue(scope, prefix);
     if (
       prefix !== "" &&
       prefix !== "xml" &&
       prefix !== "xmlns" &&
       uri !== undefined &&
       attributes["xmlns:" + prefix] === undefined &&
-      uri !== (scope["kept:" + prefix] ?? NAMESPACES[prefix])
+      uri !== (ownValue(scope, "kept:" + prefix) ?? ownValue(NAMESPACES, prefix))
     ) {
       missing["xmlns:" + prefix] = uri;
     }
@@ -84,7 +84,7 @@ export const DECLARATION_HELPERS: readonly Helper[] = [
     code: `function writesPrefix(element: XmlElement, prefix: string, names: Names): boolean {
   const written = (name: string, isElement: boolean): boolean => {
     const tag = prefixOf(name);
-    const chosen = names.written[tag] ?? tag;
+    const chosen = ownValue(names.written, tag) ?? tag;
     return prefix === (chosen === "" && !isElement ? tag : chosen);
   };
   const attributes = Object.entries(getAttributes(element));
@@ -135,7 +135,7 @@ export const DECLARATION_HELPERS: readonly Helper[] = [
       // Another declaration ends this one. For the builder's names, only one
       // that they can use does.
       const uri = getAttributes(child)["{kept}xmlns:" + prefix];
-      return uri === undefined || (!kept && uri !== names.declared[prefix])
+      return uri === undefined || (!kept && uri !== ownValue(names.declared, prefix))
         ? usesPrefix(child, prefix, kept, names)
         : false;
     })
@@ -181,12 +181,12 @@ interface Place {
     name: "nameAt",
     code: `function nameAt(place: Place, name: string, isElement: boolean): string {
   const tag = prefixOf(name);
-  const uri = NAMESPACES[tag];
+  const uri = ownValue(NAMESPACES, tag);
   if (uri === undefined) {
     return name;
   }
   const local = name.slice(tag.length + 1);
-  const chosen = place.names.written[tag] ?? tag;
+  const chosen = ownValue(place.names.written, tag) ?? tag;
   if (chosen === "" && isElement) {
     if (place.scope[""] !== uri) {
       declareAt(place, "", uri);
@@ -194,11 +194,11 @@ interface Place {
     return local;
   }
   const prefix = chosen === "" ? tag : chosen;
-  if (place.scope[prefix] === uri) {
+  if (ownValue(place.scope, prefix) === uri) {
     return prefix + ":" + local;
   }
   let other = Object.keys(place.scope).find(
-    (candidate) => candidate !== "" && place.scope[candidate] === uri,
+    (candidate) => candidate !== "" && ownValue(place.scope, candidate) === uri,
   );
   if (other === undefined) {
     let count = 1;
@@ -223,7 +223,7 @@ interface Place {
       return uri !== undefined && uri !== value;
     }
     const prefix = name.startsWith("xmlns:") ? name.slice(6) : "";
-    const uri = prefix === "" ? undefined : names.declared[prefix];
+    const uri = prefix === "" ? undefined : ownValue(names.declared, prefix);
     return (
       uri !== undefined &&
       uri !== value &&
@@ -246,18 +246,18 @@ interface Place {
     code: `function typeAt(place: Place, attribute: string, type: string): readonly [string, string] {
   const { kept } = place;
   const tag = prefixOf(type);
-  const uri = NAMESPACES[tag] ?? "";
+  const uri = ownValue(NAMESPACES, tag) ?? "";
   const local = type.slice(type.indexOf(":") + 1);
   const same = Object.keys(kept).find(
     (name) =>
-      name.endsWith(":type") && place.scope[prefixOf(name)] === NAMESPACES[prefixOf(attribute)],
+      name.endsWith(":type") && ownValue(place.scope, prefixOf(name)) === ownValue(NAMESPACES, prefixOf(attribute)),
   );
   if (same !== undefined) {
     const value = (kept[same] ?? "").trim();
     const prefix = prefixOf(value);
     delete kept[same];
     if (
-      (place.scope[prefix] ?? (prefix === "" ? "" : undefined)) === uri &&
+      (ownValue(place.scope, prefix) ?? (prefix === "" ? "" : undefined)) === uri &&
       value.slice(value.indexOf(":") + 1) === local
     ) {
       return [same, value];
@@ -266,7 +266,7 @@ interface Place {
   if (uri === "" && (place.scope[""] ?? "") !== "") {
     declareAt(place, "", "");
   }
-  const unprefixed = place.names.written[tag] === "" && place.scope[""] === uri;
+  const unprefixed = ownValue(place.names.written, tag) === "" && place.scope[""] === uri;
   return [nameAt(place, attribute, false), unprefixed ? local : nameAt(place, type, false)];
 }`,
   },
@@ -307,8 +307,8 @@ interface Place {
   freePrefixes(raw, new Set(["xml"]), free);
   const declarations: Record<string, string> = {};
   for (const prefix of free) {
-    const uri = outer.meant[prefix] ?? (prefix === "" ? "" : undefined);
-    if (uri !== undefined && uri !== (outer.scope[prefix] ?? "")) {
+    const uri = ownValue(outer.meant, prefix) ?? (prefix === "" ? "" : undefined);
+    if (uri !== undefined && uri !== (ownValue(outer.scope, prefix) ?? "")) {
       declarations[prefix === "" ? "xmlns" : "xmlns:" + prefix] = uri;
     }
   }
@@ -334,9 +334,9 @@ interface Place {
   }
   const { names } = outer;
   const own = prefixOf(tag);
-  const uri = NAMESPACES[own];
-  const chosen = names.written[own] ?? own;
-  if (!(":@" in element) && uri !== undefined && outer.scope[chosen] === uri) {
+  const uri = ownValue(NAMESPACES, own);
+  const chosen = ownValue(names.written, own) ?? own;
+  if (!(":@" in element) && uri !== undefined && ownValue(outer.scope, chosen) === uri) {
     const local = tag.slice(own.length + 1);
     const within = outer.inNamespace ? outer : { ...outer, inNamespace: true };
     return createElement(
@@ -355,8 +355,8 @@ interface Place {
     kept,
   };
   for (const prefix of names.changed ? Object.keys(kept).map(prefixOf) : []) {
-    const before = prefix === "xmlns" ? undefined : meant[prefix];
-    if (prefix !== "" && before !== undefined && before !== place.scope[prefix]) {
+    const before = prefix === "xmlns" ? undefined : ownValue(meant, prefix);
+    if (prefix !== "" && before !== undefined && before !== ownValue(place.scope, prefix)) {
       declareAt(place, prefix, before);
     }
   }

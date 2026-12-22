@@ -162,7 +162,13 @@ export async function loadSchemaSet(
       );
     }
     const prefix = qname.slice(0, colon);
-    const namespace = prefix === "xml" ? XML_NAMESPACE : document.namespaces[prefix];
+    if (prefix === "xml") {
+      return clarkName(XML_NAMESPACE, local);
+    }
+    // Not what every object inherits, such as `toString`.
+    const namespace = Object.hasOwn(document.namespaces, prefix)
+      ? document.namespaces[prefix]
+      : undefined;
     return namespace === undefined ? undefined : clarkName(namespace, local);
   };
 

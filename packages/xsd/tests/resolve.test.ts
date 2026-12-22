@@ -85,6 +85,8 @@ describe("loadSchemaSet", () => {
       "{http://www.w3.org/XML/1998/namespace}lang",
     );
     expect(set.resolveQName("other:Book", document)).toBeUndefined();
+    // Every JavaScript object has a property of this name.
+    expect(set.resolveQName("toString:Book", document)).toBeUndefined();
   });
 
   it("follows includes and imports relative to the including document", async () => {
