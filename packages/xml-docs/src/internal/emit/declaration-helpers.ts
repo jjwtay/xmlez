@@ -7,8 +7,9 @@ import type { Helper } from "./context.js";
  * types. Its writers mark what does not follow from a name alone, since `a:k`
  * from a document and `a:x` from a type can mean different namespaces:
  * `{kept}` is before the name of a kept attribute, `{raw}` before that of a raw
- * element and `{type}` before a type's name in `xsi:type`. No XML name contains
- * a brace. `settle` removes the marks.
+ * element and `{type}` before that of an `xsi:type` whose value is a type's
+ * name. They are never in a value, which can have any text: no XML name
+ * contains a brace. `settle` removes the marks.
  */
 export const DECLARATION_HELPERS: readonly Helper[] = [
   {
@@ -88,20 +89,28 @@ export const DECLARATION_HELPERS: readonly Helper[] = [
   };
   const attributes = Object.entries(getAttributes(element));
   return (
-    written(getTagName(element), !attributes.some(([, value]) => namesBareType(value))) ||
+    written(getTagName(element), !attributes.some(([name, value]) => namesBareType(name, value))) ||
     attributes.some(
       ([name, value]) =>
-        written(name, false) || (value.startsWith("{type}") && written(value.slice(6), false)),
+        written(typeAttribute(name) ?? name, false) ||
+        (typeAttribute(name) !== undefined && written(value, false)),
     )
   );
+}`,
+  },
+  {
+    // The name of an attribute marked as having a type's name, without the mark.
+    name: "typeAttribute",
+    code: `function typeAttribute(name: string): string | undefined {
+  return name.startsWith("{type}") ? name.slice(6) : undefined;
 }`,
   },
   {
     // Whether an attribute's value is a type in no namespace. Its element has
     // to have a prefix, unless it is in no namespace too.
     name: "namesBareType",
-    code: `function namesBareType(value: string): boolean {
-  return value.startsWith("{type}") && !value.includes(":");
+    code: `function namesBareType(name: string, value: string): boolean {
+  return typeAttribute(name) !== undefined && !value.includes(":");
 }`,
   },
   {
@@ -274,7 +283,7 @@ interface Place {
   );
   const meant = scopeOf(createElement("scope", declarations, []), outer.meant);
   const isBare =
-    Object.values(attributes).some(namesBareType) ||
+    Object.entries(attributes).some(([name, value]) => namesBareType(name, value)) ||
     (outer.inNamespace &&
       !getTagName(element).includes(":") &&
       declarations["xmlns"] === undefined);
@@ -351,7 +360,7 @@ interface Place {
       declareAt(place, prefix, before);
     }
   }
-  const isBareType = attributes.some(([, value]) => namesBareType(value));
+  const isBareType = attributes.some(([name, value]) => namesBareType(name, value));
   const name = nameAt(place, tag, !isBareType);
   if (!tag.includes(":") && (place.scope[""] ?? "") !== (meant[""] ?? "")) {
     declareAt(place, "", meant[""] ?? "");
@@ -359,11 +368,12 @@ interface Place {
   const written = Object.fromEntries(
     attributes
       .filter(([attribute]) => !attribute.startsWith("{kept}"))
-      .map(([attribute, value]) =>
-        value.startsWith("{type}")
-          ? typeAt(place, attribute, value.slice(6))
-          : [nameAt(place, attribute, false), value],
-      ),
+      .map(([attribute, value]) => {
+        const name = typeAttribute(attribute);
+        return name === undefined
+          ? [nameAt(place, attribute, false), value]
+          : typeAt(place, name, value);
+      }),
   );
   const below: Outer = { names, scope: place.scope, meant, inNamespace: uri !== undefined };
   const children = getChildren(element).map((child) =>

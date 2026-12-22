@@ -487,16 +487,21 @@ function writesPrefix(element: XmlElement, prefix: string, names: Names): boolea
   };
   const attributes = Object.entries(getAttributes(element));
   return (
-    written(getTagName(element), !attributes.some(([, value]) => namesBareType(value))) ||
+    written(getTagName(element), !attributes.some(([name, value]) => namesBareType(name, value))) ||
     attributes.some(
       ([name, value]) =>
-        written(name, false) || (value.startsWith("{type}") && written(value.slice(6), false)),
+        written(typeAttribute(name) ?? name, false) ||
+        (typeAttribute(name) !== undefined && written(value, false)),
     )
   );
 }
 
-function namesBareType(value: string): boolean {
-  return value.startsWith("{type}") && !value.includes(":");
+function typeAttribute(name: string): string | undefined {
+  return name.startsWith("{type}") ? name.slice(6) : undefined;
+}
+
+function namesBareType(name: string, value: string): boolean {
+  return typeAttribute(name) !== undefined && !value.includes(":");
 }
 
 function usesPrefix(
@@ -641,7 +646,7 @@ function meantBelow(element: XmlElement, outer: Outer): Scope {
   );
   const meant = scopeOf(createElement("scope", declarations, []), outer.meant);
   const isBare =
-    Object.values(attributes).some(namesBareType) ||
+    Object.entries(attributes).some(([name, value]) => namesBareType(name, value)) ||
     (outer.inNamespace &&
       !getTagName(element).includes(":") &&
       declarations["xmlns"] === undefined);
@@ -706,7 +711,7 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
       declareAt(place, prefix, before);
     }
   }
-  const isBareType = attributes.some(([, value]) => namesBareType(value));
+  const isBareType = attributes.some(([name, value]) => namesBareType(name, value));
   const name = nameAt(place, tag, !isBareType);
   if (!tag.includes(":") && (place.scope[""] ?? "") !== (meant[""] ?? "")) {
     declareAt(place, "", meant[""] ?? "");
@@ -714,11 +719,12 @@ function settle(element: XmlElement, outer: Outer): XmlElement {
   const written = Object.fromEntries(
     attributes
       .filter(([attribute]) => !attribute.startsWith("{kept}"))
-      .map(([attribute, value]) =>
-        value.startsWith("{type}")
-          ? typeAt(place, attribute, value.slice(6))
-          : [nameAt(place, attribute, false), value],
-      ),
+      .map(([attribute, value]) => {
+        const name = typeAttribute(attribute);
+        return name === undefined
+          ? [nameAt(place, attribute, false), value]
+          : typeAt(place, name, value);
+      }),
   );
   const below: Outer = { names, scope: place.scope, meant, inNamespace: uri !== undefined };
   const children = getChildren(element).map((child) =>
