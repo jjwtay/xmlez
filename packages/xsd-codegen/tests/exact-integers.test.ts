@@ -2,7 +2,7 @@
 
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { generateFromProgram } from "@xmlez/xml-docs";
-import { XSD_NAMESPACE } from "@xmlez/xsd";
+import { XSD_NAMESPACE, generateXsdFromFiles } from "@xmlez/xsd";
 import { describe, expect, it } from "vitest";
 
 import { generateTypesFromXsd, type CodegenOptions, type CodegenStyle } from "@xmlez/xsd-codegen";
@@ -105,6 +105,28 @@ describe("@xmlInteger", () => {
     expect(code).toContain("readonly integer: number;");
     expect(code).toContain('export type CountOrAll = number | "all";');
   });
+
+  it.each([
+    [false, 'type="xs:integer"'],
+    [true, "fractionDigits"],
+  ])(
+    "keeps the schema of a decimal without fraction digits: roundTrip %s",
+    async (roundTrip, expected) => {
+      const { code } = await generate(
+        schema(`<xs:element name="r"><xs:complexType><xs:sequence>
+        <xs:element name="n"><xs:simpleType><xs:restriction base="xs:decimal">
+          <xs:fractionDigits value="0"/></xs:restriction></xs:simpleType></xs:element>
+      </xs:sequence></xs:complexType></xs:element>`),
+        { roundTrip },
+      );
+      expect(tagged(code)).toEqual(["n"]);
+      const project = await createTestProject({ "model.ts": code });
+      const { documents } = generateXsdFromFiles({ files: [project.file("model.ts")], adapter });
+      const [document] = documents;
+      expect(document?.xml).toContain(expected);
+      expect(document?.xml.includes("xs:integer")).toBe(!roundTrip);
+    },
+  );
 
   it("makes the parser report an integer that number would change", async () => {
     const read = await parserOf(

@@ -121,6 +121,7 @@ parseKml(xml, adapter, {
 | `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                             |
 | `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).           |
 | `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                      |
+| `onReport`         | a function (default none)           | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                     |
 
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
@@ -214,8 +215,8 @@ parseKml(xml, adapter, {
 ```
 
 - When exactly one of the elements found is listed, it is read. The others are
-  left out: they are not read, so an invalid value in them is not an error, not
-  reported, and not written back.
+  left out: they are not read, so an invalid value in them is not an error, and
+  they are not written back. [`onReport`](#reports) tells which.
 - Otherwise it is still an error: when none of them is listed, when several
   are, or when a listed one occurs twice.
 - A name is the one the type has, `{namespace-uri}name`, or `name` when it has
@@ -230,6 +231,50 @@ parseKml(xml, adapter, {
 
 List only elements whose alternatives can be lost. Where the elements of a
 union are content, such as the geometries of a placemark, an error is better.
+
+### Reports
+
+A parse function leaves out what the types do not have, such as an unknown
+element, without a signal. A program that reads a document, changes it and
+writes it back then loses that content. With `onReport` it is told:
+
+```ts
+parseKml(xml, adapter, {
+  onReport: ({ reason, path, name, message }) => {
+    console.warn(`${path}: ${message}`); // /kml/Placemark/LookAt/roll: unknown element
+  },
+});
+```
+
+| `reason`           | When                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `unknownElement`   | The type does not have the element there. It can be a known one in the wrong place. |
+| `unknownAttribute` | The type does not have the attribute there.                                         |
+| `unknownText`      | The element has text and its type has none.                                         |
+| `emptyValue`       | An element or attribute was left out by [`emptyScalars: "absent"`](#empty-values).  |
+| `notPreferred`     | An element was left out by [`preferElements`](#preferred-elements).                 |
+
+**Later versions can add reasons**, so handle one that you do not know as well,
+for example with the `default` of a `switch`.
+
+- `path` is where the content is, as in an `XmlDataError`:
+  `/kml/Placemark/@foo` for an attribute, and the element around it for text.
+  Elements that are left out get an index when there are several with the same
+  name: `/kml/Placemark/roll[1]`.
+- `name` is the name as types have it, `{namespace-uri}name`, or `name` when it
+  has no namespace. With a prefix that the document does not declare, it is the
+  name as written, such as `gx:Track`, and the message says so. Text has none.
+- There is one report for an unknown element, and none for what is in it.
+- White space, comments, processing instructions, namespace declarations and
+  `xsi:` attributes are not reported, and neither is what `@xmlAny` and
+  `@xmlAnyAttribute` keep.
+- An element with an `xsi:type` that its type does not read is read as its own
+  type. That is not reported, but what only the other type has is.
+- The reports are not in the order of the document, and the document can still
+  be rejected after some of them. An error that the function throws stops the
+  parser.
+
+`onReport` does not change what is read, and does not keep the content.
 
 ## Write options
 

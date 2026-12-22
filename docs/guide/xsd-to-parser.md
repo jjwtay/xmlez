@@ -156,6 +156,15 @@ parseLibrary(`<library xmlns="urn:lib"><book><title>X</title></book></library>`,
 // XmlDataError: /library/@name: missing required value
 ```
 
+Content that the types do not have is left out without an error. The read option
+[`onReport`](/packages/xml-docs#reports) tells you about it:
+
+```ts
+parseLibrary(xml, fastXmlParserAdapter, {
+  onReport: ({ path, message }) => console.warn(`${path}: ${message}`),
+});
+```
+
 ## 5. Keep it up to date
 
 Both generators have `--check`, which exits with 1 instead of writing when

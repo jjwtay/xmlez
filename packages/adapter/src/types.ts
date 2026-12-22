@@ -128,8 +128,8 @@ export interface XmlReadOptions {
   /**
    * Elements to keep when a document has more than one element of a union
    * where at most one is expected. When exactly one of the elements found is
-   * listed, it is read and the others are left out, without being read or
-   * reported. Otherwise it is an error, as it is when the listed element is an
+   * listed, it is read and the others are left out, without being read; the
+   * option `onReport` tells which. Otherwise it is an error, as it is when the listed element is an
    * empty one that `emptyScalars` reads as absent.
    *
    * An element is given by the name its type has: `{namespace-uri}name`, or
@@ -147,6 +147,75 @@ export interface XmlReadOptions {
    * ```
    */
   readonly preferElements?: readonly string[];
+  /**
+   * Called for what the document has and the result does not, such as an
+   * element that its type does not know. Without it, such content is left out
+   * without a signal. It does not change what is read, and an error that it
+   * throws stops the parse function.
+   *
+   * There is one report for an unknown element, and none for what is in it.
+   * White space, comments, processing instructions, namespace declarations,
+   * `xsi:` attributes, and what `@xmlAny` and `@xmlAnyAttribute` keep are not
+   * reported. The reports are not in the order of the document, and the
+   * document can still be rejected after some of them.
+   *
+   * @example
+   * ```ts
+   * const lost: string[] = [];
+   * const kml = parseKml(xml, adapter, {
+   *   onReport: ({ path, message }) => lost.push(`${path}: ${message}`),
+   * });
+   * // ["/kml/Placemark/LookAt/roll: unknown element"]
+   * ```
+   */
+  readonly onReport?: (report: XmlReadReport) => void;
+}
+
+/**
+ * Why a generated parse function calls `onReport`:
+ *
+ * - `"unknownElement"`: the type has no such element there. It can be a known
+ *   one in the wrong place.
+ * - `"unknownAttribute"`: the type has no such attribute there.
+ * - `"unknownText"`: the element has text and its type has none.
+ * - `"emptyValue"`: an element or attribute without a value was left out
+ *   because of `emptyScalars: "absent"`.
+ * - `"notPreferred"`: an element was left out because `preferElements` has
+ *   another one.
+ */
+export type XmlReadReportReason =
+  | "unknownElement"
+  | "unknownAttribute"
+  | "unknownText"
+  | "emptyValue"
+  | "notPreferred";
+
+/**
+ * Something that a document has and the result of a generated parse function
+ * does not, as given to the read option `onReport` of {@link XmlReadOptions}.
+ */
+export interface XmlReadReport {
+  /**
+   * Why there is a report: one of {@link XmlReadReportReason}. Later versions
+   * can add reasons, so handle one that you do not know as well.
+   */
+  readonly reason: XmlReadReportReason | (string & {});
+  /**
+   * Where it is, as in an {@link XmlDataError}: `/kml/Placemark/LookAt/roll`
+   * for an element, `/kml/Placemark/@foo` for an attribute, and the element
+   * that has it for text. Elements that are left out get an index when there
+   * are several with the same name: `/kml/Placemark/roll[1]`.
+   */
+  readonly path: string;
+  /**
+   * The name of the element or attribute: `{namespace-uri}name`, or `name` when
+   * it has no namespace, with `namespaceAliases` applied. With a prefix that
+   * the document does not declare it is the name as written, such as
+   * `gx:Track`. Text has no name.
+   */
+  readonly name?: string;
+  /** What happened, for people: `unknown element`. */
+  readonly message: string;
 }
 
 /**

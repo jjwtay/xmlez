@@ -18,6 +18,7 @@ export const ADAPTER_TYPES: readonly string[] = [
   "XmlElement",
   "XmlNode",
   "XmlReadOptions",
+  "XmlReadReportReason",
   "XmlWriteOptions",
 ];
 

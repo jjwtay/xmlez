@@ -172,7 +172,8 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       }
       case "list": {
         const items = `many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${optionalElementReader(field.type, context)}, options)`;
-        expression = `one(element, path, ${scope}, ${JSON.stringify(readName(field.namespace, field.xmlName))}, (list, listPath, listScope) => ${mayBeAbsent(field.type, context) ? `present(${items})` : items}, options)`;
+        const reader = `listElement(${JSON.stringify(readName(field.namespace, field.itemName))}, (list, listPath, listScope) => ${mayBeAbsent(field.type, context) ? `present(${items})` : items})`;
+        expression = `one(element, path, ${scope}, ${JSON.stringify(readName(field.namespace, field.xmlName))}, ${reader}, options)`;
         if (!field.optional) {
           expression = `${expression} ?? []`;
         }
@@ -213,6 +214,12 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
   if (uses(lines.join("\n"), "keptScope")) {
     lines.splice(1, 0, `  const keptScope = keeping(v${keeper}, scope);`);
   }
+  const any = type.fields.some((field) => field.kind === "any");
+  lines.unshift(
+    "  if (options.onReport !== undefined) {",
+    `    reportUnread(element, path, scope, ${any ? '"any"' : JSON.stringify(consumed)}, ${keeper === -1 ? JSON.stringify(attributes) : '"any"'}, ${String(hasText || any)}, options);`,
+    "  }",
+  );
   const body = type.isClass
     ? [...lines, `  return new ${context.typeRef(type.name)}({`, ...entries, "  });"].join("\n")
     : [...lines, "  return {", ...entries, "  };"].join("\n");

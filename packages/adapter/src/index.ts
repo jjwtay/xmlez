@@ -8,6 +8,8 @@ export type {
   XmlElement,
   XmlNode,
   XmlReadOptions,
+  XmlReadReport,
+  XmlReadReportReason,
   XmlText,
   XmlWriteOptions,
 } from "./types.js";

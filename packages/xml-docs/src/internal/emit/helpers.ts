@@ -3,6 +3,7 @@
 import type { Helper } from "./context.js";
 import { DECLARATION_HELPERS } from "./declaration-helpers.js";
 import { PREFIX_HELPERS } from "./prefix-helpers.js";
+import { REPORT_HELPERS } from "./report-helpers.js";
 
 /**
  * Runtime helpers, emitted in this order when (transitively) referenced.
@@ -268,7 +269,11 @@ export const HELPERS: readonly Helper[] = [
   options: XmlReadOptions,
 ): T | undefined {
   const raw = getAttributes(element)[name];
-  return raw === undefined ? undefined : read(raw, path + "/@" + name, options);
+  const value = raw === undefined ? undefined : read(raw, path + "/@" + name, options);
+  if (raw !== undefined && value === undefined) {
+    reportEmpty(path + "/@" + name, name, options);
+  }
+  return value;
 }`,
   },
   {
@@ -308,7 +313,11 @@ export const HELPERS: readonly Helper[] = [
   const found = Object.entries(getAttributes(element)).find(
     ([raw]) => raw.includes(":") && attributeName(raw, scope, options) === name,
   );
-  return found === undefined ? undefined : read(found[1], path, options);
+  const value = found === undefined ? undefined : read(found[1], path, options);
+  if (found !== undefined && value === undefined) {
+    reportEmpty(path, name, options);
+  }
+  return value;
 }`,
   },
   {
@@ -370,7 +379,13 @@ export const HELPERS: readonly Helper[] = [
     name: "nillable",
     code: `function nillable<T>(read: Read<T>): Read<T | null> {
   return (element, path, scope, options) => {
-    return isNil(element, scope, options) ? null : read(element, path, scope, options);
+    if (!isNil(element, scope, options)) {
+      return read(element, path, scope, options);
+    }
+    if (options.onReport !== undefined) {
+      reportUnread(element, path, scope, [], [], false, options);
+    }
+    return null;
   };
 }`,
   },
@@ -422,7 +437,14 @@ export const HELPERS: readonly Helper[] = [
           (attributes === "any" || attributes.includes(raw) || attributes.includes(name))
         );
       });
-    return empty ? undefined : read(element, path, scope, options);
+    if (!empty) {
+      return read(element, path, scope, options);
+    }
+    if (options.onReport !== undefined) {
+      reportEmpty(path, elementName(element, scope, options), options);
+      reportUnread(element, path, scope, [], [], true, options);
+    }
+    return undefined;
   };
 }`,
   },
@@ -441,7 +463,16 @@ export const HELPERS: readonly Helper[] = [
   {
     name: "scalarElement",
     code: `function scalarElement<T>(read: Scalar<T>): Read<T> {
-  return (element, path, _scope, options) => read(textOf(element), path, options);
+  return (element, path, scope, options) => {
+    const value = read(textOf(element), path, options);
+    if (options.onReport !== undefined) {
+      if (value === undefined) {
+        reportEmpty(path, elementName(element, scope, options), options);
+      }
+      reportUnread(element, path, scope, [], [], true, options);
+    }
+    return value;
+  };
 }`,
   },
   {
@@ -532,15 +563,20 @@ export const HELPERS: readonly Helper[] = [
     first === undefined || read === undefined || preferred.length > 1
       ? undefined
       : read(first.element, path + "/" + localName(first.name), first.scope, options);
-  return found.length > 1 && value === undefined
-    ? fail(
-        path,
-        "expected at most one of " +
-          names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
-          ", found " +
-          found.length,
-      )
-    : value;
+  if (found.length > 1 && value === undefined) {
+    return fail(
+      path,
+      "expected at most one of " +
+        names.map((name) => "<" + distinctName(name, names) + ">").join(", ") +
+        ", found " +
+        found.length,
+    );
+  }
+  if (found.length > 1 && options.onReport !== undefined) {
+    const others = found.filter((child) => child !== first);
+    reportElements("notPreferred", others, path, "another element is preferred", options);
+  }
+  return value;
 }`,
   },
   {
@@ -685,6 +721,7 @@ export const HELPERS: readonly Helper[] = [
   return createElement(name, { "xsi:nil": "true" }, []);
 }`,
   },
+  ...REPORT_HELPERS,
   ...PREFIX_HELPERS,
   ...DECLARATION_HELPERS,
 ];

@@ -20,6 +20,8 @@ import {
   type XmlElement,
   type XmlNode,
   type XmlReadOptions,
+  type XmlReadReport,
+  type XmlReadReportReason,
   type XmlWriteOptions,
   type XmlText,
 } from "@xmlez/adapter";
@@ -153,8 +155,28 @@ describe("XmlReadOptions", () => {
       readonly emptyScalars?: "error" | "absent";
       readonly inexactIntegers?: "error" | "round";
       readonly preferElements?: readonly string[];
+      readonly onReport?: (report: XmlReadReport) => void;
     }>();
     expectTypeOf<{}>().toExtend<XmlReadOptions>();
+  });
+});
+
+describe("XmlReadReport", () => {
+  it("has the known reasons, and allows for new ones", () => {
+    expectTypeOf<XmlReadReportReason>().toEqualTypeOf<
+      "unknownElement" | "unknownAttribute" | "unknownText" | "emptyValue" | "notPreferred"
+    >();
+    expectTypeOf<XmlReadReportReason>().toExtend<XmlReadReport["reason"]>();
+    expectTypeOf<"aLaterReason">().toExtend<XmlReadReport["reason"]>();
+    expectTypeOf<XmlReadReport["reason"]>().not.toExtend<XmlReadReportReason>();
+  });
+
+  it("has a name only where there is one", () => {
+    expectTypeOf<Omit<XmlReadReport, "reason">>().toEqualTypeOf<{
+      readonly path: string;
+      readonly name?: string;
+      readonly message: string;
+    }>();
   });
 });
 

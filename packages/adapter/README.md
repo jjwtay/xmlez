@@ -106,6 +106,9 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
   document has more than one element of a union where at most one is expected.
   The default, `[]`, makes that an error. See
   [Preferred elements](../xml-docs#preferred-elements).
+- `onReport`: called with an `XmlReadReport` for what the document has and the
+  result does not, such as an unknown element. See
+  [Reports](../xml-docs#reports).
 
 ## Write options
 

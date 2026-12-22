@@ -3,11 +3,14 @@ import { readFile } from "node:fs/promises";
 
 import {
   XmlDataError,
+  createElement,
+  createText,
   getAttributes,
   getChildren,
   getTagName,
   isXmlText,
   type XmlElement,
+  type XmlReadReport,
 } from "@xmlez/adapter";
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { generate } from "@xmlez/xml-docs";
@@ -182,6 +185,73 @@ describe("canonical form", () => {
   });
 });
 
+/** An element with an unknown element, attribute or text. */
+const ADDITIONS: readonly ((element: XmlElement) => XmlElement)[] = [
+  (element) =>
+    createElement(getTagName(element), getAttributes(element), [
+      createElement("added", {}, [createElement("inner", {}, [])]),
+      ...getChildren(element),
+    ]),
+  (element) =>
+    createElement(
+      getTagName(element),
+      { ...getAttributes(element), added: "1" },
+      getChildren(element),
+    ),
+  (element) =>
+    createElement(getTagName(element), getAttributes(element), [
+      ...getChildren(element),
+      createText("added"),
+    ]),
+];
+
+function countElements(element: XmlElement): number {
+  return getChildren(element).reduce(
+    (count, child) => (isXmlText(child) ? count : count + countElements(child)),
+    1,
+  );
+}
+
+/** A copy in which the element at a position, in document order, is changed. */
+function changedAt(
+  root: XmlElement,
+  position: number,
+  change: (element: XmlElement) => XmlElement,
+): XmlElement {
+  let next = 0;
+  const copy = (element: XmlElement): XmlElement => {
+    const changes = next++ === position;
+    const result = createElement(
+      getTagName(element),
+      getAttributes(element),
+      getChildren(element).map((child) => (isXmlText(child) ? child : copy(child))),
+    );
+    return changes ? change(result) : result;
+  };
+  return copy(root);
+}
+
+/** What the parser reports for a document, which it must read the same without a callback. */
+function reportsOf(
+  kmlModule: LoadedModule,
+  document: XmlElement,
+): readonly XmlReadReport[] | "kept" | "rejected" {
+  const reports: XmlReadReport[] = [];
+  const tree = { ...adapter, parse: () => [document] };
+  try {
+    const kml = kmlModule.fn("parseKml")("", tree, {
+      onReport: (report: XmlReadReport) => reports.push(report),
+    });
+    // As text, which is much faster to compare than the values.
+    const json = JSON.stringify(kml);
+    expect(JSON.stringify(kmlModule.fn("parseKml")("", tree)) === json).toBe(true);
+    return reports.length === 0 && json.includes("added") ? "kept" : reports;
+  } catch (error) {
+    expect(error).toBeInstanceOf(XmlDataError);
+    return "rejected";
+  }
+}
+
 describe("KML files from other projects", () => {
   let kmlModule: LoadedModule;
 
@@ -235,6 +305,26 @@ describe("KML files from other projects", () => {
       expect(kmlModule.fn("buildKml")(kmlModule.fn("parseKml")(written, adapter), adapter)).toBe(
         written,
       );
+    });
+
+    it("reports what is added to it, unless it is kept or rejected", async () => {
+      const [root] = adapter.parse(await readFile(new URL(name, FILES_URL), "utf8"));
+      expect(reportsOf(kmlModule, root)).toEqual([]);
+
+      // Places spread over the document, so that a large one does not take long.
+      const count = countElements(root);
+      const step = Math.max(1, Math.floor(count / (count > 1000 ? 10 : 25)));
+      let reported = 0;
+      for (let position = 0; position < count; position += step) {
+        for (const addition of ADDITIONS) {
+          const result = reportsOf(kmlModule, changedAt(root, position, addition));
+          if (typeof result !== "string") {
+            expect(result).toHaveLength(1);
+            reported += 1;
+          }
+        }
+      }
+      expect(reported).toBeGreaterThan(0);
     });
   });
 
