@@ -1,5 +1,18 @@
 # @xmlez/adapter
 
+## 0.12.0
+
+### Patch Changes
+
+- 6ddcacc: A `string` with the new tag `@xmlDecimal` is a decimal that keeps its digits:
+
+  ```ts
+  /** @xmlDecimal */
+  amount: string; // "1.50"
+  ```
+
+  The parser rejects a text that is not a decimal, such as `1e3` or `abc`. `generateXsd` writes `xs:decimal`.
+
 ## 0.11.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/adapter",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "XML adapter interface and neutral XML tree types.",
   "keywords": [
     "adapter",

@@ -1,5 +1,12 @@
 # @xmlez/adapter-fast-xml-parser
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [6ddcacc]
+  - @xmlez/adapter@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

@@ -1,5 +1,34 @@
 # @xmlez/xsd
 
+## 0.12.0
+
+### Minor Changes
+
+- cb2d20e: Generated parsers and builders use the forms of numbers of XML Schema instead of those of JavaScript.
+
+  - `INF`, `-INF` and `NaN` are read as numbers. They were errors, and still are for a property with `@xmlInteger`. **A `number` that comes from a document can now be `Infinity` or `NaN`.**
+  - `Infinity`, `0x10`, `0b1` and `0o7` are errors. They were read as numbers, and are not valid in any numeric type.
+  - Infinite numbers are written as `INF` and `-INF`, not as `Infinity`.
+  - Small and large numbers are written without an exponent: `0.0000001`, not `1e-7`, which is not a valid `xs:decimal`. Numbers with an exponent are still read.
+
+  Generate parsers again to get this.
+
+- 6ddcacc: A `string` with the new tag `@xmlDecimal` is a decimal that keeps its digits:
+
+  ```ts
+  /** @xmlDecimal */
+  amount: string; // "1.50"
+  ```
+
+  The parser rejects a text that is not a decimal, such as `1e3` or `abc`. `generateXsd` writes `xs:decimal`.
+
+### Patch Changes
+
+- Updated dependencies [cb2d20e]
+- Updated dependencies [6ddcacc]
+  - @xmlez/xml-docs@0.12.0
+  - @xmlez/adapter@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes
