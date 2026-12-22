@@ -1,5 +1,19 @@
 # @xmlez/xml-docs
 
+## 0.7.2
+
+### Patch Changes
+
+- c7bc28d: Building is faster for modules with an `@xmlAny` or `@xmlAnyAttribute` property or a type chosen by `xsi:type`, and with the `prefixes` option.
+
+  Since 0.7.0, the build functions of such modules searched every element for namespace declarations. They no longer do that for elements without attributes, which have none. The documents that they write are the same. Generate the modules again to get this. `buildSchema` of `@xmlez/xsd` has it too.
+
+- 1ea1c89: An attribute value that starts with `{type}` is written like any other.
+
+  Since 0.7.0, the build functions of modules with an `@xmlAny` or `@xmlAnyAttribute` property or a type chosen by `xsi:type`, and all of them with the `prefixes` option, took such a value for the name of a type. The `{type}` was left out of an attribute that the types declare, and the element could get another prefix or an `xmlns=""`, also for an attribute that is kept by `@xmlAnyAttribute`. Generate the modules again to get the fix. `buildSchema` of `@xmlez/xsd` has it too.
+
+- @xmlez/adapter@0.7.2
+
 ## 0.7.1
 
 ### Patch Changes
