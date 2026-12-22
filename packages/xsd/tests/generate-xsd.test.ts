@@ -639,3 +639,37 @@ describe("annotation values", () => {
     expect(typeof parsed === "string" ? parsed : formatContent(parsed)).toBe(text);
   });
 });
+
+describe("@xsdExtension", () => {
+  it("writes an extension for a type that repeats its base type's properties", async () => {
+    const { documents, diagnostics } = await generateFrom(`
+/** @xsdComplexType Base */
+export interface Base {
+  a: string;
+  /** @xmlAttribute */
+  k?: string;
+}
+
+/**
+ * @xsdComplexType Derived
+ * @xsdExtension Base
+ */
+export interface Derived {
+  a: readonly string[];
+  /**
+   * @xsdInherited
+   * @xmlAttribute
+   */
+  k?: string;
+  b: string;
+}
+`);
+    expect(diagnostics).toEqual([]);
+    const [document] = documents;
+    expect(document?.xml).toContain('<xs:extension base="Base">');
+    const derived = document?.xml.slice(document.xml.indexOf('name="Derived"')) ?? "";
+    expect(derived).toContain('<xs:element name="a"');
+    expect(derived).toContain('<xs:element name="b"');
+    expect(derived).not.toContain("<xs:attribute");
+  });
+});

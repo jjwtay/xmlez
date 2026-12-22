@@ -266,35 +266,35 @@ the output is unchanged.
 
 ## How XSD maps to TypeScript
 
-| XSD                                                         | TypeScript                                                                 |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
-| global element with complex content                         | a root declaration (`@xmlRoot`) with `kind`, the element name              |
-| named complex type                                          | an interface; `complexContent/extension` becomes `extends`                 |
-| anonymous complex type                                      | an interface named after its parent and element, e.g. `BookAuthor`         |
-| named simple type                                           | a type alias                                                               |
-| numeric built-in types                                      | `number`                                                                   |
-| `boolean`                                                   | `boolean`                                                                  |
-| other built-in types (dates, URIs, QNames, …)               | `string`                                                                   |
-| string enumeration                                          | a union of string literals                                                 |
-| union of numbers and enumerations                           | `number \| "auto" \| …`                                                    |
-| list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                 |
-| `minOccurs="0"`                                             | an optional property                                                       |
-| `maxOccurs` above 1                                         | a `readonly` array                                                         |
-| `nillable="true"`                                           | `T \| null`, or `readonly (T \| null)[]`; `null` is `xsi:nil="true"`       |
-| `choice`                                                    | optional properties for each branch                                        |
-| repeated `choice` of elements                               | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`        |
-| mixed content                                               | an ordered `content` array of text and elements, `(string \| Bold)[]`      |
-| local element in an ordered array                           | a wrapper type with `kind`, e.g. `DocPara extends Para`                    |
-| `group` and `attributeGroup` references                     | their contents, inline                                                     |
-| reference to a substitution group head                      | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`   |
-| reference to an abstract head with one member               | that member, as an ordinary element: `altitudeMode?: AltitudeModeEnumType` |
-| local element of a type that others derive from             | a union for `xsi:type`, e.g. `(BookDefault \| EbookTyped)[]`               |
-| `simpleContent`                                             | a `value` property (`@xmlText`) beside the attributes                      |
-| `any` / `anyAttribute`                                      | `content: XmlNode[]` (`@xmlAny`) / `otherAttributes` (`@xmlAnyAttribute`)  |
-| `anyType`, or an element without a type                     | `AnyType`, which keeps all content and attributes                          |
-| `xs:documentation`                                          | JSDoc comments                                                             |
-| element namespaces                                          | `@xmlNamespace` on each type, and on properties whose element differs      |
-| qualified attributes (`form`, `attributeFormDefault`, refs) | `@xmlNamespace` on the attribute; `xml:` attributes keep their name        |
+| XSD                                                         | TypeScript                                                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| global element with complex content                         | a root declaration (`@xmlRoot`) with `kind`, the element name                                   |
+| named complex type                                          | an interface; `complexContent/extension` becomes `extends`, or [copied properties](#extensions) |
+| anonymous complex type                                      | an interface named after its parent and element, e.g. `BookAuthor`                              |
+| named simple type                                           | a type alias                                                                                    |
+| numeric built-in types                                      | `number`                                                                                        |
+| `boolean`                                                   | `boolean`                                                                                       |
+| other built-in types (dates, URIs, QNames, …)               | `string`                                                                                        |
+| string enumeration                                          | a union of string literals                                                                      |
+| union of numbers and enumerations                           | `number \| "auto" \| …`                                                                         |
+| list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                                      |
+| `minOccurs="0"`                                             | an optional property                                                                            |
+| `maxOccurs` above 1                                         | a `readonly` array                                                                              |
+| `nillable="true"`                                           | `T \| null`, or `readonly (T \| null)[]`; `null` is `xsi:nil="true"`                            |
+| `choice`                                                    | optional properties for each branch                                                             |
+| repeated `choice` of elements                               | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`                             |
+| mixed content                                               | an ordered `content` array of text and elements, `(string \| Bold)[]`                           |
+| local element in an ordered array                           | a wrapper type with `kind`, e.g. `DocPara extends Para`                                         |
+| `group` and `attributeGroup` references                     | their contents, inline                                                                          |
+| reference to a substitution group head                      | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`                        |
+| reference to an abstract head with one member               | that member, as an ordinary element: `altitudeMode?: AltitudeModeEnumType`                      |
+| local element of a type that others derive from             | a union for `xsi:type`, e.g. `(BookDefault \| EbookTyped)[]`                                    |
+| `simpleContent`                                             | a `value` property (`@xmlText`) beside the attributes                                           |
+| `any` / `anyAttribute`                                      | `content: XmlNode[]` (`@xmlAny`) / `otherAttributes` (`@xmlAnyAttribute`)                       |
+| `anyType`, or an element without a type                     | `AnyType`, which keeps all content and attributes                                               |
+| `xs:documentation`                                          | JSDoc comments                                                                                  |
+| element namespaces                                          | `@xmlNamespace` on each type, and on properties whose element differs                           |
+| qualified attributes (`form`, `attributeFormDefault`, refs) | `@xmlNamespace` on the attribute; `xml:` attributes keep their name                             |
 
 XML names that are not identifiers are camel-cased (`first-name` →
 `firstName`), keeping letters outside ASCII (`straße-name` → `straßeName`), and properties that would clash are renamed (an element `id`
@@ -303,6 +303,37 @@ original names are kept in the tags. Element declarations take the plain name
 when an element and a type share one; the type gets a `Type` suffix. Names
 of globals that the generated code uses, such as `Object`, `Record` and `Map`,
 get a suffix too (an element `Object` becomes `ObjectElement`).
+
+### Extensions
+
+An extension's content comes after that of its base type, so both can have the
+same element. It is read by one array, with the occurrences of both added up:
+
+- when it is an array in the base type already, the extension declares it again;
+- when it is a single value there, TypeScript does not let an extension make it
+  an array. The type is then written without `extends`, with the base type's
+  properties copied. It cannot be passed where the base type is expected in
+  TypeScript, but it is still a member wherever the schema allows it: in unions
+  for `xsi:type` and for substitution groups.
+
+```ts
+export interface Entry {
+  readonly note: string;
+}
+
+/** Extends Entry with another note. */
+export interface LongEntry {
+  readonly note: readonly string[];
+}
+```
+
+The same goes for substitution groups and repeated choices that share an
+element: they become one array of the union. An array does not say what was
+between its parts, so there is a [warning](#diagnostics) when that matters.
+
+What only has the same name in both gets another one in the extension, such as
+`xElement` for an element `x` beside an attribute `x`, or beside an element `x`
+of another namespace.
 
 ### Wildcards
 
@@ -416,8 +447,9 @@ generation continues:
   are written before all definitions;
 - an element with more than one place in the content, such as `a`, `b`, `a` or a
   choice of `(a, b)` and `(b, c, a)`: it has one property, which is written
-  where the element is first, so the document can become invalid. An element
-  that an extension declares again is written in the extension's place;
+  where the element is first, so the document can become invalid. When a base
+  type and its [extension](#extensions) both have the element, an array that the
+  extension declares again is written in the extension's place;
 - an `xs:any` and elements that can follow it, when the order of the two is not
   kept (see [Wildcards](#wildcards));
 - two elements of a union that share a kind (the same local name in different

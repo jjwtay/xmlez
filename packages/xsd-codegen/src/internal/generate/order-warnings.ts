@@ -1,54 +1,45 @@
 /** Warnings for elements that are written in another order than a document can have them. */
 
-import { type ComplexType, splitClarkName } from "@xmlez/xsd";
+import { clarkName, splitClarkName } from "@xmlez/xsd";
 import { type Step, contentOrderOf } from "./content-order.js";
-import type { Context } from "./decl.js";
+import type { Prop, Source } from "./decl.js";
 import type { GeneratorState } from "./state.js";
 
 /**
- * The place of each step's property among the others. An element's property is
- * where the element is first. When an extension declares an element of its base
- * type again, the last declaration counts, so it is where the element is first
- * in the last type that has it. The wildcards' is where the last of them is.
- * Mixed content has one property for all elements, before the wildcards'.
+ * The place of each step's property among those of a type and its base types,
+ * in the order they are written in; `undefined` for a step without one.
  */
 function placesOf(
   steps: readonly Step[],
-  starts: readonly number[],
-  isMixed: boolean,
-): readonly number[] {
-  const lastWildcard = steps.findLastIndex((step) => step.names === undefined);
-  /** The first step with the same element, for each step. */
-  const firsts: number[] = [];
-  /** The place of what is first at a step. A later type moves it. */
-  const placeOfFirst = new Map<number, number>();
-  for (const [index, { elements }] of steps.entries()) {
-    const same = steps
-      .slice(0, index)
-      .findIndex((step) => step.elements.some((element) => elements.includes(element)));
-    const first = firsts[same] ?? index;
-    firsts.push(first);
-    const start = starts.findLast((candidate) => candidate <= index) ?? 0;
-    if ((placeOfFirst.get(first) ?? -1) < start) {
-      placeOfFirst.set(first, index);
+  written: readonly Prop[],
+): readonly (number | undefined)[] {
+  const places = new Map<string, number>();
+  for (const [index, prop] of written.entries()) {
+    if (prop.tag !== "element") {
+      continue;
+    }
+    for (const { namespace, xmlName = "" } of prop.members ?? [prop]) {
+      const element = clarkName(namespace, xmlName);
+      places.set(element, places.get(element) ?? index);
     }
   }
-  return steps.map(({ names }, index) => {
-    if (names === undefined) {
-      return isMixed ? steps.length : lastWildcard;
-    }
-    return isMixed ? 0 : (placeOfFirst.get(firsts[index] ?? index) ?? index);
-  });
+  const wildcard = written.findIndex((prop) => prop.tag === "any");
+  return steps.map(({ names, elements }) =>
+    names === undefined
+      ? wildcard
+      : elements
+          .map((element) => places.get(element))
+          .reduce((a, b) => (a === undefined || (b !== undefined && b < a) ? b : a), undefined),
+  );
 }
 
-/** The elements of a step that other steps have too, or its own name if it has only one. */
+/** The names of a step for the elements that other steps have too. */
 function sharedNames(steps: readonly Step[], index: number): readonly string[] {
   const { names = [], elements = [] } = steps[index] ?? {};
-  if (names.length === 1) {
-    return names;
-  }
   const others = new Set(steps.flatMap((step, other) => (other === index ? [] : step.elements)));
-  return elements.filter((element) => others.has(element));
+  const shared = elements.filter((element) => others.has(element));
+  // An element's own name says more than those of its substitutes.
+  return shared.length > 0 && names.length === 1 ? names : shared;
 }
 
 const listOf = (names: ReadonlySet<string>): string =>
@@ -60,18 +51,18 @@ const listOf = (names: ReadonlySet<string>): string =>
  * element with more than one place, and a wildcard. What only concerns a base
  * type is left to the warning of that type.
  *
- * `isMixed` is for content that is read as one list of text and elements.
+ * `written` are the properties of the type and its base types in the order they
+ * are written in, and `base` those of the base type by itself.
  */
 export function warnContentOrder(
   state: GeneratorState,
-  node: ComplexType,
-  isMixed: boolean,
-  context: Context,
+  { node, context }: Source,
+  written: readonly Prop[],
+  base: readonly Prop[],
 ): void {
-  const { steps, precedences, starts } = contentOrderOf(state, node, context.document);
-  const places = placesOf(steps, starts, isMixed);
-  const inherited = starts.at(-1) ?? 0;
-  const basePlaces = placesOf(steps.slice(0, inherited), starts.slice(0, -1), false);
+  const { steps, precedences, inherited } = contentOrderOf(state, node, context.document);
+  const places = placesOf(steps, written);
+  const basePlaces = placesOf(steps.slice(0, inherited), base);
   /** Whether the base type loses the order of two steps by itself. */
   const isLostInBase = (before: number, after: number): boolean => {
     const [first, second] = [basePlaces[before], basePlaces[after]];
@@ -84,8 +75,13 @@ export function warnContentOrder(
   for (const precedence of precedences) {
     for (let before = precedence.before[0]; before < precedence.before[1]; before++) {
       for (let after = precedence.after[0]; after < precedence.after[1]; after++) {
-        const [first = 0, second = 0] = [places[before], places[after]];
-        if (first <= second || isLostInBase(before, after)) {
+        const [first, second] = [places[before], places[after]];
+        if (
+          first === undefined ||
+          second === undefined ||
+          first <= second ||
+          isLostInBase(before, after)
+        ) {
           continue;
         }
         if (precedence.repeated === undefined) {
@@ -105,8 +101,7 @@ export function warnContentOrder(
   const severalPlaces = new Set<string>();
   const afterWildcard = new Set<string>();
   for (const { before, after } of late) {
-    const [first = 0, second = 0] = [places[before], places[after]];
-    if (lost.has(`${first} ${second}`)) {
+    if (lost.has(`${places[before]} ${places[after]}`)) {
       continue;
     }
     if (steps[before]?.names === undefined) {
@@ -116,12 +111,11 @@ export function warnContentOrder(
     if (isWarned) {
       continue;
     }
-    // One of the two is written somewhere else than where it is here.
-    if (first > before) {
-      sharedNames(steps, before).forEach((name) => severalPlaces.add(name));
-    }
-    if (second < after) {
-      sharedNames(steps, after).forEach((name) => severalPlaces.add(name));
+    // One of the two is written where the same element is elsewhere: before
+    // here, or in the place of an extension that declares it again.
+    const isEarlier = places.indexOf(places[after]) < after;
+    for (const name of sharedNames(steps, isEarlier ? after : before)) {
+      severalPlaces.add(name);
     }
   }
   if (severalPlaces.size > 0) {

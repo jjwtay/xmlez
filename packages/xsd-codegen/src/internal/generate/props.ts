@@ -12,31 +12,53 @@ export function sameAttribute(a: Prop, b: Prop): boolean {
   return a.tag === b.tag && a.xmlName === b.xmlName && a.namespace === b.namespace;
 }
 
+/** Whether two properties read the same element: both a single one, or both unions that share one. */
+export function sameElement(a: Prop, b: Prop): boolean {
+  if (a.tag !== "element" || b.tag !== "element") {
+    return false;
+  }
+  const { members } = b;
+  return a.members === undefined || members === undefined
+    ? a.members === members && a.xmlName === b.xmlName && a.namespace === b.namespace
+    : a.members.some((member) => hasMember(members, member));
+}
+
+/** Makes `same` an array that also has what `prop` reads. Both read the same element. */
+export function mergeProp(same: Prop, prop: Prop): void {
+  same.array = true;
+  same.optional &&= prop.optional;
+  if (same.nillable === true || prop.nillable === true) {
+    same.nillable = true;
+  }
+  same.occurs =
+    same.occurs === undefined || prop.occurs === undefined
+      ? undefined
+      : { min: same.occurs.min + prop.occurs.min, max: same.occurs.max + prop.occurs.max };
+  const { members } = same;
+  if (members !== undefined) {
+    same.members = [
+      ...members,
+      ...(prop.members ?? []).filter((member) => !hasMember(members, member)),
+    ];
+  }
+  if (same.tokens === true) {
+    // Repeated lists would be arrays of arrays: read each as one string.
+    same.tokens = false;
+    same.type = "string";
+    same.simple = undefined;
+  }
+}
+
+/** Adds a property. It is merged into those that read the same element, or gets a free name. */
 export function addProp(props: Prop[], prop: Prop): void {
-  if (prop.tag === "element" && prop.members === undefined) {
-    const same = props.find(
-      (other) =>
-        other.tag === "element" &&
-        other.members === undefined &&
-        other.xmlName === prop.xmlName &&
-        other.namespace === prop.namespace,
-    );
-    if (same !== undefined) {
-      same.array = true;
-      same.optional &&= prop.optional;
-      same.nillable = same.nillable === true || prop.nillable === true;
-      same.occurs =
-        same.occurs === undefined || prop.occurs === undefined
-          ? undefined
-          : { min: same.occurs.min + prop.occurs.min, max: same.occurs.max + prop.occurs.max };
-      if (same.tokens === true) {
-        // Repeated lists would be arrays of arrays: read each as one string.
-        same.tokens = false;
-        same.type = "string";
-        same.simple = undefined;
-      }
-      return;
+  const [first, ...others] = props.filter((other) => sameElement(other, prop));
+  if (first !== undefined) {
+    for (const other of others) {
+      mergeProp(first, other);
+      props.splice(props.indexOf(other), 1);
     }
+    mergeProp(first, prop);
+    return;
   }
   const suffix = {
     kind: "Value",

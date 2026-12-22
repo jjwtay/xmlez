@@ -24,16 +24,23 @@ export function complexType(
   const context = `type ${type.name}`;
   const attributes = state.attributesOf(type.annotations, TYPE_KEYS, context);
   const restriction = tag(type.annotations, "xsdRestriction");
+  // A type that has its base type's properties itself, instead of `extends`.
+  const extension = tag(type.annotations, "xsdExtension");
+  const derivedFrom = restriction ?? extension;
   const base =
-    restriction !== undefined
-      ? state.resolve(restriction, context)
+    derivedFrom !== undefined
+      ? state.resolve(derivedFrom, context)
       : type.base === undefined || !state.types.has(type.base)
         ? undefined
         : typeNameOf(state, type.base);
   const own =
     base === undefined || restriction !== undefined
       ? type.fields
-      : type.fields.filter((field) => field.declaredBy === type.name);
+      : type.fields.filter((field) =>
+          extension === undefined
+            ? field.declaredBy === type.name
+            : tag(field.annotations, "xsdInherited") === undefined,
+        );
   const declarations = attributeDeclarations(state, own, document, context);
   const anyAttribute = anyAttributeOf(state, own, context);
   const text = type.fields.find((field) => field.kind === "text");

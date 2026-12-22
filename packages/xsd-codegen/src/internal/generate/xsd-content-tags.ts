@@ -43,11 +43,14 @@ function contentOf(
       if (particle.ref !== undefined) {
         return { kind: "ref", name: state.qnameOf(particle.ref, context.document), occurs };
       }
+      const form = particle.form ?? context.document.schema.elementFormDefault;
+      const namespace = form === "qualified" ? context.document.targetNamespace : undefined;
       const prop = props.find(
         (candidate) =>
           candidate.tag === "element" &&
           candidate.members === undefined &&
-          candidate.xmlName === particle.name,
+          candidate.xmlName === particle.name &&
+          candidate.namespace === namespace,
       );
       if (prop !== undefined) {
         return { kind: "element", property: prop.name, attributes: new Map(), occurs };

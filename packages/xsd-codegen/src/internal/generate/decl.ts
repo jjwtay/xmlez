@@ -1,6 +1,6 @@
 /** The declarations and properties the generator builds before printing them. */
 
-import type { SchemaDocument } from "@xmlez/xsd";
+import type { ComplexType, SchemaDocument } from "@xmlez/xsd";
 import type { SimpleInfo } from "../simple.js";
 import type { Occurs } from "./occurs.js";
 
@@ -56,6 +56,12 @@ export interface Prop {
   occurs?: Occurs | undefined;
 }
 
+/** The complex type that a declaration's properties were read from. */
+export interface Source {
+  readonly node: ComplexType;
+  readonly context: Context;
+}
+
 export interface ObjectDecl {
   readonly form: "object";
   readonly name: string;
@@ -66,8 +72,11 @@ export interface ObjectDecl {
   namespace?: string | undefined;
   extends?: string;
   props: Prop[];
+  source?: Source;
   /** `@xsd*` tags, with `roundTrip`. */
   xsd?: readonly string[];
+  /** Those of them that describe `source`, made again when the properties change. */
+  contentXsd?: () => readonly string[];
 }
 
 export interface AliasDecl {

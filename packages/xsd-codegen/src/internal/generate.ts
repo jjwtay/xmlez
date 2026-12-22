@@ -4,6 +4,7 @@ import { isComplexElement } from "./generate/substitution.js";
 import { elementContent } from "./generate/complex.js";
 import { ensureAnonymous, ensureElement, ensureType } from "./generate/declarations.js";
 import { addAttributeGroups, addHolders } from "./generate/holders.js";
+import { settleInherited } from "./generate/inherited.js";
 import { print } from "./generate/print.js";
 import { GeneratorState } from "./generate/state.js";
 
@@ -28,6 +29,7 @@ function run(state: GeneratorState): string {
     addAttributeGroups(state);
     addHolders(state);
   }
+  settleInherited(state);
   return print(state);
 }
 

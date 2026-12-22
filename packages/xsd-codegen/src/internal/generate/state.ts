@@ -22,6 +22,7 @@ import {
   GLOBAL_NAMES,
   type ObjectDecl,
   type Prop,
+  type Source,
 } from "./decl.js";
 
 /**
@@ -38,7 +39,10 @@ export interface Resolver {
   /** The TypeScript name for an anonymous complex type, building its declaration once. */
   anonymous(node: ComplexType, hint: string, context: Context): string;
   /** The base and properties of an element's content. */
-  elementContent(node: Element, context: Context): { extends?: string; props: Prop[] };
+  elementContent(
+    node: Element,
+    context: Context,
+  ): { readonly extends?: string; readonly props: Prop[]; readonly source?: Source };
 }
 
 /** What one run of the generator knows so far: the schema set, options, names and declarations. */

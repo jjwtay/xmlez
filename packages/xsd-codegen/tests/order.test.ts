@@ -110,22 +110,30 @@ describe("a warning for an element with more than one place", () => {
   });
 });
 
-/** What an extension declares again is written in the extension's place. */
+/**
+ * An element that is an array in the base type is declared again, and written
+ * in the extension's place. Otherwise the base type's properties are copied,
+ * and it is written in the base type's place.
+ */
 describe("an element that a base type and its extension both have", () => {
   const MANY_A = repeated(A);
 
   it.each<[string, string, string, string]>([
-    ["a, then b | a*", extending(sequence(A), choice(B, MANY_A)), "a b", "b a"],
-    ["a, then any | a*", extending(sequence(A), choice(ANY, MANY_A)), "a x:p", "x:p a"],
-    ["(a, b), then a*", extending(sequence(A, B), sequence(MANY_A)), "a b", "b a"],
-  ])("gives a warning when it is written later: %s", async (_label, xsd, document, result) => {
-    expect(await warningsOf(xsd)).toEqual([places('"a"')]);
+    ["(a, b), then a*", extending(sequence(A, B), sequence(MANY_A)), "a b a", "a a b"],
+    ["b | c, then b*", extending(choice(B, C), sequence(repeated(B))), "c b", "b c"],
+    ["(a*, b), then a", extending(sequence(MANY_A, B), sequence(A)), "a b", "b a"],
+    ["a*, then b | a", extending(sequence(MANY_A), choice(B, A)), "a b", "b a"],
+    ["a*, then any | a", extending(sequence(MANY_A), choice(ANY, A)), "a x:p", "x:p a"],
+  ])("gives a warning when it is written elsewhere: %s", async (_label, xsd, document, result) => {
+    expect(await warningsOf(xsd)).toEqual([places(result === "b c" ? '"b"' : '"a"')]);
     expect(await written(xsd, [document])).toEqual([result]);
   });
 
   it.each<[string, string, readonly string[]]>([
-    ["b | c, then b*", extending(choice(B, C), sequence(repeated(B))), ["b b", "c b"]],
+    ["a, then b | a*", extending(sequence(A), choice(B, MANY_A)), ["a b", "a a"]],
+    ["a, then any | a*", extending(sequence(A), choice(ANY, MANY_A)), ["a x:p", "a a"]],
     ["b, then b*, c", extending(sequence(B), sequence(repeated(B), C)), ["b b c"]],
+    ["(b, a*), then a", extending(sequence(B, MANY_A), sequence(A)), ["b a a"]],
   ])("gives none when nothing is out of place: %s", async (_label, xsd, documents) => {
     expect(await warningsOf(xsd)).toEqual([]);
     expect(await written(xsd, documents)).toEqual(documents);
@@ -184,10 +192,10 @@ describe("the W3C XML Signature schema", () => {
         .map(({ message }) => message)
         .filter((message) => message.includes("the order of")),
     ).toEqual([
-      'complexType "TransformType": the order of elements in a repeated choice is not kept',
       'complexType "X509DataType": the order of elements in a repeated choice is not kept',
-      'complexType "SPKIDataType": the order of elements in a repeated sequence is not kept',
+      'complexType "TransformType": the order of elements in a repeated choice is not kept',
       'complexType "KeyInfoType": the order of elements in a repeated choice is not kept',
+      'complexType "SPKIDataType": the order of elements in a repeated sequence is not kept',
     ]);
   });
 });

@@ -1,8 +1,14 @@
 /** The base and properties of a complex type, and of an element's content. */
 
-import { type ComplexType, type Element, XSD_NAMESPACE, formatAttributes } from "@xmlez/xsd";
+import {
+  type ComplexType,
+  type Element,
+  type SchemaDocument,
+  XSD_NAMESPACE,
+  formatAttributes,
+} from "@xmlez/xsd";
 import { expressionOf, restrict } from "../simple.js";
-import type { Context, ObjectDecl, Prop } from "./decl.js";
+import type { Context, ObjectDecl, Prop, Source } from "./decl.js";
 import { addProp, attributeKey, mostCommon, sameAttribute, textProp } from "./props.js";
 import { warnSharedKinds } from "./kinds.js";
 import { headOf } from "./substitution.js";
@@ -11,15 +17,18 @@ import { ensureAnyType, typeReference } from "./type-refs.js";
 import { readAttributes, inheritedAttributes } from "./attributes.js";
 import { allMembers, readParticle } from "./particles.js";
 import { moveWildcardLast } from "./wildcards.js";
-import { warnContentOrder } from "./order-warnings.js";
 import type { GeneratorState } from "./state.js";
 
-function complexBody(
-  state: GeneratorState,
-  node: ComplexType,
-  context: Context,
-): { extends?: string; props: Prop[] } {
+/** What a declaration gets from a type or element. */
+export interface Body {
+  readonly extends?: string;
+  readonly props: Prop[];
+  readonly source?: Source;
+}
+
+function complexBody(state: GeneratorState, node: ComplexType, context: Context): Body {
   const props: Prop[] = [];
+  const source: Source = { node, context };
   let base: string | undefined;
   const content = node.content;
   if (content?.kind === "simpleContent") {
@@ -50,7 +59,7 @@ function complexBody(
           : {}),
       });
     }
-    return base === undefined ? { props } : { extends: base, props };
+    return { ...(base === undefined ? {} : { extends: base }), props, source };
   }
   const mixed =
     node.mixed === true || (content?.kind === "complexContent" && content.mixed === true);
@@ -122,10 +131,28 @@ function complexBody(
   } else if (particle !== undefined) {
     readParticle(state, particle, { min: 1, max: 1 }, context, props, new Set());
   }
-  if (particle !== undefined) {
-    warnContentOrder(state, node, orderedMixed, context);
+  return { ...(base === undefined ? {} : { extends: base }), props, source };
+}
+
+/**
+ * Gives a type declaration its namespace. xml-docs puts elements in the
+ * namespace of the type that declares them; the most common one becomes the
+ * type's, the others are tagged.
+ */
+export function settleNamespace(
+  state: GeneratorState,
+  decl: ObjectDecl,
+  document: SchemaDocument,
+): void {
+  const namespace = mostCommon(
+    decl.props
+      .filter((prop) => prop.tag === "element" && prop.members === undefined)
+      .map((prop) => prop.namespace),
+  );
+  if (namespace !== undefined) {
+    decl.namespace = namespace;
+    state.prefixFor(namespace, document);
   }
-  return base === undefined ? { props } : { extends: base, props };
 }
 
 /** Builds a type declaration and settles its namespace. */
@@ -135,22 +162,8 @@ export function fillComplex(
   node: ComplexType,
   context: Context,
 ): void {
-  const body = complexBody(state, node, context);
-  decl.props = body.props;
-  if (body.extends !== undefined) {
-    decl.extends = body.extends;
-  }
-  // xml-docs puts elements in the namespace of the type that declares them;
-  // the most common one becomes the type's, the others are tagged.
-  const namespace = mostCommon(
-    decl.props
-      .filter((prop) => prop.tag === "element" && prop.members === undefined)
-      .map((prop) => prop.namespace),
-  );
-  if (namespace !== undefined) {
-    decl.namespace = namespace;
-    state.prefixFor(namespace, context.document);
-  }
+  Object.assign(decl, complexBody(state, node, context));
+  settleNamespace(state, decl, context.document);
 }
 
 /** What a global element's declaration contains: a base type, or properties. */
@@ -159,7 +172,7 @@ export function elementContent(
   node: Element,
   context: Context,
   depth = 0,
-): { extends?: string; props: Prop[] } {
+): Body {
   if (node.typeDefinition?.kind === "complexType") {
     return complexBody(state, node.typeDefinition, context);
   }

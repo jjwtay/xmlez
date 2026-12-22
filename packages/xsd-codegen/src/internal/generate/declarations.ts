@@ -13,6 +13,12 @@ import { kindProp } from "./kinds.js";
 import { elementContent, fillComplex } from "./complex.js";
 import type { GeneratorState } from "./state.js";
 
+/** Gives a declaration its `@xsd*` tags: what it is, and what its content is. */
+function describeContent(decl: ObjectDecl, tag: string, content: () => readonly string[]): void {
+  decl.contentXsd = content;
+  decl.xsd = [tag, ...content()];
+}
+
 /** The TypeScript name for a named type, building its declaration once. */
 export function ensureType(state: GeneratorState, key: string): string {
   const name = state.typeNames.get(key) ?? ANY_TYPE;
@@ -60,10 +66,9 @@ export function ensureType(state: GeneratorState, key: string): string {
   state.built.set(key, decl);
   fillComplex(state, decl, node, context);
   if (state.roundTrip) {
-    decl.xsd = [
-      `@xsdComplexType ${state.qname(key, document)}`,
-      ...complexXsd(state, node, context, decl.props),
-    ];
+    describeContent(decl, `@xsdComplexType ${state.qname(key, document)}`, () =>
+      complexXsd(state, node, context, decl.props),
+    );
   }
   return name;
 }
@@ -90,7 +95,7 @@ export function ensureAnonymous(
   state.anonymous.set(node, decl);
   fillComplex(state, decl, node, { ...context, owner: name });
   if (state.roundTrip) {
-    decl.xsd = ["@xsdAnonymous", ...complexXsd(state, node, context, decl.props)];
+    describeContent(decl, "@xsdAnonymous", () => complexXsd(state, node, context, decl.props));
   }
   return name;
 }
@@ -128,17 +133,17 @@ export function ensureElement(state: GeneratorState, key: string): string {
   state.built.set(builtKey, decl);
 
   const content = elementContent(state, node, context);
-  if (content.extends !== undefined) {
-    decl.extends = content.extends;
-  }
-  decl.props.push(...content.props);
+  Object.assign(decl, content, { props: [...decl.props, ...content.props] });
   if (state.roundTrip) {
-    decl.xsd = [
+    const { typeDefinition } = node;
+    describeContent(
+      decl,
       `@xsdElement ${formatAttributes(elementEntries(state, node, document))}`.trimEnd(),
-      ...(node.typeDefinition?.kind === "complexType"
-        ? complexXsd(state, node.typeDefinition, context, decl.props)
-        : []),
-    ];
+      () =>
+        typeDefinition?.kind === "complexType"
+          ? complexXsd(state, typeDefinition, context, decl.props)
+          : [],
+    );
   }
   return name;
 }

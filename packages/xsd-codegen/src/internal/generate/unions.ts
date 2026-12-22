@@ -129,9 +129,6 @@ function ensureWrapper(
     label: `${context.label} > element "${local}"`,
     owner: name,
   });
-  if (content.extends !== undefined) {
-    decl.extends = content.extends;
-  }
-  decl.props.push(...content.props);
+  Object.assign(decl, content, { props: [...decl.props, ...content.props] });
   return name;
 }
