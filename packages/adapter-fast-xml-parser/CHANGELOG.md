@@ -1,5 +1,11 @@
 # @xmlez/adapter-fast-xml-parser
 
+## 0.8.0
+
+### Patch Changes
+
+- @xmlez/adapter@0.8.0
+
 ## 0.7.2
 
 ### Patch Changes

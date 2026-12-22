@@ -1,5 +1,46 @@
 # @xmlez/xsd-codegen
 
+## 0.8.0
+
+### Minor Changes
+
+- 3673b35: Elements that a base type and its extension both have are all read and written.
+
+  An extension's property replaced the base type's when both had the same name. Valid documents were rejected with `expected at most one <a>, found 2`, content was lost without an error, or the types did not compile. Now:
+
+  - the same element becomes one array, with the occurrences of both added up. When it is a single value in the base type, the extension is written with the base type's properties copied and without `extends`, since TypeScript does not allow the array there;
+  - substitution groups and repeated choices that share an element become one array, across base types and for two references to a substitution group in one type;
+  - anything else with the same name, such as an attribute and an element or elements of two namespaces, gets another name in the extension, such as `xElement`.
+
+  Only types of schemas with such a clash change. For those, code that uses the types can stop compiling: a type can lose its `extends`, a single value can become an array, and a property can get another name.
+
+  With `roundTrip`, a type without `extends` has the new tag `@xsdExtension <QName>`, and the properties copied from its base type have `@xsdInherited`. `generateXsd` of `@xmlez/xsd` reads both and writes the extension.
+
+- 1400882: There is a warning for every content model whose elements can be written back in another order than a document has them.
+
+  New are warnings for:
+
+  - a repeated sequence, such as `(term, definition)*`: `the order of elements in a repeated sequence is not kept`;
+  - an element with more than one place, such as `a, b, a`, or a choice of `(a, b)` and `(b, c, a)`: `the order of an element with more than one place in the content is not kept: "a"`;
+  - mixed content that repeats a choice of elements and an `xs:any`, which gets the existing warning for a repeated choice.
+
+  The generated types are the same. With `--strict`, a schema that passed before can fail because of a new warning.
+
+- 0004073: An element that is on its own in the content and also in a repeated choice or a substitution group no longer gives types that xml-docs rejects with `Duplicate element name`.
+
+  The element is read by one array of the union, in one type and across base types. For `(a|b)*, z, a` it is `items: readonly (RA | RB)[]`, which also has the last `a`. The array does not keep the place of the elements between its parts: `z` is written after it, so the document that is written back is not valid. There is a warning for that: `the order of an element with more than one place in the content is not kept: "a"`.
+
+  A member of a union supports neither `xsi:type` nor `xsi:nil`, so an element that supported them on its own gets a warning when it becomes part of the array: `xsi:nil is not supported for an element that is also in a union of elements: "a"`.
+
+  Types that xml-docs accepted before do not change. `a, (a|b)*` in one type still has an array for each element.
+
+### Patch Changes
+
+- Updated dependencies [3673b35]
+  - @xmlez/xsd@0.8.0
+  - @xmlez/adapter@0.8.0
+  - @xmlez/adapter-fast-xml-parser@0.8.0
+
 ## 0.7.2
 
 ### Patch Changes
