@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/xml-docs",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Generate typed XML parsers and builders from @xml* JSDoc annotations.",
   "keywords": [
     "builder",
@@ -45,7 +45,7 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "peerDependencies": {
-    "@xmlez/adapter": "0.7.0",
+    "@xmlez/adapter": "0.7.1",
     "typescript": ">=7.1"
   },
   "engines": {

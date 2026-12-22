@@ -1,5 +1,11 @@
 # @xmlez/adapter-domparser
 
+## 0.7.1
+
+### Patch Changes
+
+- @xmlez/adapter@0.7.1
+
 ## 0.7.0
 
 ### Patch Changes
