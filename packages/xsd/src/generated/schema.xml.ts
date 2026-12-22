@@ -144,9 +144,16 @@ function attribute<T>(
   return raw === undefined ? undefined : read(raw, path + "/@" + name, options);
 }
 
-function otherAttributes(element: XmlElement, declared: readonly string[]): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(getAttributes(element)).filter(([name]) => !declared.includes(name)),
+function otherAttributes(
+  element: XmlElement,
+  scope: Scope,
+  declared: readonly string[],
+): Record<string, string> {
+  return withDeclarations(
+    Object.fromEntries(
+      Object.entries(getAttributes(element)).filter(([name]) => !declared.includes(name)),
+    ),
+    scope,
   );
 }
 
@@ -337,18 +344,201 @@ function declareNamespaces(
   );
 }
 
+function prefixOf(name: string): string {
+  const colon = name.indexOf(":");
+  return colon === -1 ? "" : name.slice(0, colon);
+}
+
+function withDeclarations(
+  attributes: Readonly<Record<string, string>>,
+  scope: Scope,
+): Record<string, string> {
+  const missing: Record<string, string> = {};
+  for (const name of Object.keys(attributes)) {
+    const prefix = prefixOf(name);
+    const uri = scope[prefix];
+    if (
+      prefix !== "" &&
+      prefix !== "xml" &&
+      prefix !== "xmlns" &&
+      uri !== undefined &&
+      attributes["xmlns:" + prefix] === undefined &&
+      uri !== (scope["kept:" + prefix] ?? NAMESPACES[prefix])
+    ) {
+      missing["xmlns:" + prefix] = uri;
+    }
+  }
+  return { ...missing, ...attributes };
+}
+
+function keeping(attributes: Readonly<Record<string, string>>, scope: Scope): Scope {
+  const kept: Record<string, string> = {};
+  for (const [name, uri] of Object.entries(attributes)) {
+    if (name.startsWith("xmlns:")) {
+      kept["kept:" + name.slice(6)] = uri;
+    }
+  }
+  return { ...scope, ...kept };
+}
+
+function keptAttributes(attributes: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(attributes).map(([name, value]) => ["{kept}" + name, value]),
+  );
+}
+
+function rawNodes(nodes: readonly XmlNode[]): XmlNode[] {
+  return nodes.map((node) =>
+    isXmlText(node)
+      ? node
+      : createElement("{raw}" + getTagName(node), getAttributes(node), getChildren(node)),
+  );
+}
+
+function usesPrefix(element: XmlElement, prefix: string, kept: boolean): boolean {
+  const attributes = Object.entries(getAttributes(element));
+  const used = kept
+    ? attributes.some(([name]) => name.startsWith("{kept}" + prefix + ":"))
+    : prefixOf(getTagName(element)) === prefix ||
+      attributes.some(
+        ([name, value]) =>
+          prefixOf(name) === prefix ||
+          (value.startsWith("{type}") && prefixOf(value.slice(6)) === prefix),
+      );
+  return (
+    used ||
+    getChildren(element).some((child) => {
+      if (isXmlText(child) || getTagName(child).startsWith("{raw}")) {
+        return false;
+      }
+      // Another declaration ends this one. For the builder's names, only one
+      // that they can use does.
+      const uri = getAttributes(child)["{kept}xmlns:" + prefix];
+      return uri === undefined || (!kept && uri !== NAMESPACES[prefix])
+        ? usesPrefix(child, prefix, kept)
+        : false;
+    })
+  );
+}
+
+/** An element being written: the declarations in scope, and those added to it. */
+interface Place {
+  scope: Scope;
+  readonly added: Record<string, string>;
+}
+
+function declareAt(place: Place, prefix: string, uri: string): void {
+  place.added[prefix === "" ? "xmlns" : "xmlns:" + prefix] = uri;
+  place.scope = { ...place.scope, [prefix]: uri };
+}
+
+function nameAt(place: Place, name: string): string {
+  const prefix = prefixOf(name);
+  const uri = NAMESPACES[prefix];
+  if (uri === undefined || place.scope[prefix] === uri) {
+    return name;
+  }
+  let other = Object.keys(place.scope).find(
+    (candidate) => candidate !== "" && place.scope[candidate] === uri,
+  );
+  if (other === undefined) {
+    let count = 1;
+    while (prefix + count in place.scope || prefix + count in NAMESPACES) {
+      count++;
+    }
+    other = prefix + count;
+    declareAt(place, other, uri);
+  }
+  return other + name.slice(prefix.length);
+}
+
+function keptAt(element: XmlElement): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(getAttributes(element)).flatMap(([marked, value]) => {
+      const name = marked.slice(6);
+      const prefix = name.startsWith("xmlns:") ? name.slice(6) : "";
+      const uri = NAMESPACES[prefix];
+      const replaced =
+        uri !== undefined &&
+        uri !== value &&
+        usesPrefix(element, prefix, false) &&
+        !usesPrefix(element, prefix, true);
+      return marked.startsWith("{kept}") && !replaced ? [[name, value]] : [];
+    }),
+  );
+}
+
+function typeAt(
+  place: Place,
+  attribute: string,
+  type: string,
+  kept: Record<string, string>,
+): readonly [string, string] {
+  const uri = NAMESPACES[prefixOf(type)] ?? "";
+  const same = Object.keys(kept).find(
+    (name) =>
+      name.endsWith(":type") && place.scope[prefixOf(name)] === NAMESPACES[prefixOf(attribute)],
+  );
+  if (same !== undefined) {
+    const value = (kept[same] ?? "").trim();
+    const prefix = prefixOf(value);
+    delete kept[same];
+    if (
+      (place.scope[prefix] ?? (prefix === "" ? "" : undefined)) === uri &&
+      value.slice(value.indexOf(":") + 1) === type.slice(type.indexOf(":") + 1)
+    ) {
+      return [same, value];
+    }
+  }
+  if (uri === "" && (place.scope[""] ?? "") !== "") {
+    delete kept["xmlns"];
+    declareAt(place, "", "");
+  }
+  return [nameAt(place, attribute), nameAt(place, type)];
+}
+
+function settle(element: XmlElement, outer: Scope, inNamespace: boolean): XmlElement {
+  const tag = getTagName(element);
+  if (tag.startsWith("{raw}")) {
+    return createElement(tag.slice(5), getAttributes(element), getChildren(element));
+  }
+  const kept = keptAt(element);
+  const place: Place = { scope: scopeOf(createElement(tag, kept, []), outer), added: {} };
+  const name = nameAt(place, tag);
+  const namespaced = NAMESPACES[prefixOf(tag)] !== undefined;
+  if (inNamespace && !tag.includes(":") && kept["xmlns"] === undefined && (place.scope[""] ?? "") !== "") {
+    declareAt(place, "", "");
+  }
+  const attributes = Object.fromEntries(
+    Object.entries(getAttributes(element))
+      .filter(([attribute]) => !attribute.startsWith("{kept}"))
+      .map(([attribute, value]) =>
+        value.startsWith("{type}")
+          ? typeAt(place, attribute, value.slice(6), kept)
+          : [nameAt(place, attribute), value],
+      ),
+  );
+  const children = getChildren(element).map((child) =>
+    isXmlText(child) ? child : settle(child, place.scope, namespaced),
+  );
+  return createElement(name, { ...attributes, ...place.added, ...kept }, children);
+}
+
+const NAMESPACES: Scope = {"xs":"http://www.w3.org/2001/XMLSchema"};
+
 function readAll(
   element: XmlElement,
   path: string,
   scope: Scope,
   options: XmlReadOptions,
 ): $model.All {
+  const v4 = otherAttributes(element, scope, ["id","minOccurs","maxOccurs"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
   const v3 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
-  const v4 = otherAttributes(element, ["id","minOccurs","maxOccurs"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = choice<$model.Element | $model.Any | $model.Group>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}any": readAny, "{http://www.w3.org/2001/XMLSchema}group": readGroup }, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = choice<$model.Element | $model.Any | $model.Group>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}any": readAny, "{http://www.w3.org/2001/XMLSchema}group": readGroup }, options);
   return {
     kind: "all",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -389,7 +579,7 @@ function writeAll(value: $model.All, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -400,13 +590,14 @@ function readAlternative(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Alternative {
+  const v5 = otherAttributes(element, scope, ["id","test","type","xpathDefaultNamespace"]);
+  const keptScope = keeping(v5, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "test", path, scalarString, options);
   const v3 = attribute(element, "type", path, scalarString, options);
   const v4 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
-  const v5 = otherAttributes(element, ["id","test","type","xpathDefaultNamespace"]);
-  const v6 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v7 = oneOf<$model.SimpleType | $model.ComplexType>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType }, options);
+  const v6 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v7 = oneOf<$model.SimpleType | $model.ComplexType>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType }, options);
   return {
     kind: "alternative",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -451,7 +642,7 @@ function writeAlternative(value: $model.Alternative, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -462,9 +653,10 @@ function readAnnotation(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Annotation {
+  const v2 = otherAttributes(element, scope, ["id"]);
+  const keptScope = keeping(v2, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = otherAttributes(element, ["id"]);
-  const v3 = choice<$model.Appinfo | $model.Documentation>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}appinfo": readAppinfo, "{http://www.w3.org/2001/XMLSchema}documentation": readDocumentation }, options);
+  const v3 = choice<$model.Appinfo | $model.Documentation>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}appinfo": readAppinfo, "{http://www.w3.org/2001/XMLSchema}documentation": readDocumentation }, options);
   return {
     kind: "annotation",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -490,7 +682,7 @@ function writeAnnotation(value: $model.Annotation, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -501,6 +693,8 @@ function readAny(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Any {
+  const v8 = otherAttributes(element, scope, ["id","namespace","notNamespace","notQName","processContents","minOccurs","maxOccurs"]);
+  const keptScope = keeping(v8, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "namespace", path, scalarString, options);
   const v3 = attribute(element, "notNamespace", path, scalarString, options);
@@ -508,8 +702,7 @@ function readAny(
   const v5 = attribute(element, "processContents", path, orAbsent(scalarEnum(["skip","lax","strict"])), options);
   const v6 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
   const v7 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
-  const v8 = otherAttributes(element, ["id","namespace","notNamespace","notQName","processContents","minOccurs","maxOccurs"]);
-  const v9 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v9 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "any",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -552,7 +745,7 @@ function writeAny(value: $model.Any, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -563,13 +756,14 @@ function readAnyAttribute(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.AnyAttribute {
+  const v6 = otherAttributes(element, scope, ["id","namespace","notNamespace","notQName","processContents"]);
+  const keptScope = keeping(v6, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "namespace", path, scalarString, options);
   const v3 = attribute(element, "notNamespace", path, scalarString, options);
   const v4 = attribute(element, "notQName", path, scalarString, options);
   const v5 = attribute(element, "processContents", path, orAbsent(scalarEnum(["skip","lax","strict"])), options);
-  const v6 = otherAttributes(element, ["id","namespace","notNamespace","notQName","processContents"]);
-  const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v7 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "anyAttribute",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -604,7 +798,7 @@ function writeAnyAttribute(value: $model.AnyAttribute, name: string): XmlElement
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -615,8 +809,8 @@ function readAppinfo(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Appinfo {
+  const v2 = otherAttributes(element, scope, ["source"]);
   const v1 = attribute(element, "source", path, scalarString, options);
-  const v2 = otherAttributes(element, ["source"]);
   const v3 = rawChildren(element, scope, [], true, options);
   return {
     kind: "appinfo",
@@ -633,10 +827,10 @@ function writeAppinfo(value: $model.Appinfo, name: string): XmlElement {
     attributes["source"] = String(value.source);
   }
   if (value.content !== undefined) {
-    children.push(...value.content);
+    children.push(...rawNodes(value.content));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -647,11 +841,12 @@ function readAssert(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Assert {
+  const v4 = otherAttributes(element, scope, ["id","test","xpathDefaultNamespace"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "test", path, scalarString, options), path + "/@test");
   const v3 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","test","xpathDefaultNamespace"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "assert",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -676,7 +871,7 @@ function writeAssert(value: $model.Assert, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -687,11 +882,12 @@ function readAssertion(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Assertion {
+  const v4 = otherAttributes(element, scope, ["id","test","xpathDefaultNamespace"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "test", path, scalarString, options), path + "/@test");
   const v3 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","test","xpathDefaultNamespace"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "assertion",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -716,7 +912,7 @@ function writeAssertion(value: $model.Assertion, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -727,6 +923,8 @@ function readAttribute(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Attribute {
+  const v11 = otherAttributes(element, scope, ["id","name","ref","type","use","default","fixed","form","targetNamespace","inheritable"]);
+  const keptScope = keeping(v11, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
@@ -737,9 +935,8 @@ function readAttribute(
   const v8 = attribute(element, "form", path, orAbsent(scalarEnum(["qualified","unqualified"])), options);
   const v9 = attribute(element, "targetNamespace", path, scalarString, options);
   const v10 = attribute(element, "inheritable", path, orAbsent(scalarBoolean), options);
-  const v11 = otherAttributes(element, ["id","name","ref","type","use","default","fixed","form","targetNamespace","inheritable"]);
-  const v12 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v13 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
+  const v12 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v13 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
   return {
     kind: "attribute",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -798,7 +995,7 @@ function writeAttribute(value: $model.Attribute, name: string): XmlElement {
     children.push(writeSimpleType(value.simpleType, "xs:simpleType"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -809,13 +1006,14 @@ function readAttributeGroup(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.AttributeGroup {
+  const v4 = otherAttributes(element, scope, ["id","name","ref"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","name","ref"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = choice<$model.Attribute | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
-  const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = choice<$model.Attribute | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v7 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
   return {
     kind: "attributeGroup",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -859,7 +1057,7 @@ function writeAttributeGroup(value: $model.AttributeGroup, name: string): XmlEle
     children.push(writeAnyAttribute(value.anyAttribute, "xs:anyAttribute"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -870,12 +1068,13 @@ function readChoice(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Choice {
+  const v4 = otherAttributes(element, scope, ["id","minOccurs","maxOccurs"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
   const v3 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
-  const v4 = otherAttributes(element, ["id","minOccurs","maxOccurs"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = choice<$model.Element | $model.Group | $model.Choice | $model.Sequence | $model.Any>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence, "{http://www.w3.org/2001/XMLSchema}any": readAny }, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = choice<$model.Element | $model.Group | $model.Choice | $model.Sequence | $model.Any>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence, "{http://www.w3.org/2001/XMLSchema}any": readAny }, options);
   return {
     kind: "choice",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -922,7 +1121,7 @@ function writeChoice(value: $model.Choice, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -933,11 +1132,12 @@ function readComplexContent(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.ComplexContent {
+  const v3 = otherAttributes(element, scope, ["id","mixed"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "mixed", path, orAbsent(scalarBoolean), options);
-  const v3 = otherAttributes(element, ["id","mixed"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = required(oneOf<$model.ComplexContentRestriction | $model.ComplexContentExtension>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}restriction": readComplexContentRestriction, "{http://www.w3.org/2001/XMLSchema}extension": readComplexContentExtension }, options), path);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = required(oneOf<$model.ComplexContentRestriction | $model.ComplexContentExtension>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}restriction": readComplexContentRestriction, "{http://www.w3.org/2001/XMLSchema}extension": readComplexContentExtension }, options), path);
   return {
     kind: "complexContent",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -972,7 +1172,7 @@ function writeComplexContent(value: $model.ComplexContent, name: string): XmlEle
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -983,15 +1183,16 @@ function readComplexContentExtension(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.ComplexContentExtension {
+  const v3 = otherAttributes(element, scope, ["id","base"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "base", path, scalarString, options), path + "/@base");
-  const v3 = otherAttributes(element, ["id","base"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}openContent", readOpenContent, options);
-  const v6 = oneOf<$model.Group | $model.All | $model.Choice | $model.Sequence>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
-  const v7 = choice<$model.Attribute | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
-  const v8 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
-  const v9 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}openContent", readOpenContent, options);
+  const v6 = oneOf<$model.Group | $model.All | $model.Choice | $model.Sequence>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
+  const v7 = choice<$model.Attribute | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v8 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
+  const v9 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
   return {
     kind: "extension",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1059,7 +1260,7 @@ function writeComplexContentExtension(value: $model.ComplexContentExtension, nam
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1070,15 +1271,16 @@ function readComplexContentRestriction(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.ComplexContentRestriction {
+  const v3 = otherAttributes(element, scope, ["id","base"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "base", path, scalarString, options), path + "/@base");
-  const v3 = otherAttributes(element, ["id","base"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}openContent", readOpenContent, options);
-  const v6 = oneOf<$model.Group | $model.All | $model.Choice | $model.Sequence>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
-  const v7 = choice<$model.Attribute | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
-  const v8 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
-  const v9 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}openContent", readOpenContent, options);
+  const v6 = oneOf<$model.Group | $model.All | $model.Choice | $model.Sequence>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
+  const v7 = choice<$model.Attribute | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v8 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
+  const v9 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
   return {
     kind: "restriction",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1146,7 +1348,7 @@ function writeComplexContentRestriction(value: $model.ComplexContentRestriction,
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1157,6 +1359,8 @@ function readComplexType(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.ComplexType {
+  const v8 = otherAttributes(element, scope, ["id","name","mixed","abstract","final","block","defaultAttributesApply"]);
+  const keptScope = keeping(v8, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "mixed", path, orAbsent(scalarBoolean), options);
@@ -1164,14 +1368,13 @@ function readComplexType(
   const v5 = attribute(element, "final", path, scalarString, options);
   const v6 = attribute(element, "block", path, scalarString, options);
   const v7 = attribute(element, "defaultAttributesApply", path, orAbsent(scalarBoolean), options);
-  const v8 = otherAttributes(element, ["id","name","mixed","abstract","final","block","defaultAttributesApply"]);
-  const v9 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v10 = oneOf<$model.SimpleContent | $model.ComplexContent>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}simpleContent": readSimpleContent, "{http://www.w3.org/2001/XMLSchema}complexContent": readComplexContent }, options);
-  const v11 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}openContent", readOpenContent, options);
-  const v12 = oneOf<$model.Group | $model.All | $model.Choice | $model.Sequence>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
-  const v13 = choice<$model.Attribute | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
-  const v14 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
-  const v15 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
+  const v9 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v10 = oneOf<$model.SimpleContent | $model.ComplexContent>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}simpleContent": readSimpleContent, "{http://www.w3.org/2001/XMLSchema}complexContent": readComplexContent }, options);
+  const v11 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}openContent", readOpenContent, options);
+  const v12 = oneOf<$model.Group | $model.All | $model.Choice | $model.Sequence>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
+  const v13 = choice<$model.Attribute | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v14 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
+  const v15 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
   return {
     kind: "complexType",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1275,7 +1478,7 @@ function writeComplexType(value: $model.ComplexType, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1286,12 +1489,13 @@ function readDefaultOpenContent(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.DefaultOpenContent {
+  const v4 = otherAttributes(element, scope, ["id","appliesToEmpty","mode"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "appliesToEmpty", path, orAbsent(scalarBoolean), options);
   const v3 = attribute(element, "mode", path, orAbsent(scalarEnum(["interleave","suffix"])), options);
-  const v4 = otherAttributes(element, ["id","appliesToEmpty","mode"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = required(one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}any", readAny, options), path + "/any");
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = required(one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}any", readAny, options), path + "/any");
   return {
     kind: "defaultOpenContent",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1320,7 +1524,7 @@ function writeDefaultOpenContent(value: $model.DefaultOpenContent, name: string)
   }
   children.push(writeAny(value.any, "xs:any"));
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1331,9 +1535,9 @@ function readDocumentation(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Documentation {
+  const v3 = otherAttributes(element, scope, ["source","xml:lang"]);
   const v1 = attribute(element, "source", path, scalarString, options);
   const v2 = attribute(element, "xml:lang", path, scalarString, options);
-  const v3 = otherAttributes(element, ["source","xml:lang"]);
   const v4 = rawChildren(element, scope, [], true, options);
   return {
     kind: "documentation",
@@ -1354,10 +1558,10 @@ function writeDocumentation(value: $model.Documentation, name: string): XmlEleme
     attributes["xml:lang"] = String(value.lang);
   }
   if (value.content !== undefined) {
-    children.push(...value.content);
+    children.push(...rawNodes(value.content));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1368,6 +1572,8 @@ function readElement(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Element {
+  const v16 = otherAttributes(element, scope, ["id","name","ref","type","substitutionGroup","minOccurs","maxOccurs","default","fixed","nillable","abstract","final","block","form","targetNamespace"]);
+  const keptScope = keeping(v16, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
@@ -1383,11 +1589,10 @@ function readElement(
   const v13 = attribute(element, "block", path, scalarString, options);
   const v14 = attribute(element, "form", path, orAbsent(scalarEnum(["qualified","unqualified"])), options);
   const v15 = attribute(element, "targetNamespace", path, scalarString, options);
-  const v16 = otherAttributes(element, ["id","name","ref","type","substitutionGroup","minOccurs","maxOccurs","default","fixed","nillable","abstract","final","block","form","targetNamespace"]);
-  const v17 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v18 = oneOf<$model.SimpleType | $model.ComplexType>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType }, options);
-  const v19 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}alternative", readAlternative, options);
-  const v20 = choice<$model.Unique | $model.Key | $model.Keyref>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}unique": readUnique, "{http://www.w3.org/2001/XMLSchema}key": readKey, "{http://www.w3.org/2001/XMLSchema}keyref": readKeyref }, options);
+  const v17 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v18 = oneOf<$model.SimpleType | $model.ComplexType>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType }, options);
+  const v19 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}alternative", readAlternative, options);
+  const v20 = choice<$model.Unique | $model.Key | $model.Keyref>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}unique": readUnique, "{http://www.w3.org/2001/XMLSchema}key": readKey, "{http://www.w3.org/2001/XMLSchema}keyref": readKeyref }, options);
   return {
     kind: "element",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1498,7 +1703,7 @@ function writeElement(value: $model.Element, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1509,10 +1714,11 @@ function readEnumeration(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Enumeration {
+  const v3 = otherAttributes(element, scope, ["id","value"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
-  const v3 = otherAttributes(element, ["id","value"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "enumeration",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1533,7 +1739,7 @@ function writeEnumeration(value: $model.Enumeration, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1544,11 +1750,12 @@ function readExplicitTimezone(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.ExplicitTimezone {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarEnum(["optional","required","prohibited"])), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "explicitTimezone",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1573,7 +1780,7 @@ function writeExplicitTimezone(value: $model.ExplicitTimezone, name: string): Xm
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1584,11 +1791,12 @@ function readField(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Field {
+  const v4 = otherAttributes(element, scope, ["id","xpath","xpathDefaultNamespace"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "xpath", path, scalarString, options), path + "/@xpath");
   const v3 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","xpath","xpathDefaultNamespace"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "field",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1613,7 +1821,7 @@ function writeField(value: $model.Field, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1624,11 +1832,12 @@ function readFractionDigits(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.FractionDigits {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "fractionDigits",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1653,7 +1862,7 @@ function writeFractionDigits(value: $model.FractionDigits, name: string): XmlEle
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1664,14 +1873,15 @@ function readGroup(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Group {
+  const v6 = otherAttributes(element, scope, ["id","name","ref","minOccurs","maxOccurs"]);
+  const keptScope = keeping(v6, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
   const v4 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
   const v5 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
-  const v6 = otherAttributes(element, ["id","name","ref","minOccurs","maxOccurs"]);
-  const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v8 = oneOf<$model.All | $model.Choice | $model.Sequence>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
+  const v7 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v8 = oneOf<$model.All | $model.Choice | $model.Sequence>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}all": readAll, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence }, options);
   return {
     kind: "group",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1723,7 +1933,7 @@ function writeGroup(value: $model.Group, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1734,11 +1944,12 @@ function readImport(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Import {
+  const v4 = otherAttributes(element, scope, ["id","namespace","schemaLocation"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "namespace", path, scalarString, options);
   const v3 = attribute(element, "schemaLocation", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","namespace","schemaLocation"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "import",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1765,7 +1976,7 @@ function writeImport(value: $model.Import, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1776,10 +1987,11 @@ function readInclude(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Include {
+  const v3 = otherAttributes(element, scope, ["id","schemaLocation"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "schemaLocation", path, scalarString, options), path + "/@schemaLocation");
-  const v3 = otherAttributes(element, ["id","schemaLocation"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "include",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1800,7 +2012,7 @@ function writeInclude(value: $model.Include, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1811,13 +2023,14 @@ function readKey(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Key {
+  const v4 = otherAttributes(element, scope, ["id","name","ref"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","name","ref"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}selector", readSelector, options);
-  const v7 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}field", readField, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}selector", readSelector, options);
+  const v7 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}field", readField, options);
   return {
     kind: "key",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1854,7 +2067,7 @@ function writeKey(value: $model.Key, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1865,14 +2078,15 @@ function readKeyref(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Keyref {
+  const v5 = otherAttributes(element, scope, ["id","name","ref","refer"]);
+  const keptScope = keeping(v5, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
   const v4 = attribute(element, "refer", path, scalarString, options);
-  const v5 = otherAttributes(element, ["id","name","ref","refer"]);
-  const v6 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v7 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}selector", readSelector, options);
-  const v8 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}field", readField, options);
+  const v6 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v7 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}selector", readSelector, options);
+  const v8 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}field", readField, options);
   return {
     kind: "keyref",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1913,7 +2127,7 @@ function writeKeyref(value: $model.Keyref, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1924,11 +2138,12 @@ function readLength(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Length {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "length",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1953,7 +2168,7 @@ function writeLength(value: $model.Length, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -1964,11 +2179,12 @@ function readList(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.List {
+  const v3 = otherAttributes(element, scope, ["id","itemType"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "itemType", path, scalarString, options);
-  const v3 = otherAttributes(element, ["id","itemType"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
   return {
     kind: "list",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -1995,7 +2211,7 @@ function writeList(value: $model.List, name: string): XmlElement {
     children.push(writeSimpleType(value.simpleType, "xs:simpleType"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2006,11 +2222,12 @@ function readMaxExclusive(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.MaxExclusive {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "maxExclusive",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2035,7 +2252,7 @@ function writeMaxExclusive(value: $model.MaxExclusive, name: string): XmlElement
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2046,11 +2263,12 @@ function readMaxInclusive(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.MaxInclusive {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "maxInclusive",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2075,7 +2293,7 @@ function writeMaxInclusive(value: $model.MaxInclusive, name: string): XmlElement
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2086,11 +2304,12 @@ function readMaxLength(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.MaxLength {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "maxLength",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2115,7 +2334,7 @@ function writeMaxLength(value: $model.MaxLength, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2126,11 +2345,12 @@ function readMinExclusive(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.MinExclusive {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "minExclusive",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2155,7 +2375,7 @@ function writeMinExclusive(value: $model.MinExclusive, name: string): XmlElement
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2166,11 +2386,12 @@ function readMinInclusive(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.MinInclusive {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "minInclusive",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2195,7 +2416,7 @@ function writeMinInclusive(value: $model.MinInclusive, name: string): XmlElement
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2206,11 +2427,12 @@ function readMinLength(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.MinLength {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "minLength",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2235,7 +2457,7 @@ function writeMinLength(value: $model.MinLength, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2246,12 +2468,13 @@ function readNotation(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Notation {
+  const v5 = otherAttributes(element, scope, ["id","name","public","system"]);
+  const keptScope = keeping(v5, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "name", path, scalarString, options), path + "/@name");
   const v3 = attribute(element, "public", path, scalarString, options);
   const v4 = attribute(element, "system", path, scalarString, options);
-  const v5 = otherAttributes(element, ["id","name","public","system"]);
-  const v6 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "notation",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2280,7 +2503,7 @@ function writeNotation(value: $model.Notation, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2291,11 +2514,12 @@ function readOpenContent(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.OpenContent {
+  const v3 = otherAttributes(element, scope, ["id","mode"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "mode", path, orAbsent(scalarEnum(["none","interleave","suffix"])), options);
-  const v3 = otherAttributes(element, ["id","mode"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}any", readAny, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}any", readAny, options);
   return {
     kind: "openContent",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2322,7 +2546,7 @@ function writeOpenContent(value: $model.OpenContent, name: string): XmlElement {
     children.push(writeAny(value.any, "xs:any"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2333,10 +2557,11 @@ function readOverride(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Override {
+  const v3 = otherAttributes(element, scope, ["id","schemaLocation"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "schemaLocation", path, scalarString, options), path + "/@schemaLocation");
-  const v3 = otherAttributes(element, ["id","schemaLocation"]);
-  const v4 = choice<$model.Element | $model.Attribute | $model.Notation | $model.Annotation | $model.AttributeGroup | $model.ComplexType | $model.Group | $model.SimpleType>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}notation": readNotation, "{http://www.w3.org/2001/XMLSchema}annotation": readAnnotation, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType }, options);
+  const v4 = choice<$model.Element | $model.Attribute | $model.Notation | $model.Annotation | $model.AttributeGroup | $model.ComplexType | $model.Group | $model.SimpleType>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}notation": readNotation, "{http://www.w3.org/2001/XMLSchema}annotation": readAnnotation, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType }, options);
   return {
     kind: "override",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2382,7 +2607,7 @@ function writeOverride(value: $model.Override, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2393,10 +2618,11 @@ function readPattern(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Pattern {
+  const v3 = otherAttributes(element, scope, ["id","value"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, scalarString, options), path + "/@value");
-  const v3 = otherAttributes(element, ["id","value"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "pattern",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2417,7 +2643,7 @@ function writePattern(value: $model.Pattern, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2428,10 +2654,11 @@ function readRedefine(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Redefine {
+  const v3 = otherAttributes(element, scope, ["id","schemaLocation"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "schemaLocation", path, scalarString, options), path + "/@schemaLocation");
-  const v3 = otherAttributes(element, ["id","schemaLocation"]);
-  const v4 = choice<$model.Annotation | $model.SimpleType | $model.ComplexType | $model.Group | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}annotation": readAnnotation, "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v4 = choice<$model.Annotation | $model.SimpleType | $model.ComplexType | $model.Group | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}annotation": readAnnotation, "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
   return {
     kind: "redefine",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2468,7 +2695,7 @@ function writeRedefine(value: $model.Redefine, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2479,6 +2706,8 @@ function readSchema(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Schema {
+  const v11 = otherAttributes(element, scope, ["id","targetNamespace","version","finalDefault","blockDefault","attributeFormDefault","elementFormDefault","xpathDefaultNamespace","defaultAttributes","xml:lang"]);
+  const keptScope = keeping(v11, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "targetNamespace", path, scalarString, options);
   const v3 = attribute(element, "version", path, scalarString, options);
@@ -2489,8 +2718,7 @@ function readSchema(
   const v8 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
   const v9 = attribute(element, "defaultAttributes", path, scalarString, options);
   const v10 = attribute(element, "xml:lang", path, scalarString, options);
-  const v11 = otherAttributes(element, ["id","targetNamespace","version","finalDefault","blockDefault","attributeFormDefault","elementFormDefault","xpathDefaultNamespace","defaultAttributes","xml:lang"]);
-  const v12 = choice<$model.Include | $model.Import | $model.Redefine | $model.Override | $model.Annotation | $model.DefaultOpenContent | $model.SimpleType | $model.ComplexType | $model.Group | $model.AttributeGroup | $model.Element | $model.Attribute | $model.Notation>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}include": readInclude, "{http://www.w3.org/2001/XMLSchema}import": readImport, "{http://www.w3.org/2001/XMLSchema}redefine": readRedefine, "{http://www.w3.org/2001/XMLSchema}override": readOverride, "{http://www.w3.org/2001/XMLSchema}annotation": readAnnotation, "{http://www.w3.org/2001/XMLSchema}defaultOpenContent": readDefaultOpenContent, "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup, "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}notation": readNotation }, options);
+  const v12 = choice<$model.Include | $model.Import | $model.Redefine | $model.Override | $model.Annotation | $model.DefaultOpenContent | $model.SimpleType | $model.ComplexType | $model.Group | $model.AttributeGroup | $model.Element | $model.Attribute | $model.Notation>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}include": readInclude, "{http://www.w3.org/2001/XMLSchema}import": readImport, "{http://www.w3.org/2001/XMLSchema}redefine": readRedefine, "{http://www.w3.org/2001/XMLSchema}override": readOverride, "{http://www.w3.org/2001/XMLSchema}annotation": readAnnotation, "{http://www.w3.org/2001/XMLSchema}defaultOpenContent": readDefaultOpenContent, "{http://www.w3.org/2001/XMLSchema}simpleType": readSimpleType, "{http://www.w3.org/2001/XMLSchema}complexType": readComplexType, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup, "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}notation": readNotation }, options);
   return {
     kind: "schema",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2585,7 +2813,7 @@ function writeSchema(value: $model.Schema, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2596,11 +2824,12 @@ function readSelector(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Selector {
+  const v4 = otherAttributes(element, scope, ["id","xpath","xpathDefaultNamespace"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "xpath", path, scalarString, options), path + "/@xpath");
   const v3 = attribute(element, "xpathDefaultNamespace", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","xpath","xpathDefaultNamespace"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "selector",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2625,7 +2854,7 @@ function writeSelector(value: $model.Selector, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2636,12 +2865,13 @@ function readSequence(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Sequence {
+  const v4 = otherAttributes(element, scope, ["id","minOccurs","maxOccurs"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "minOccurs", path, orAbsent(scalarNumber), options);
   const v3 = attribute(element, "maxOccurs", path, orAbsent(scalarEnumOrNumber(["unbounded"])), options);
-  const v4 = otherAttributes(element, ["id","minOccurs","maxOccurs"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = choice<$model.Element | $model.Group | $model.Choice | $model.Sequence | $model.Any>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence, "{http://www.w3.org/2001/XMLSchema}any": readAny }, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = choice<$model.Element | $model.Group | $model.Choice | $model.Sequence | $model.Any>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}element": readElement, "{http://www.w3.org/2001/XMLSchema}group": readGroup, "{http://www.w3.org/2001/XMLSchema}choice": readChoice, "{http://www.w3.org/2001/XMLSchema}sequence": readSequence, "{http://www.w3.org/2001/XMLSchema}any": readAny }, options);
   return {
     kind: "sequence",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2688,7 +2918,7 @@ function writeSequence(value: $model.Sequence, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2699,10 +2929,11 @@ function readSimpleContent(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.SimpleContent {
+  const v2 = otherAttributes(element, scope, ["id"]);
+  const keptScope = keeping(v2, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
-  const v2 = otherAttributes(element, ["id"]);
-  const v3 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v4 = required(oneOf<$model.SimpleContentRestriction | $model.SimpleContentExtension>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}restriction": readSimpleContentRestriction, "{http://www.w3.org/2001/XMLSchema}extension": readSimpleContentExtension }, options), path);
+  const v3 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v4 = required(oneOf<$model.SimpleContentRestriction | $model.SimpleContentExtension>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}restriction": readSimpleContentRestriction, "{http://www.w3.org/2001/XMLSchema}extension": readSimpleContentExtension }, options), path);
   return {
     kind: "simpleContent",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2733,7 +2964,7 @@ function writeSimpleContent(value: $model.SimpleContent, name: string): XmlEleme
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2744,13 +2975,14 @@ function readSimpleContentExtension(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.SimpleContentExtension {
+  const v3 = otherAttributes(element, scope, ["id","base"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "base", path, scalarString, options), path + "/@base");
-  const v3 = otherAttributes(element, ["id","base"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = choice<$model.Attribute | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
-  const v6 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
-  const v7 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = choice<$model.Attribute | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v6 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
+  const v7 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
   return {
     kind: "extension",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2794,7 +3026,7 @@ function writeSimpleContentExtension(value: $model.SimpleContentExtension, name:
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2805,15 +3037,16 @@ function readSimpleContentRestriction(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.SimpleContentRestriction {
+  const v3 = otherAttributes(element, scope, ["id","base"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "base", path, scalarString, options), path + "/@base");
-  const v3 = otherAttributes(element, ["id","base"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
-  const v6 = choice<$model.MinExclusive | $model.MinInclusive | $model.MaxExclusive | $model.MaxInclusive | $model.TotalDigits | $model.FractionDigits | $model.Length | $model.MinLength | $model.MaxLength | $model.Enumeration | $model.WhiteSpace | $model.Pattern | $model.Assertion | $model.ExplicitTimezone>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}minExclusive": readMinExclusive, "{http://www.w3.org/2001/XMLSchema}minInclusive": readMinInclusive, "{http://www.w3.org/2001/XMLSchema}maxExclusive": readMaxExclusive, "{http://www.w3.org/2001/XMLSchema}maxInclusive": readMaxInclusive, "{http://www.w3.org/2001/XMLSchema}totalDigits": readTotalDigits, "{http://www.w3.org/2001/XMLSchema}fractionDigits": readFractionDigits, "{http://www.w3.org/2001/XMLSchema}length": readLength, "{http://www.w3.org/2001/XMLSchema}minLength": readMinLength, "{http://www.w3.org/2001/XMLSchema}maxLength": readMaxLength, "{http://www.w3.org/2001/XMLSchema}enumeration": readEnumeration, "{http://www.w3.org/2001/XMLSchema}whiteSpace": readWhiteSpace, "{http://www.w3.org/2001/XMLSchema}pattern": readPattern, "{http://www.w3.org/2001/XMLSchema}assertion": readAssertion, "{http://www.w3.org/2001/XMLSchema}explicitTimezone": readExplicitTimezone }, options);
-  const v7 = choice<$model.Attribute | $model.AttributeGroup>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
-  const v8 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
-  const v9 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
+  const v6 = choice<$model.MinExclusive | $model.MinInclusive | $model.MaxExclusive | $model.MaxInclusive | $model.TotalDigits | $model.FractionDigits | $model.Length | $model.MinLength | $model.MaxLength | $model.Enumeration | $model.WhiteSpace | $model.Pattern | $model.Assertion | $model.ExplicitTimezone>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}minExclusive": readMinExclusive, "{http://www.w3.org/2001/XMLSchema}minInclusive": readMinInclusive, "{http://www.w3.org/2001/XMLSchema}maxExclusive": readMaxExclusive, "{http://www.w3.org/2001/XMLSchema}maxInclusive": readMaxInclusive, "{http://www.w3.org/2001/XMLSchema}totalDigits": readTotalDigits, "{http://www.w3.org/2001/XMLSchema}fractionDigits": readFractionDigits, "{http://www.w3.org/2001/XMLSchema}length": readLength, "{http://www.w3.org/2001/XMLSchema}minLength": readMinLength, "{http://www.w3.org/2001/XMLSchema}maxLength": readMaxLength, "{http://www.w3.org/2001/XMLSchema}enumeration": readEnumeration, "{http://www.w3.org/2001/XMLSchema}whiteSpace": readWhiteSpace, "{http://www.w3.org/2001/XMLSchema}pattern": readPattern, "{http://www.w3.org/2001/XMLSchema}assertion": readAssertion, "{http://www.w3.org/2001/XMLSchema}explicitTimezone": readExplicitTimezone }, options);
+  const v7 = choice<$model.Attribute | $model.AttributeGroup>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}attribute": readAttribute, "{http://www.w3.org/2001/XMLSchema}attributeGroup": readAttributeGroup }, options);
+  const v8 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}anyAttribute", readAnyAttribute, options);
+  const v9 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}assert", readAssert, options);
   return {
     kind: "restriction",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2910,7 +3143,7 @@ function writeSimpleContentRestriction(value: $model.SimpleContentRestriction, n
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2921,12 +3154,13 @@ function readSimpleType(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.SimpleType {
+  const v4 = otherAttributes(element, scope, ["id","name","final"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "final", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","name","final"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = required(oneOf<$model.SimpleTypeRestriction | $model.List | $model.Union>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}restriction": readSimpleTypeRestriction, "{http://www.w3.org/2001/XMLSchema}list": readList, "{http://www.w3.org/2001/XMLSchema}union": readUnion }, options), path);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = required(oneOf<$model.SimpleTypeRestriction | $model.List | $model.Union>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}restriction": readSimpleTypeRestriction, "{http://www.w3.org/2001/XMLSchema}list": readList, "{http://www.w3.org/2001/XMLSchema}union": readUnion }, options), path);
   return {
     kind: "simpleType",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -2968,7 +3202,7 @@ function writeSimpleType(value: $model.SimpleType, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -2979,12 +3213,13 @@ function readSimpleTypeRestriction(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.SimpleTypeRestriction {
+  const v3 = otherAttributes(element, scope, ["id","base"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "base", path, scalarString, options);
-  const v3 = otherAttributes(element, ["id","base"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
-  const v6 = choice<$model.MinExclusive | $model.MinInclusive | $model.MaxExclusive | $model.MaxInclusive | $model.TotalDigits | $model.FractionDigits | $model.Length | $model.MinLength | $model.MaxLength | $model.Enumeration | $model.WhiteSpace | $model.Pattern | $model.Assertion | $model.ExplicitTimezone>(element, path, scope, { "{http://www.w3.org/2001/XMLSchema}minExclusive": readMinExclusive, "{http://www.w3.org/2001/XMLSchema}minInclusive": readMinInclusive, "{http://www.w3.org/2001/XMLSchema}maxExclusive": readMaxExclusive, "{http://www.w3.org/2001/XMLSchema}maxInclusive": readMaxInclusive, "{http://www.w3.org/2001/XMLSchema}totalDigits": readTotalDigits, "{http://www.w3.org/2001/XMLSchema}fractionDigits": readFractionDigits, "{http://www.w3.org/2001/XMLSchema}length": readLength, "{http://www.w3.org/2001/XMLSchema}minLength": readMinLength, "{http://www.w3.org/2001/XMLSchema}maxLength": readMaxLength, "{http://www.w3.org/2001/XMLSchema}enumeration": readEnumeration, "{http://www.w3.org/2001/XMLSchema}whiteSpace": readWhiteSpace, "{http://www.w3.org/2001/XMLSchema}pattern": readPattern, "{http://www.w3.org/2001/XMLSchema}assertion": readAssertion, "{http://www.w3.org/2001/XMLSchema}explicitTimezone": readExplicitTimezone }, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
+  const v6 = choice<$model.MinExclusive | $model.MinInclusive | $model.MaxExclusive | $model.MaxInclusive | $model.TotalDigits | $model.FractionDigits | $model.Length | $model.MinLength | $model.MaxLength | $model.Enumeration | $model.WhiteSpace | $model.Pattern | $model.Assertion | $model.ExplicitTimezone>(element, path, keptScope, { "{http://www.w3.org/2001/XMLSchema}minExclusive": readMinExclusive, "{http://www.w3.org/2001/XMLSchema}minInclusive": readMinInclusive, "{http://www.w3.org/2001/XMLSchema}maxExclusive": readMaxExclusive, "{http://www.w3.org/2001/XMLSchema}maxInclusive": readMaxInclusive, "{http://www.w3.org/2001/XMLSchema}totalDigits": readTotalDigits, "{http://www.w3.org/2001/XMLSchema}fractionDigits": readFractionDigits, "{http://www.w3.org/2001/XMLSchema}length": readLength, "{http://www.w3.org/2001/XMLSchema}minLength": readMinLength, "{http://www.w3.org/2001/XMLSchema}maxLength": readMaxLength, "{http://www.w3.org/2001/XMLSchema}enumeration": readEnumeration, "{http://www.w3.org/2001/XMLSchema}whiteSpace": readWhiteSpace, "{http://www.w3.org/2001/XMLSchema}pattern": readPattern, "{http://www.w3.org/2001/XMLSchema}assertion": readAssertion, "{http://www.w3.org/2001/XMLSchema}explicitTimezone": readExplicitTimezone }, options);
   return {
     kind: "restriction",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -3060,7 +3295,7 @@ function writeSimpleTypeRestriction(value: $model.SimpleTypeRestriction, name: s
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -3071,11 +3306,12 @@ function readTotalDigits(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.TotalDigits {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarNumber), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "totalDigits",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -3100,7 +3336,7 @@ function writeTotalDigits(value: $model.TotalDigits, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -3111,11 +3347,12 @@ function readUnion(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Union {
+  const v3 = otherAttributes(element, scope, ["id","memberTypes"]);
+  const keptScope = keeping(v3, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "memberTypes", path, scalarString, options);
-  const v3 = otherAttributes(element, ["id","memberTypes"]);
-  const v4 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v5 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
+  const v4 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}simpleType", readSimpleType, options);
   return {
     kind: "union",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -3144,7 +3381,7 @@ function writeUnion(value: $model.Union, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -3155,13 +3392,14 @@ function readUnique(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.Unique {
+  const v4 = otherAttributes(element, scope, ["id","name","ref"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = attribute(element, "name", path, scalarString, options);
   const v3 = attribute(element, "ref", path, scalarString, options);
-  const v4 = otherAttributes(element, ["id","name","ref"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
-  const v6 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}selector", readSelector, options);
-  const v7 = many(element, path, scope, "{http://www.w3.org/2001/XMLSchema}field", readField, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v6 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}selector", readSelector, options);
+  const v7 = many(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}field", readField, options);
   return {
     kind: "unique",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -3198,7 +3436,7 @@ function writeUnique(value: $model.Unique, name: string): XmlElement {
     }
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -3209,11 +3447,12 @@ function readWhiteSpace(
   scope: Scope,
   options: XmlReadOptions,
 ): $model.WhiteSpace {
+  const v4 = otherAttributes(element, scope, ["id","value","fixed"]);
+  const keptScope = keeping(v4, scope);
   const v1 = attribute(element, "id", path, scalarString, options);
   const v2 = required(attribute(element, "value", path, orAbsent(scalarEnum(["preserve","replace","collapse"])), options), path + "/@value");
   const v3 = attribute(element, "fixed", path, orAbsent(scalarBoolean), options);
-  const v4 = otherAttributes(element, ["id","value","fixed"]);
-  const v5 = one(element, path, scope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
+  const v5 = one(element, path, keptScope, "{http://www.w3.org/2001/XMLSchema}annotation", readAnnotation, options);
   return {
     kind: "whiteSpace",
     ...(v1 === undefined ? {} : { id: v1 }),
@@ -3238,7 +3477,7 @@ function writeWhiteSpace(value: $model.WhiteSpace, name: string): XmlElement {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
   }
   if (value.otherAttributes !== undefined) {
-    Object.assign(attributes, value.otherAttributes);
+    Object.assign(attributes, keptAttributes(value.otherAttributes));
   }
   return createElement(name, attributes, children);
 }
@@ -3254,5 +3493,5 @@ export function parseSchema(
 
 /** Builds a `<xs:schema>` document. */
 export function buildSchema(value: $model.Schema, adapter: XmlAdapter): string {
-  return adapter.serialize([declareNamespaces(writeSchema(value, "xs:schema"), {"xmlns:xs":"http://www.w3.org/2001/XMLSchema"})]);
+  return adapter.serialize([settle(declareNamespaces(writeSchema(value, "xs:schema"), {"xmlns:xs":"http://www.w3.org/2001/XMLSchema"}), NAMESPACES, false)]);
 }

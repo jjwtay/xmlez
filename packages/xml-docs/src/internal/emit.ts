@@ -8,6 +8,14 @@ import { emitWrite } from "./emit/write.js";
 import { emitRoot } from "./emit/root.js";
 import { moduleSpecifier, namespaceFor } from "./emit/modules.js";
 
+/** The prefixes the builders declare, for the helpers of kept declarations. */
+function emitNamespaces(declarations: Readonly<Record<string, string>>): string {
+  const namespaces = Object.fromEntries(
+    Object.entries(declarations).map(([name, uri]) => [name.slice("xmlns:".length), uri]),
+  );
+  return `const NAMESPACES: Scope = ${JSON.stringify(namespaces)};`;
+}
+
 /** Emits a TypeScript module with `parse<Root>`/`build<Root>` functions for each root. */
 export function emit(model: DocumentModel, options: EmitOptions): string {
   const extension = options.importExtension ?? ".js";
@@ -18,13 +26,6 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
   const taken = new Set<string>();
   const importNames = new Map(files.map((file) => [file, namespaceFor(file, taken)]));
   const byName = new Map(types.map((type) => [type.name, type]));
-  const context: EmitContext = {
-    types: byName,
-    typeRef: (typeName) => {
-      const type = byName.get(typeName);
-      return type === undefined ? typeName : `${importNames.get(type.fileName) ?? ""}.${typeName}`;
-    },
-  };
   const declarations: Record<string, string> = {};
   // Types' own namespaces first, so that a root's comes before its children's.
   for (const namespace of [
@@ -33,8 +34,18 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
   ]) {
     declarations[`xmlns:${namespace.prefix}`] ??= namespace.uri;
   }
+  const keeps = types.some((type) => type.fields.some((field) => field.kind === "anyAttribute"));
+  const context: EmitContext = {
+    types: byName,
+    typeRef: (typeName) => {
+      const type = byName.get(typeName);
+      return type === undefined ? typeName : `${importNames.get(type.fileName) ?? ""}.${typeName}`;
+    },
+    marks: keeps && Object.keys(declarations).length > 0,
+  };
 
   const body = [
+    ...(keeps ? [emitNamespaces(declarations)] : []),
     ...types.flatMap((type) => [emitRead(type, context), emitWrite(type, context)]),
     ...types.flatMap((type) => {
       const rootName = model.roots.get(type.name);

@@ -36,12 +36,12 @@ function emitTypedWrite(field: FieldModel & { kind: "typed" }): string {
 }
 
 /** Statements writing one field; `value` is an expression of the field's value. */
-function emitFieldWrite(field: FieldModel, value: string): string | undefined {
+function emitFieldWrite(field: FieldModel, value: string, marks: boolean): string | undefined {
   switch (field.kind) {
     case "kind":
       return undefined;
     case "typeName":
-      return `attributes["xsi:type"] = ${JSON.stringify(writeName(field.namespace, field.value))};`;
+      return `attributes["xsi:type"] = ${JSON.stringify(`${marks ? "{type}" : ""}${writeName(field.namespace, field.value)}`)};`;
     case "typed":
       return field.repeated
         ? `for (const item of ${value}) {\n${emitTypedWrite(field)}\n  }`
@@ -49,11 +49,11 @@ function emitFieldWrite(field: FieldModel, value: string): string | undefined {
     case "attribute":
       return `attributes[${JSON.stringify(writeName(field.namespace, field.xmlName))}] = ${scalarText(field.type, value)};`;
     case "anyAttribute":
-      return `Object.assign(attributes, ${value});`;
+      return `Object.assign(attributes, ${marks ? `keptAttributes(${value})` : value});`;
     case "text":
       return `children.push(...textNodes(${scalarText(field.type, value)}));`;
     case "any":
-      return `children.push(...${value});`;
+      return `children.push(...${marks ? `rawNodes(${value})` : value});`;
     case "element": {
       const name = writeName(field.namespace, field.xmlName);
       const write = (item: string): string =>
@@ -90,7 +90,7 @@ export function emitWrite(type: TypeModel, context: EmitContext): string {
   ];
   const lines = ordered.flatMap((field) => {
     const value = access("value", field.property);
-    const statement = emitFieldWrite(field, value);
+    const statement = emitFieldWrite(field, value, context.marks);
     if (statement === undefined) {
       return [];
     }

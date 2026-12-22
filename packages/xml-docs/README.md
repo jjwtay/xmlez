@@ -533,6 +533,31 @@ and writes them back, next to the ones the builder declares on the root. A
 value that is parsed again after building therefore holds the builder's
 declarations too. This happens once: further round trips change nothing.
 
+When the prefix of a kept attribute is declared further up in the document, the
+property gets that declaration as well, unless an element above keeps it or the
+builder makes the same one:
+
+```ts
+// <list> does not keep its attributes, and <item> does.
+parseList(`<list xmlns:o="urn:o"><item o:k="1"/></list>`, adapter);
+// item.other: { "xmlns:o": "urn:o", "o:k": "1" }
+```
+
+So a value that is moved out of its document can miss a declaration that an
+element above it kept. Add it to the value in that case.
+
+A document can use a prefix of the builder for another namespace. Kept
+attributes keep their names and their namespaces, and the builder's names keep
+theirs:
+
+- When no kept attribute uses the document's declaration, on that element or
+  below, the builder's declaration replaces it. A document read through a
+  [namespace alias](#namespace-aliases) is written in the namespace of the types.
+- When one does, the builder's names take another prefix there: one that the
+  document has for the namespace, or else a new one, such as `a1` for `a`.
+- An element in no namespace is written with `xmlns=""` inside a namespaced
+  element where a kept default declaration would apply to it.
+
 ## Diagnostics
 
 Unsupported or contradictory annotations are reported with their location, and

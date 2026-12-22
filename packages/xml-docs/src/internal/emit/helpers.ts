@@ -1,5 +1,8 @@
 /** The runtime helpers a generated module can contain. */
 
+import type { Helper } from "./context.js";
+import { DECLARATION_HELPERS } from "./declaration-helpers.js";
+
 /**
  * Runtime helpers, emitted in this order when (transitively) referenced.
  *
@@ -10,7 +13,7 @@
  * The read options of the parse call are passed down as the last argument of
  * every reader, so that any of them can consult an option.
  */
-export const HELPERS: readonly { readonly name: string; readonly code: string }[] = [
+export const HELPERS: readonly Helper[] = [
   {
     name: "Scalar",
     code: "type Scalar<T> = (text: string, path: string, options: XmlReadOptions) => T;",
@@ -221,9 +224,16 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   },
   {
     name: "otherAttributes",
-    code: `function otherAttributes(element: XmlElement, declared: readonly string[]): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(getAttributes(element)).filter(([name]) => !declared.includes(name)),
+    code: `function otherAttributes(
+  element: XmlElement,
+  scope: Scope,
+  declared: readonly string[],
+): Record<string, string> {
+  return withDeclarations(
+    Object.fromEntries(
+      Object.entries(getAttributes(element)).filter(([name]) => !declared.includes(name)),
+    ),
+    scope,
   );
 }`,
   },
@@ -260,11 +270,14 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   declared: readonly string[],
   options: XmlReadOptions,
 ): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(getAttributes(element)).filter(
-      ([name]) =>
-        !declared.includes(name) && !declared.includes(attributeName(name, scope, options)),
+  return withDeclarations(
+    Object.fromEntries(
+      Object.entries(getAttributes(element)).filter(
+        ([name]) =>
+          !declared.includes(name) && !declared.includes(attributeName(name, scope, options)),
+      ),
     ),
+    scope,
   );
 }`,
   },
@@ -616,4 +629,5 @@ export const HELPERS: readonly { readonly name: string; readonly code: string }[
   );
 }`,
   },
+  ...DECLARATION_HELPERS,
 ];

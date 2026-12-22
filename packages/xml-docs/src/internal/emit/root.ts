@@ -12,10 +12,11 @@ export function emitRoot(
 ): string {
   const typeRef = context.typeRef(type.name);
   const written = `write${type.name}(value, ${JSON.stringify(writeName(type.namespace, rootName))})`;
-  const element =
+  const declared =
     Object.keys(declarations).length === 0
       ? written
       : `declareNamespaces(${written}, ${JSON.stringify(declarations)})`;
+  const element = context.marks ? `settle(${declared}, NAMESPACES, false)` : declared;
   return [
     `/** Parses a \`<${writeName(type.namespace, rootName)}>\` document. */`,
     `export function parse${type.name}(`,
