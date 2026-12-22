@@ -1,10 +1,22 @@
 /** The type of a value read from text: an attribute, text content, or a simple element. */
 export type ScalarType =
   | { readonly kind: "string" }
-  | { readonly kind: "number" }
+  /** With `integer` (`@xmlInteger`), an integer that `number` would change is an error. */
+  | { readonly kind: "number"; readonly integer?: true }
+  /** An integer of any size. */
+  | { readonly kind: "bigint" }
   | { readonly kind: "boolean" }
-  /** String literals, optionally also accepting any number (`number | "unbounded"`). */
-  | { readonly kind: "enum"; readonly values: readonly string[]; readonly allowNumber: boolean }
+  /**
+   * String literals, optionally also accepting any number (`number | "unbounded"`),
+   * with `integer` as for a number, or any `bigint`.
+   */
+  | {
+      readonly kind: "enum";
+      readonly values: readonly string[];
+      readonly allowNumber: boolean;
+      readonly integer?: true;
+      readonly allowBigint?: true;
+    }
   /** A whitespace-separated list of values, such as `"1 2 3"` (XSD's list types). */
   | { readonly kind: "tokens"; readonly item: ScalarType };
 

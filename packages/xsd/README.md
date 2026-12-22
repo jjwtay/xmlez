@@ -168,7 +168,7 @@ Without `@xsd*` tags, the types map like this (and
 - Elements become local elements in a sequence (`minOccurs="0"` when optional,
   `maxOccurs="unbounded"` when an array, `nillable="true"` when the type
   allows `null`, or a union has an `@xmlNil` member for it); unions become choices; `@xmlAny` becomes a lax `xs:any`. `string`, `number` and `boolean` become `xs:string`,
-  `xs:double` and `xs:boolean`; a string-literal union becomes an enumeration,
+  `xs:double` and `xs:boolean`; `bigint`, and `number` with `@xmlInteger`, become `xs:integer`; a string-literal union becomes an enumeration,
   an `@xmlTokens` array an `xs:list`, and an exported alias a named simple
   type.
 - Documentation comments become `xs:documentation`.

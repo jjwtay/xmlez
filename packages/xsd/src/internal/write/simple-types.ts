@@ -10,8 +10,13 @@ import type { QName } from "./names.js";
 import type { DocumentBuilder } from "./builder.js";
 import { optional } from "./optional.js";
 import { annotationOf } from "./annotation.js";
-import { facetsOf, itemCounts, jsonFacets, restrictionOf } from "./facets.js";
+import { facetsOf, hasIntegers, isPlain, itemCounts, jsonFacets, restrictionOf } from "./facets.js";
 import type { WriterState } from "./state.js";
+
+/** The built-in type for the numbers of a scalar. */
+function numberType(scalar: ScalarType): string {
+  return hasIntegers(scalar) ? "integer" : "double";
+}
 
 /** The built-in type for a plain scalar, or `undefined` when it needs a simple type of its own. */
 function builtinOf(scalar: ScalarType): string | undefined {
@@ -19,7 +24,8 @@ function builtinOf(scalar: ScalarType): string | undefined {
     case "string":
       return "string";
     case "number":
-      return "double";
+    case "bigint":
+      return numberType(scalar);
     case "boolean":
       return "boolean";
     default:
@@ -109,14 +115,14 @@ export function simpleTypeOf(
   }
   if (
     scalar.kind === "enum" &&
-    scalar.allowNumber &&
+    (scalar.allowNumber || scalar.allowBigint === true) &&
     tag(annotations, "xsdRestriction") === undefined
   ) {
     return {
       kind: "simpleType",
       derivation: {
         kind: "union",
-        memberTypes: state.write({ namespace: XSD_NAMESPACE, local: "double" }, document),
+        memberTypes: state.write({ namespace: XSD_NAMESPACE, local: numberType(scalar) }, document),
         simpleTypes: [
           simpleTypeOf(
             state,
@@ -132,10 +138,8 @@ export function simpleTypeOf(
   const restriction = tag(annotations, "xsdRestriction");
   // JSON Schema tags say what @xsdRestriction and @xsdFacets would.
   const json =
-    (scalar.kind === "number" || scalar.kind === "string" || scalar.kind === "boolean") &&
-    restriction === undefined &&
-    tags(annotations, "xsdFacets").length === 0
-      ? jsonFacets(state, scalar.kind, readJsonTags(annotations), context)
+    isPlain(scalar) && restriction === undefined && tags(annotations, "xsdFacets").length === 0
+      ? jsonFacets(state, scalar, readJsonTags(annotations), context)
       : undefined;
   const base =
     restriction !== undefined

@@ -99,6 +99,9 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
 - `emptyScalars`: `"error"` (the default) throws for an empty number, boolean
   or enumeration, such as `<year/>`. `"absent"` reads it as if it were not
   there. See [Empty values](../xml-docs#empty-values).
+- `inexactIntegers`: `"error"` (the default) throws for an integer that a
+  `number` would change, where the type says `@xmlInteger`. `"round"` reads the
+  nearest number. See [Integers](../xml-docs#integers).
 - `preferElements`: the elements to keep, such as `["{urn:a}mode"]`, when a
   document has more than one element of a union where at most one is expected.
   The default, `[]`, makes that an error. See

@@ -119,6 +119,7 @@ parseKml(xml, adapter, {
 | `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).          |
 | `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors. |
 | `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                             |
+| `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).           |
 | `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                      |
 
 The options apply to the whole document. A library built on generated parsers
@@ -165,7 +166,7 @@ parseKml(`<kml xmlns="http://earth.google.com/kml/2.1">…</kml>`, adapter, opti
 ### Empty values
 
 Templates and exporters leave elements empty: `<drawOrder/>` where the type
-says `drawOrder?: number`. Empty text is never a number, a boolean or one of
+says `drawOrder?: number`. Empty text is never a number, a bigint, a boolean or one of
 an enumeration's values, so by default it is an error
 (`expected a number, got ""`). With `emptyScalars: "absent"` it is read as if
 the element, attribute or text were not there:
@@ -278,6 +279,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlElement [name]`       | property                          | A child element; on an array, a repeated element. This is the default for untagged properties.                                                                                                                                                                                                                      |
 | `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                                                                                                                                                                                         |
 | `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                                                                                                                                                                                              |
+| `@xmlInteger`              | property                          | On a `number`, an array of them, or `number` with string literals: an integer that `number` would change is an error. See [Integers](#integers).                                                                                                                                                                    |
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                                                                                                                                                  |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                                                                                                                                                         |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                                                                                                                                                                |
@@ -292,14 +294,45 @@ Names default to the property name. A name is any XML name, with letters
 outside ASCII too (`@xmlElement straße`), and at most one prefix. Optional properties (`?`) may be absent
 from the XML; required ones produce an error when missing.
 
-Supported property types are `string`, `number`, `boolean`, string literal
-unions (validated on parse), `number` unioned with string literals (such as
+Supported property types are `string`, `number`, `bigint`, `boolean`, string literal
+unions (validated on parse), `number` or `bigint` unioned with string literals (such as
 `number | "unbounded"`), exported named interfaces or type aliases (nested
 elements; an alias may be an intersection such as `Base & { … }`), and arrays
 of these. Booleans parse `true`/`false`/`1`/`0`, with or without white space
 (spaces, tabs and line breaks) around the value; the
 [`booleans` read option](#read-options) allows other capitalisations. An element's type may also
 allow `null` (see [Nil elements](#nil-elements-xsi-nil)).
+
+### Integers
+
+A `number` holds every integer up to 9007199254740991 (2^53 − 1), but only some
+of the larger ones. `9007199254740993` becomes `9007199254740992`, which is a
+problem for an identifier. Use `bigint`, or tag the `number` with
+`@xmlInteger`:
+
+```ts
+export interface Order {
+  /** @xmlAttribute */
+  id: bigint; // id="9007199254740993" is 9007199254740993n
+  /** @xmlInteger */
+  customer: number; // <customer>9007199254740993</customer> is an error
+  weight: number; // rounded to the nearest number
+}
+```
+
+- `bigint` accepts integers only (`-12`, `+5`, with white space around them),
+  of any size. `JSON.stringify` throws on a `bigint`.
+- With `@xmlInteger`, an integer that `number` would change is an error:
+  `/order/customer: 9007199254740993 cannot be read exactly as a number`. The
+  read option `inexactIntegers: "round"` reads the nearest number instead. An
+  integer too large for any `number` is an error with either.
+- Large integers that `number` holds exactly are read, and written with all
+  their digits: `1000000000000000000000`, not `1e+21`.
+- The tag checks nothing else: `1.5` is still read.
+- Without the tag, a `number` is always rounded, as is normal for decimals and
+  for `xs:double`.
+
+Both use `BigInt`, so the generated code needs ES2020.
 
 ### Unions of elements
 
@@ -754,6 +787,6 @@ on xml-docs: [`@xmlez/xsd`](../xsd) reads its `@xsd*` tags from them.
   have a prefixed name. Attributes without `@xmlNamespace` are matched by name
   as written.
 - Generic types, abstract classes and anonymous object types are not
-  supported. Unions must be string literals, `number` with string literals, or
+  supported. Unions must be string literals, `number` or `bigint` with string literals, or
   object types (interfaces, classes or intersections) with `@xmlKind`, optionally with `string` in an array, or
   object types with `@xmlType`.

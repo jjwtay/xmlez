@@ -97,6 +97,7 @@ export interface Book {
   readonly format?: Format;
   readonly title: string;
   /**
+   * @xmlInteger
    * @asType integer
    * @minimum 1
    */
@@ -413,6 +414,20 @@ The elements of an `xs:all` can come in any order, so they give no warning.
 Other content models whose order is not kept are listed under
 [Diagnostics](#diagnostics).
 
+## Integers
+
+Integer types stay `number`, which cannot hold every integer: it changes
+`9007199254740993` to `9007199254740992`. Each property with such a type gets
+[`@xmlInteger`](../xml-docs#integers), also with `jsonSchema: false`, so that
+the parser from xml-docs reports such a value instead of changing it:
+
+```text
+/order/id: 9007199254740993 cannot be read exactly as a number
+```
+
+The [read option](../xml-docs#read-options) `inexactIntegers: "round"` reads the
+nearest number. `float`, `double` and `decimal` have no tag, and are rounded.
+
 ## JSON Schema
 
 The declarations carry, wherever JSON Schema can say the same thing, the
@@ -439,7 +454,7 @@ npx ts-json-schema-generator --path src/library.ts --type Library --out library.
 The facets of a named simple type are tagged on its type alias, inherited
 ones included (patterns from several derivation steps must all match), so
 properties of that type refer to it; those of inline and built-in types are
-tagged on the property:
+tagged on the property (`@xmlInteger` is not one of these tags, see [Integers](#integers)):
 
 ```ts
 /**
@@ -454,6 +469,7 @@ export interface Order {
   readonly code: readonly Code[];
   /**
    * @xmlAttribute
+   * @xmlInteger
    * @asType integer
    * @minimum -2147483648
    * @maximum 2147483647

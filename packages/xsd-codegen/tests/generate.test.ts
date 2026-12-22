@@ -101,6 +101,7 @@ export interface Book {
   readonly title: string;
   readonly year?: string;
   /**
+   * @xmlInteger
    * @asType integer
    * @minimum 1
    */
@@ -1274,6 +1275,7 @@ export interface Book {
   readonly format?: Format;
   readonly title: string;
   /**
+   * @xmlInteger
    * @asType integer
    * @minimum 1
    */

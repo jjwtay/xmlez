@@ -80,6 +80,7 @@ export interface Book {
   readonly format?: Format;
   readonly title: string;
   /**
+   * @xmlInteger
    * @asType integer
    * @minimum 1
    */
@@ -91,7 +92,8 @@ export type Format = "hardcover" | "paperback";
 
 The global element `library` became a root type with a `kind`, the
 enumeration became a union of string literals, `maxOccurs="unbounded"` became
-a `readonly` array, and `minOccurs="0"` an optional property. `@asType` and
+a `readonly` array, and `minOccurs="0"` an optional property. `@xmlInteger`
+makes the parser report an integer that a `number` would change. `@asType` and
 `@minimum` are for [JSON Schema](/guide/json-schema).
 
 ::: tip Interfaces, types or classes

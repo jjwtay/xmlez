@@ -714,3 +714,54 @@ export interface R { items: (AD | A | ANil | B)[] }
     expect(xml).not.toContain("ANil");
   });
 });
+
+describe("integers", () => {
+  it("writes a bigint and an @xmlInteger number as an integer type", async () => {
+    const { documents, diagnostics } = await generateFrom(`
+/** @minimum 1 */
+export type Id = bigint;
+/** @xmlRoot r */
+export interface R {
+  /** @xmlAttribute */
+  a: bigint;
+  /** @minimum 0 */
+  b: bigint;
+  /** @xmlInteger */
+  c: number;
+  /**
+   * @xmlInteger
+   * @minimum -128
+   * @maximum 127
+   */
+  d: number;
+  e: bigint | "all";
+  /** @xmlInteger */
+  f: number | "all";
+  /** @xmlTokens */
+  g: bigint[];
+  /** @xmlTokens @xmlInteger */
+  h: number[];
+  i: Id;
+  j: number;
+}
+`);
+    expect(diagnostics).toEqual([]);
+    const xml = documents[0]?.xml ?? "";
+    const element = (name: string): string =>
+      new RegExp(`<xs:element name="${name}"(?:[^>]*/>|.*?</xs:element>)`, "s").exec(xml)?.[0] ??
+      "";
+    expect(xml).toMatch(/<xs:attribute name="a" type="xs:integer"/);
+    expect(element("b")).toContain('type="xs:nonNegativeInteger"');
+    expect(element("c")).toContain('type="xs:integer"');
+    expect(element("d")).toContain('type="xs:byte"');
+    for (const name of ["e", "f"]) {
+      expect(element(name)).toContain('<xs:union memberTypes="xs:integer">');
+    }
+    for (const name of ["g", "h"]) {
+      expect(element(name)).toContain('<xs:list itemType="xs:integer"/>');
+    }
+    expect(element("i")).toContain('type="Id"');
+    expect(xml).toMatch(/<xs:simpleType name="Id">\s*<xs:restriction base="xs:positiveInteger"\/>/);
+    expect(element("j")).toContain('type="xs:double"');
+  });
+});

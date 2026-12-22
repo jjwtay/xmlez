@@ -7,7 +7,7 @@ import { readJsonTags } from "../json-schema/tags.js";
 import { XSD_NAMESPACE } from "../namespace.js";
 import { ATTRIBUTE_KEYS, ELEMENT_KEYS } from "./keys.js";
 import type { DocumentBuilder } from "./builder.js";
-import { jsonFacets, restrictionOf } from "./facets.js";
+import { isPlain, jsonFacets, restrictionOf } from "./facets.js";
 import { inlineSimpleType, simpleTypeOf, simpleTypeName } from "./simple-types.js";
 import type { WriterState } from "./state.js";
 
@@ -33,13 +33,11 @@ export function scalarTypeReference(
   if (named !== undefined) {
     const type = state.write(simpleTypeName(state, named), document);
     // Facets on a property of a named type restrict that type.
-    const kind = named.type.kind;
-    const facets =
-      kind === "tokens"
+    const facets = isPlain(named.type)
+      ? jsonFacets(state, named.type, { ...jsonTags, integer: false }, context).facets
+      : named.type.kind === "tokens"
         ? lengthFacets(jsonTags.minItems, jsonTags.maxItems)
-        : kind === "enum"
-          ? []
-          : jsonFacets(state, kind, { ...jsonTags, integer: false }, context).facets;
+        : [];
     return facets.length === 0
       ? { type }
       : {
@@ -49,8 +47,8 @@ export function scalarTypeReference(
           },
         };
   }
-  if (scalar.kind === "number" || scalar.kind === "string" || scalar.kind === "boolean") {
-    const { base, facets, innerPatterns } = jsonFacets(state, scalar.kind, jsonTags, context);
+  if (isPlain(scalar)) {
+    const { base, facets, innerPatterns } = jsonFacets(state, scalar, jsonTags, context);
     const type = state.write({ namespace: XSD_NAMESPACE, local: base }, document);
     return facets.length === 0
       ? { type }

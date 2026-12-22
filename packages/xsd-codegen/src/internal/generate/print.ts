@@ -1,5 +1,6 @@
 /** Prints declarations as interfaces, type aliases or classes, with their JSDoc tags. */
 
+import { hasIntegers } from "../simple.js";
 import { jsDoc } from "../text.js";
 import { type AliasDecl, type Decl, type ObjectDecl, type Prop, TAG_ORDER } from "./decl.js";
 import { schemaTags } from "./schema-tags.js";
@@ -28,11 +29,11 @@ function typeExpression(prop: Prop): string {
 }
 
 /**
- * The JSDoc tags of a property. `namespaces` maps namespace URIs to prefixes;
+ * The tags that map a property to XML. `namespaces` maps namespace URIs to prefixes;
  * `typeNamespace` is the namespace of the declaring type, which xml-docs gives
  * to its elements unless a property says otherwise.
  */
-function propTags(
+function mappingTags(
   prop: Prop,
   typeNamespace: string | undefined,
   namespaces: ReadonlyMap<string, string>,
@@ -42,7 +43,7 @@ function propTags(
       ? "@xmlNamespace"
       : `@xmlNamespace ${namespace} ${namespaces.get(namespace) ?? ""}`;
   if (prop.tag === "element" && prop.members === undefined && prop.namespace !== typeNamespace) {
-    return [...propTags(prop, prop.namespace, namespaces), namespaceTag(prop.namespace)];
+    return [...mappingTags(prop, prop.namespace, namespaces), namespaceTag(prop.namespace)];
   }
   // Union members take their own type's namespace; members without one take the field's.
   if (
@@ -87,6 +88,18 @@ function propTags(
     case "anyAttribute":
       return ["@xmlAnyAttribute"];
   }
+}
+
+/** The `@xml*` tags of a property. */
+function propTags(
+  prop: Prop,
+  typeNamespace: string | undefined,
+  namespaces: ReadonlyMap<string, string>,
+): string[] {
+  return [
+    ...mappingTags(prop, typeNamespace, namespaces),
+    ...(prop.simple !== undefined && hasIntegers(prop.simple.info) ? ["@xmlInteger"] : []),
+  ];
 }
 
 /**

@@ -12,9 +12,10 @@ import {
 } from "../model.js";
 import { annotationsOf, docOf, xmlTags } from "./jsdoc.js";
 import { parseNamespace } from "./namespaces.js";
-import { declarationOf } from "./declarations.js";
+import { declarationOf, lastDeclared } from "./declarations.js";
 import { fieldOf } from "./fields.js";
 import { baseOf, inheritedFirst } from "./inheritance.js";
+import { withIntegers } from "./integers.js";
 import type { Extraction } from "./state.js";
 
 /** Tags that may appear on at most one property of a type. */
@@ -55,11 +56,15 @@ export function describe(state: Extraction, name: string, symbol: TsSymbol, node
     if ((property.flags & (SymbolFlags.Method | SymbolFlags.Accessor)) !== 0) {
       continue;
     }
-    const field = fieldOf(state, property, node, namespace, name);
+    const read = fieldOf(state, property, node, namespace, name);
+    const at = declarationOf(state, property) ?? node;
+    const integers = xmlTags(state, lastDeclared(state, property)).some(
+      (candidate) => candidate.name === "xmlInteger",
+    );
+    const field = read !== undefined && integers ? withIntegers(state, read, at) : read;
     if (field === undefined) {
       continue;
     }
-    const at = declarationOf(state, property) ?? node;
     const mixed = field.kind === "choice" && field.text;
     if (field.kind === "text" || mixed) {
       if (textReader !== undefined && (textReader === "mixed" || mixed)) {

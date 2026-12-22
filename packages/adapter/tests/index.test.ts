@@ -151,6 +151,7 @@ describe("XmlReadOptions", () => {
       readonly namespaceAliases?: Readonly<Record<string, string>>;
       readonly booleans?: "exact" | "ignoreCase";
       readonly emptyScalars?: "error" | "absent";
+      readonly inexactIntegers?: "error" | "round";
       readonly preferElements?: readonly string[];
     }>();
     expectTypeOf<{}>().toExtend<XmlReadOptions>();

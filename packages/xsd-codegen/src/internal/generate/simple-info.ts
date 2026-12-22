@@ -1,7 +1,7 @@
 /** What a simple type means in TypeScript: its category, literals and facets. */
 
 import { type SimpleType, XSD_NAMESPACE, splitClarkName } from "@xmlez/xsd";
-import { type SimpleInfo, builtInInfo, restrict } from "../simple.js";
+import { type SimpleInfo, builtInInfo, hasIntegers, restrict } from "../simple.js";
 import type { Context } from "./decl.js";
 import type { GeneratorState } from "./state.js";
 
@@ -84,7 +84,12 @@ export function simpleInfoOfNode(
         members.some((member) => member.category === "number") &&
         members.every((member) => member.category === "number" || isEnum(member))
       ) {
-        return literals.length === 0 ? { category: "number" } : { category: "number", literals };
+        const numbers = members.filter((member) => member.category === "number");
+        return {
+          category: "number",
+          ...(literals.length === 0 ? {} : { literals }),
+          ...(numbers.every(hasIntegers) ? { integers: true } : {}),
+        };
       }
       if (members.length > 0 && members.every((member) => member.category === "boolean")) {
         return { category: "boolean" };

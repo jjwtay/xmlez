@@ -1,6 +1,6 @@
 /** Facets from `@xsd*` tags and from JSON Schema tags. */
 
-import type { Annotation as TagAnnotation } from "@xmlez/xml-docs";
+import type { Annotation as TagAnnotation, ScalarType } from "@xmlez/xml-docs";
 import type { Facet, SimpleTypeRestriction } from "../../model.js";
 import { parseAttributes } from "../annotations.js";
 import { type JsonRestriction, jsonRestriction } from "../json-schema/restriction.js";
@@ -99,14 +99,38 @@ export function facetsOf(
   return result;
 }
 
+/** A scalar that a built-in type can stand for: neither a list nor an enumeration. */
+export type PlainScalar = Exclude<ScalarType, { readonly kind: "enum" | "tokens" }>;
+
+export function isPlain(scalar: ScalarType): scalar is PlainScalar {
+  return scalar.kind !== "enum" && scalar.kind !== "tokens";
+}
+
+/** Whether the numbers of a scalar are integers by its type or its `@xmlInteger`. */
+export function hasIntegers(scalar: ScalarType): boolean {
+  switch (scalar.kind) {
+    case "bigint":
+      return true;
+    case "number":
+      return scalar.integer === true;
+    case "enum":
+      return scalar.integer === true || scalar.allowBigint === true;
+    default:
+      return false;
+  }
+}
+
 /** The built-in type and facets JSON Schema tags give a scalar; reports what cannot be written. */
 export function jsonFacets(
   state: WriterState,
-  kind: "number" | "string" | "boolean",
+  scalar: PlainScalar,
   jsonTags: JsonTags,
   context: string,
 ): JsonRestriction {
-  const restriction = jsonRestriction(kind, jsonTags);
+  const restriction = jsonRestriction(scalar.kind === "bigint" ? "number" : scalar.kind, {
+    ...jsonTags,
+    integer: jsonTags.integer || hasIntegers(scalar),
+  });
   for (const problem of restriction.problems) {
     state.warn(`${context}: ${problem}`);
   }

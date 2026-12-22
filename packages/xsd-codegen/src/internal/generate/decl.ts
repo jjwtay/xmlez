@@ -119,6 +119,7 @@ export const ANY_TYPE = "AnyType";
  */
 export const GLOBAL_NAMES: readonly string[] = [
   "Array",
+  "BigInt",
   "Boolean",
   "Date",
   "Error",

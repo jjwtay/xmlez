@@ -115,6 +115,17 @@ export interface XmlReadOptions {
    */
   readonly emptyScalars?: "error" | "absent";
   /**
+   * What an integer that a `number` would change, such as `9007199254740993`,
+   * is read as where the type says `@xmlInteger`. `"error"` throws; `"round"`
+   * reads the nearest `number`. An integer too large for any `number` is an
+   * error with either.
+   *
+   * A `number` without the tag is always rounded, and a `bigint` never.
+   *
+   * @defaultValue `"error"`
+   */
+  readonly inexactIntegers?: "error" | "round";
+  /**
    * Elements to keep when a document has more than one element of a union
    * where at most one is expected. When exactly one of the elements found is
    * listed, it is read and the others are left out, without being read or

@@ -14,6 +14,8 @@ export interface SimpleInfo {
    * `NOTATION`); 1 when absent.
    */
   readonly lengthScale?: number;
+  /** Every number is an integer, where `constraints` do not say so: a union of integer types. */
+  readonly integers?: boolean;
   readonly constraints?: Constraints;
 }
 
@@ -94,6 +96,13 @@ export function expressionOf(info: SimpleInfo): string {
     return item;
   }
   return item.includes(" | ") ? `readonly (${item})[]` : `readonly ${item}[]`;
+}
+
+/** Whether every number among the values is an integer, which `@xmlInteger` says. */
+export function hasIntegers(info: SimpleInfo): boolean {
+  return (
+    info.category === "number" && (info.integers === true || info.constraints?.integer === true)
+  );
 }
 
 /** A facet's value as a number JSON can hold exactly enough, if it is one. */
@@ -177,7 +186,14 @@ export function restrict(base: SimpleInfo, facets: readonly FacetLike[] | undefi
   switch (base.category) {
     case "number": {
       const constraints = { ...inherited, ...boundConstraints(all) };
-      return values.length > 0 ? { category: "number", constraints } : { ...base, constraints };
+      if (values.length === 0) {
+        return { ...base, constraints };
+      }
+      return {
+        category: "number",
+        ...(base.integers === true ? { integers: true } : {}),
+        constraints,
+      };
     }
     case "string": {
       const patterns = [...(inherited.patterns ?? []), ...patternStep(all)];

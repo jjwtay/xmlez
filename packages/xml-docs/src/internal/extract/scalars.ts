@@ -1,4 +1,4 @@
-/** Recognizes scalar types: strings, numbers, booleans and string literal unions. */
+/** Recognizes scalar types: strings, numbers, bigints, booleans and string literal unions. */
 
 import type { Node, TypeNode } from "typescript/ast";
 import { isPropertyDeclaration, isPropertySignatureDeclaration } from "typescript/ast/is";
@@ -34,6 +34,9 @@ export function scalarOf(type: Type): ScalarType | undefined {
   if ((type.flags & TypeFlags.Number) !== 0) {
     return { kind: "number" };
   }
+  if ((type.flags & TypeFlags.BigInt) !== 0) {
+    return { kind: "bigint" };
+  }
   if ((type.flags & TypeFlags.Boolean) !== 0) {
     return { kind: "boolean" };
   }
@@ -44,11 +47,17 @@ export function scalarOf(type: Type): ScalarType | undefined {
     const members = type.getTypes();
     const literals = members.filter(isStringLiteral);
     const numbers = members.filter((member) => (member.flags & TypeFlags.Number) !== 0);
-    if (literals.length > 0 && literals.length + numbers.length === members.length) {
+    const bigints = members.filter((member) => (member.flags & TypeFlags.BigInt) !== 0);
+    if (
+      literals.length > 0 &&
+      literals.length + numbers.length + bigints.length === members.length &&
+      (numbers.length === 0 || bigints.length === 0)
+    ) {
       return {
         kind: "enum",
         values: literals.map((member) => member.value),
         allowNumber: numbers.length > 0,
+        ...(bigints.length > 0 ? { allowBigint: true } : {}),
       };
     }
   }

@@ -111,11 +111,13 @@ describe("JSON Schema annotations", () => {
   it("tags built-in integer types with their type and bounds", async () => {
     const { code } = generateTypes(await schemaSet(ORDER_XSD));
     expect(code).toContain(`  /**
+   * @xmlInteger
    * @asType integer
    * @minimum 1
    */
   readonly count: number;`);
     expect(code).toContain(`  /**
+   * @xmlInteger
    * @asType integer
    * @minimum 0
    * @maximum 255
@@ -202,6 +204,7 @@ export type Tags = readonly string[];`);
   readonly rush?: boolean;`);
     expect(code).toContain(`  /**
    * @xmlAttribute
+   * @xmlInteger
    * @asType integer
    * @minimum -2147483648
    * @maximum 2147483647
@@ -235,9 +238,13 @@ export type Tags = readonly string[];`);
     );
     // The declarations are otherwise unchanged.
     expect(code).toContain(`export interface OrderType {`);
-    expect(code).toContain(`  /** @xmlAttribute */
+    expect(code).toContain(`  /**
+   * @xmlAttribute
+   * @xmlInteger
+   */
   readonly priority?: number;`);
-    expect(code).toContain(`  readonly count: number;`);
+    expect(code).toContain(`  /** @xmlInteger */
+  readonly count: number;`);
     expect(code).toContain(`export type Code = string;`);
   });
 
@@ -294,6 +301,7 @@ export type Whole = number;`);
   readonly limit?: number;`);
     expect(code).toContain(`  /**
    * @xmlAttribute
+   * @xmlInteger
    * @default [1,2]
    */
   readonly pair?: Numbers;`);
@@ -477,6 +485,7 @@ describe("roundTrip with JSON Schema tags", () => {
  */
 export type Code = string;`);
     expect(code).toContain(`  /**
+   * @xmlInteger
    * @asType integer
    * @minimum 1
    */
@@ -541,7 +550,10 @@ export type Word = string;`);
       roundTrip: true,
       jsonSchema: false,
     });
-    expect(code).toContain(`  /** @xsdAttributes type=xs:positiveInteger */
+    expect(code).toContain(`  /**
+   * @xmlInteger
+   * @xsdAttributes type=xs:positiveInteger
+   */
   readonly count: number;`);
     expect(code).toContain(`/**
  * @xsdSimpleType p:Code

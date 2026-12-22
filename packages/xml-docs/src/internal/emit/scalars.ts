@@ -2,9 +2,16 @@
 
 import type { ScalarType, ValueType } from "../model.js";
 
+/** The function that writes one value. */
+function writerOf(type: ScalarType): string {
+  return "integer" in type ? "integerText" : "String";
+}
+
 /** An expression for the XML text of a scalar value. */
 export function scalarText(type: ScalarType, value: string): string {
-  return type.kind === "tokens" ? `${value}.map(String).join(" ")` : `String(${value})`;
+  return type.kind === "tokens"
+    ? `${value}.map(${writerOf(type.item)}).join(" ")`
+    : `${writerOf(type)}(${value})`;
 }
 
 export function scalarReader(type: ScalarType): string {
@@ -12,13 +19,22 @@ export function scalarReader(type: ScalarType): string {
     case "string":
       return "scalarString";
     case "number":
-      return "scalarNumber";
+      return type.integer === true ? "exactly(scalarNumber)" : "scalarNumber";
+    case "bigint":
+      return "scalarBigint";
     case "boolean":
       return "scalarBoolean";
-    case "enum":
-      return type.allowNumber
-        ? `scalarEnumOrNumber(${JSON.stringify(type.values)})`
-        : `scalarEnum(${JSON.stringify(type.values)})`;
+    case "enum": {
+      const values = JSON.stringify(type.values);
+      if (type.allowBigint === true) {
+        return `scalarEnumOrBigint(${values})`;
+      }
+      if (!type.allowNumber) {
+        return `scalarEnum(${values})`;
+      }
+      const reader = `scalarEnumOrNumber(${values})`;
+      return type.integer === true ? `exactly(${reader})` : reader;
+    }
     case "tokens":
       return `tokens(${scalarReader(type.item)})`;
   }
@@ -28,12 +44,13 @@ const BLANK = /^[ \t\r\n]*$/;
 
 /**
  * Whether blank text is never a value of the type, so that the `emptyScalars`
- * read option applies to it: a number, a boolean, or an enumeration without a
+ * read option applies to it: a number, a bigint, a boolean, or an enumeration without a
  * blank value. An empty list of values is a value.
  */
 export function rejectsBlank(type: ValueType): boolean {
   switch (type.kind) {
     case "number":
+    case "bigint":
     case "boolean":
       return true;
     case "enum":

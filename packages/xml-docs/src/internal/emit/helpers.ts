@@ -64,6 +64,45 @@ export const HELPERS: readonly Helper[] = [
 };`,
   },
   {
+    // Only the white space XML Schema collapses, as for booleans.
+    name: "integerOf",
+    code: `function integerOf(text: string): bigint | undefined {
+  const digits = /^[ \\t\\r\\n]*([+-]?[0-9]+)[ \\t\\r\\n]*$/.exec(text)?.[1];
+  return digits === undefined ? undefined : BigInt(digits);
+}`,
+  },
+  {
+    name: "scalarBigint",
+    code: `const scalarBigint: Scalar<bigint> = (text, path) =>
+  integerOf(text) ?? fail(path, 'expected an integer, got "' + text + '"');`,
+  },
+  {
+    // An integer text is never read as a safe integer other than itself, so
+    // only the numbers beyond them need a comparison.
+    name: "exactly",
+    code: `function exactly<T>(read: Scalar<T>): Scalar<T> {
+  return (text, path, options) => {
+    const value = read(text, path, options);
+    if (
+      typeof value === "number" &&
+      !Number.isSafeInteger(value) &&
+      /^[+-]?[0-9]+$/.test(text.trim()) &&
+      (!Number.isFinite(value) ||
+        (options.inexactIntegers !== "round" && BigInt(text) !== BigInt(value)))
+    ) {
+      return fail(path, text.trim() + " cannot be read exactly as a number");
+    }
+    return value;
+  };
+}`,
+  },
+  {
+    // The digits, where String would write an exponent or round them.
+    name: "integerText",
+    code: `const integerText = (value: number | string): string =>
+  typeof value === "number" && Number.isInteger(value) ? BigInt(value).toString() : String(value);`,
+  },
+  {
     name: "scalarBoolean",
     // xs:boolean collapses white space, and XML Schema's is narrower than
     // what String.prototype.trim removes: a no-break space stays in the value.
@@ -106,6 +145,15 @@ export const HELPERS: readonly Helper[] = [
       ? fail(path, "expected a number or one of " + quoted(values) + ', got "' + text + '"')
       : value;
   };
+}`,
+  },
+  {
+    name: "scalarEnumOrBigint",
+    code: `function scalarEnumOrBigint<const T extends string>(values: readonly T[]): Scalar<T | bigint> {
+  return (text, path) =>
+    values.find((value) => value === text) ??
+    integerOf(text) ??
+    fail(path, "expected an integer or one of " + quoted(values) + ', got "' + text + '"');
 }`,
   },
   {
