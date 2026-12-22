@@ -79,11 +79,29 @@ export interface ChoiceField extends FieldBase {
 /** A member type of a {@link ChoiceField}, with the element it is read from. */
 export interface ChoiceMember {
   readonly typeName: string;
-  /** The value of the member's `@xmlKind` property, which no other member has. */
+  /** The value of the member's `@xmlKind` property. Only members for the same element share it. */
   readonly kind: string;
   /** The element's local name: the name the `@xmlKind` tag gives, or else the kind. */
   readonly xmlName: string;
   readonly namespace: Namespace | undefined;
+  /** The member's `@xmlType`, which tells it apart from other members for the same element. */
+  readonly xsiType: ChoiceMemberType | undefined;
+  /** The `@xmlNil` property of a member that stands for the element with `xsi:nil="true"`. */
+  readonly nil: string | undefined;
+}
+
+/** The `@xmlType` of a {@link ChoiceMember}. */
+export interface ChoiceMemberType {
+  readonly property: string;
+  readonly value: string;
+  readonly namespace: Namespace | undefined;
+  /** The member is read when there is no `xsi:type`. */
+  readonly optional: boolean;
+}
+
+/** Marks a type that stands for an element with `xsi:nil="true"`: the property is `true`. */
+export interface NilField extends FieldBase {
+  readonly kind: "nil";
 }
 
 /** A constant discriminant, with the name of the type's element in unions. */
@@ -143,6 +161,7 @@ export type FieldModel =
   | ChoiceField
   | KindField
   | TypeNameField
+  | NilField
   | TypedField
   | AnyField
   | AnyAttributeField;
@@ -230,6 +249,7 @@ export function namespacesOf(type: TypeModel): readonly Namespace[] {
     ...type.fields.flatMap((field) =>
       field.kind === "typeName" ? [XSI_NAMESPACE, field.namespace] : [],
     ),
+    ...type.fields.map((field) => (field.kind === "nil" ? XSI_NAMESPACE : undefined)),
     ...type.fields.flatMap((field) =>
       (field.kind === "element" || field.kind === "typed") && field.nillable ? [XSI_NAMESPACE] : [],
     ),

@@ -9,7 +9,12 @@ function isHolder(type: TypeModel): boolean {
 }
 
 export function isSkipped(type: TypeModel): boolean {
-  return isHolder(type) || tag(type.annotations, "xsdWrapper") !== undefined;
+  return (
+    isHolder(type) ||
+    tag(type.annotations, "xsdWrapper") !== undefined ||
+    // It stands for an element with xsi:nil, which another type describes.
+    type.fields.some((field) => field.kind === "nil")
+  );
 }
 
 export function isAnonymous(type: TypeModel): boolean {

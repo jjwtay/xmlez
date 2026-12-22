@@ -322,13 +322,33 @@ export const HELPERS: readonly Helper[] = [
     name: "nillable",
     code: `function nillable<T>(read: Read<T>): Read<T | null> {
   return (element, path, scope, options) => {
-    const found = Object.entries(getAttributes(element)).find(
-      ([raw]) =>
-        attributeName(raw, scope, options) === "{http://www.w3.org/2001/XMLSchema-instance}nil",
-    );
-    const nil = found?.[1].trim();
-    return nil === "true" || nil === "1" ? null : read(element, path, scope, options);
+    return isNil(element, scope, options) ? null : read(element, path, scope, options);
   };
+}`,
+  },
+  {
+    name: "isNil",
+    code: `function isNil(element: XmlElement, scope: Scope, options: XmlReadOptions): boolean {
+  const found = Object.entries(getAttributes(element)).find(
+    ([raw]) =>
+      attributeName(raw, scope, options) === "{http://www.w3.org/2001/XMLSchema-instance}nil",
+  );
+  const nil = found?.[1].trim();
+  return nil === "true" || nil === "1";
+}`,
+  },
+  {
+    name: "nilOr",
+    code: `function nilOr<T>(readNil: Read<T>, read: Read<T>): Read<T> {
+  return (element, path, scope, options) =>
+    (isNil(element, scope, options) ? readNil : read)(element, path, scope, options);
+}`,
+  },
+  {
+    // For an element whose only member in a union is the nil one.
+    name: "onlyNil",
+    code: `function onlyNil(path: string): never {
+  return fail(path, "expected xsi:nil");
 }`,
   },
   {

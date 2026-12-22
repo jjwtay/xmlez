@@ -4,12 +4,13 @@ import type { ComplexType, SchemaDocument } from "@xmlez/xsd";
 import type { SimpleInfo } from "../simple.js";
 import type { Occurs } from "./occurs.js";
 
-type PropTag = "kind" | "type" | "attribute" | "text" | "element" | "any" | "anyAttribute";
+type PropTag = "kind" | "type" | "nil" | "attribute" | "text" | "element" | "any" | "anyAttribute";
 
 /** Print order of property kinds. Elements and wildcards keep the order they are read in. */
 export const TAG_ORDER: Readonly<Record<PropTag, number>> = {
   kind: 0,
   type: 1,
+  nil: 1,
   attribute: 2,
   text: 3,
   element: 4,
@@ -17,8 +18,15 @@ export const TAG_ORDER: Readonly<Record<PropTag, number>> = {
   anyAttribute: 5,
 };
 
+/** An element in a union, with the types for it. */
 export interface UnionMember {
-  readonly type: string;
+  /** A type for each `xsi:type` the element can have. */
+  readonly types: readonly string[];
+  /** The start of the names of its types. */
+  readonly name: string;
+  readonly nillable: boolean;
+  /** The type for the element with `xsi:nil`, when it is nillable. */
+  readonly nilType?: string;
   readonly namespace: string | undefined;
   /** The member's element name. */
   readonly xmlName: string;
@@ -42,10 +50,6 @@ export interface Prop {
   readonly text?: boolean;
   /** An element that can be nil (`xsi:nil`): its value, or each item of an array, can be `null`. */
   nillable?: boolean;
-  /** An element on its own whose type can be another one, named with `xsi:type`. */
-  readonly typed?: boolean;
-  /** For a union of elements: the elements on their own that were merged into it. */
-  readonly merged?: readonly Prop[];
   /** An element whose text is a space-separated list. */
   tokens?: boolean;
   readonly doc?: string | undefined;

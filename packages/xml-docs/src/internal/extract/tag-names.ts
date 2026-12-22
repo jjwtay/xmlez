@@ -13,6 +13,7 @@ export const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlIgnore",
   "xmlKind",
   "xmlType",
+  "xmlNil",
   "xmlAny",
   "xmlAnyAttribute",
   "xmlNamespace",
@@ -27,6 +28,7 @@ export const KIND_TAGS: readonly string[] = [
   "xmlList",
   "xmlKind",
   "xmlType",
+  "xmlNil",
   "xmlAny",
   "xmlAnyAttribute",
 ];

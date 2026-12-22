@@ -1,7 +1,7 @@
 /** Unions of wrapper types for elements whose type can be named with `xsi:type`. */
 
 import { type Element, splitClarkName } from "@xmlez/xsd";
-import type { Context, ObjectDecl } from "./decl.js";
+import type { Context, ObjectDecl, Prop } from "./decl.js";
 import { wrapperXsd } from "./xsd-element-tags.js";
 import type { GeneratorState } from "./state.js";
 
@@ -34,6 +34,23 @@ function derivedFrom(state: GeneratorState, key: string): string[] {
   return found;
 }
 
+/** The property that names a type for `xsi:type`: optional for the declared type. */
+export function typeProp(state: GeneratorState, key: string, optional: boolean): Prop {
+  const { namespace, local } = splitClarkName(key);
+  const component = state.set.types.get(key);
+  if (namespace !== undefined && component !== undefined) {
+    state.prefixFor(namespace, component.document);
+  }
+  return {
+    name: "xsiType",
+    tag: "type",
+    type: JSON.stringify(local),
+    namespace,
+    optional,
+    array: false,
+  };
+}
+
 /** A declaration extending the type with its `@xmlType`: optional for the default member. */
 function typeWrapper(state: GeneratorState, key: string, isDefault: boolean): string {
   const cacheKey = `${isDefault ? "default" : "typed"} ${key}`;
@@ -44,11 +61,7 @@ function typeWrapper(state: GeneratorState, key: string, isDefault: boolean): st
   const typeName = state.resolve.type(key);
   const name = state.reserve(`${typeName}${isDefault ? "Default" : "Typed"}`, "Type");
   state.typeWrappers.set(cacheKey, name);
-  const { namespace, local } = splitClarkName(key);
   const component = state.set.types.get(key);
-  if (namespace !== undefined && component !== undefined) {
-    state.prefixFor(namespace, component.document);
-  }
   state.addDecl<ObjectDecl>({
     seq: state.decls.length,
     form: "object",
@@ -56,16 +69,7 @@ function typeWrapper(state: GeneratorState, key: string, isDefault: boolean): st
     order: component === undefined ? 0 : state.orderOf(component.node),
     extends: typeName,
     ...wrapperXsd(state),
-    props: [
-      {
-        name: "xsiType",
-        tag: "type",
-        type: JSON.stringify(local),
-        namespace,
-        optional: isDefault,
-        array: false,
-      },
-    ],
+    props: [typeProp(state, key, isDefault)],
   });
   return name;
 }
@@ -73,12 +77,12 @@ function typeWrapper(state: GeneratorState, key: string, isDefault: boolean): st
 /** The types an element can have: its named complex type, and those derived from it. */
 interface TypeChoice {
   /** The declared type, unless it is abstract. */
-  readonly declared: readonly string[];
+  readonly declared: string | undefined;
   readonly derived: readonly string[];
 }
 
 /** The types that `xsi:type` chooses from; `undefined` when no type derives from the element's. */
-function typeChoice(
+export function typeChoice(
   state: GeneratorState,
   node: Element,
   context: Context,
@@ -99,12 +103,7 @@ function typeChoice(
     const type = state.set.types.get(member)?.node;
     return type?.kind === "complexType" && type.abstract !== true;
   };
-  return { declared: [key].filter(concrete), derived: derived.filter(concrete) };
-}
-
-/** Whether `xsi:type` can give a local element another type than its own. */
-export function hasOtherTypes(state: GeneratorState, node: Element, context: Context): boolean {
-  return (typeChoice(state, node, context)?.derived.length ?? 0) > 0;
+  return { declared: concrete(key) ? key : undefined, derived: derived.filter(concrete) };
 }
 
 /**
@@ -117,9 +116,9 @@ export function typedUnion(
   node: Element,
   context: Context,
 ): { readonly type: string } | undefined {
-  const { declared = [], derived = [] } = typeChoice(state, node, context) ?? {};
+  const { declared, derived = [] } = typeChoice(state, node, context) ?? {};
   const members = [
-    ...declared.map((member) => typeWrapper(state, member, true)),
+    ...(declared === undefined ? [] : [typeWrapper(state, declared, true)]),
     ...derived.map((member) => typeWrapper(state, member, false)),
   ];
   return members.length === 0 ? undefined : { type: members.join(" | ") };

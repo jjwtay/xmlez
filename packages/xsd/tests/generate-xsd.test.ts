@@ -673,3 +673,44 @@ export interface Derived {
     expect(derived).not.toContain("<xs:attribute");
   });
 });
+
+describe("a union with several members for one element", () => {
+  it("writes one element, which is nillable when a member is nil", async () => {
+    const { documents, diagnostics } = await generateFrom(`
+export interface T { p: string }
+export interface D extends T { w: string }
+export interface A extends T {
+  /** @xmlKind */
+  kind: "a";
+  /** @xmlType */
+  xsiType?: "T";
+}
+export interface AD extends D {
+  /** @xmlKind */
+  kind: "a";
+  /** @xmlType */
+  xsiType: "D";
+}
+export interface ANil {
+  /** @xmlKind */
+  kind: "a";
+  /** @xmlNil */
+  nil: true;
+}
+export interface B {
+  /** @xmlKind */
+  kind: "b";
+  /** @xmlText */
+  value: string;
+}
+/** @xmlRoot r */
+export interface R { items: (AD | A | ANil | B)[] }
+`);
+    expect(diagnostics).toEqual([]);
+    const xml = documents[0]?.xml ?? "";
+    expect(xml).toMatch(
+      /<xs:choice[^>]*>\s*<xs:element name="a" type="A" nillable="true"\/>\s*<xs:element name="b" type="B"\/>\s*<\/xs:choice>/,
+    );
+    expect(xml).not.toContain("ANil");
+  });
+});

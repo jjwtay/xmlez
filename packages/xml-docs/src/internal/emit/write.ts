@@ -2,18 +2,10 @@
 
 import type { FieldModel, TypeModel } from "../model.js";
 import { access, writeName } from "./names.js";
+import { emitWriters } from "./members.js";
 import { uses } from "./usage.js";
 import { elementWriter, scalarText } from "./scalars.js";
 import type { EmitContext } from "./context.js";
-
-function emitChoiceWrite(field: FieldModel & { kind: "choice" }): string {
-  const cases = field.members.flatMap((member) => [
-    `      case ${JSON.stringify(member.kind)}:`,
-    `        children.push(write${member.typeName}(item, ${JSON.stringify(writeName(member.namespace, member.xmlName))}));`,
-    "        break;",
-  ]);
-  return [`    switch (${access("item", field.discriminant)}) {`, ...cases, "    }"].join("\n");
-}
 
 function emitTypedWrite(field: FieldModel & { kind: "typed" }): string {
   const name = JSON.stringify(writeName(field.namespace, field.xmlName));
@@ -40,6 +32,8 @@ function emitFieldWrite(field: FieldModel, value: string, marks: boolean): strin
   switch (field.kind) {
     case "kind":
       return undefined;
+    case "nil":
+      return `attributes["xsi:nil"] = "true";`;
     case "typeName":
       return `attributes[${JSON.stringify(`${marks ? "{type}" : ""}xsi:type`)}] = ${JSON.stringify(writeName(field.namespace, field.value))};`;
     case "typed":
@@ -68,11 +62,11 @@ function emitFieldWrite(field: FieldModel, value: string, marks: boolean): strin
       return `children.push(createElement(${JSON.stringify(writeName(field.namespace, field.xmlName))}, {}, ${value}.map((item) => ${elementWriter(field.type, "item", writeName(field.namespace, field.itemName))})));`;
     case "choice":
       if (field.text) {
-        return `for (const item of ${value}) {\n    if (typeof item === "string") {\n      children.push(...textNodes(item));\n      continue;\n    }\n${emitChoiceWrite(field)}\n  }`;
+        return `for (const item of ${value}) {\n    if (typeof item === "string") {\n      children.push(...textNodes(item));\n      continue;\n    }\n${emitWriters(field.discriminant, field.members)}\n  }`;
       }
       return field.repeated
-        ? `for (const item of ${value}) {\n${emitChoiceWrite(field)}\n  }`
-        : `{\n    const item = ${value};\n${emitChoiceWrite(field)}\n  }`;
+        ? `for (const item of ${value}) {\n${emitWriters(field.discriminant, field.members)}\n  }`
+        : `{\n    const item = ${value};\n${emitWriters(field.discriminant, field.members)}\n  }`;
   }
 }
 
@@ -98,7 +92,7 @@ export function emitWrite(type: TypeModel, context: EmitContext): string {
       ? [`  if (${value} !== undefined) {\n    ${indent(statement)}\n  }`]
       : [`  ${statement}`];
   });
-  // A type with only a required `@xmlType` writes a constant.
+  // A type with only a required `@xmlType` or an `@xmlNil` writes a constant.
   const usesValue = uses(lines.join("\n"), "value");
   return [
     `function write${type.name}(${usesValue ? "value" : "_value"}: ${context.typeRef(type.name)}, name: string): XmlElement {`,

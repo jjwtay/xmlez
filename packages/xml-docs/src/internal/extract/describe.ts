@@ -26,6 +26,8 @@ function singletonTagOf(field: FieldModel): string | undefined {
       return "@xmlKind";
     case "typeName":
       return "@xmlType";
+    case "nil":
+      return "@xmlNil";
     case "any":
       return "@xmlAny";
     case "anyAttribute":
@@ -110,6 +112,9 @@ export function describe(state: Extraction, name: string, symbol: TsSymbol, node
       continue;
     }
     fields.push(field);
+  }
+  if (singletons.has("@xmlNil") && !singletons.has("@xmlKind")) {
+    state.report(node, "@xmlNil requires an @xmlKind property in the same type");
   }
   return {
     name,

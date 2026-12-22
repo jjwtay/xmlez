@@ -23,6 +23,7 @@ import {
   type ObjectDecl,
   type Prop,
   type Source,
+  type UnionMember,
 } from "./decl.js";
 
 /**
@@ -64,8 +65,11 @@ export class GeneratorState {
 
   readonly anonymous = new Map<object, ObjectDecl>();
 
-  /** Wrapper declarations of local elements in ordered unions, by element node. */
-  readonly wrappers = new Map<object, string>();
+  /** Members of unions for local elements, by element node. */
+  readonly members = new Map<object, UnionMember>();
+
+  /** Declarations of elements in unions with `xsi:nil`, by the name and element of the member. */
+  readonly nilTypes = new Map<string, string>();
 
   /** Wrapper declarations that add `xsiType`, by type key and whether it is the default member. */
   readonly typeWrappers = new Map<string, string>();

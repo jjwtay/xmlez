@@ -12,6 +12,24 @@ export function sameAttribute(a: Prop, b: Prop): boolean {
   return a.tag === b.tag && a.xmlName === b.xmlName && a.namespace === b.namespace;
 }
 
+/** The members of a union with those of another one. An element that is nillable in one of them is in the result. */
+export function withMembers(
+  members: readonly UnionMember[],
+  others: readonly UnionMember[],
+): UnionMember[] {
+  return [
+    ...members.map((member) => {
+      const nilType = member.nilType ?? memberOf(others, member)?.nilType;
+      return {
+        ...member,
+        nillable: member.nillable || memberOf(others, member)?.nillable === true,
+        ...(nilType === undefined ? {} : { nilType }),
+      };
+    }),
+    ...others.filter((other) => !hasMember(members, other)),
+  ];
+}
+
 /** The elements a property reads: its own, or the members of its union. */
 function elementsOf(prop: Prop): readonly Pick<UnionMember, "namespace" | "xmlName">[] {
   if (prop.tag !== "element") {
@@ -40,14 +58,14 @@ export function mergedProp(first: Prop, second: Prop): Prop {
         : { min: first.occurs.min + second.occurs.min, max: first.occurs.max + second.occurs.max },
   };
   const [union, other] = first.members === undefined ? [second, first] : [first, second];
-  const { members } = union;
-  if (members !== undefined) {
-    const added = (other.members ?? []).filter((member) => !hasMember(members, member));
-    const merged = [
-      ...(union.merged ?? []),
-      ...(other.members === undefined ? [other] : (other.merged ?? [])),
-    ];
-    return { ...union, ...occurrences, members: [...members, ...added], merged };
+  if (union.members !== undefined) {
+    const members = withMembers(union.members, other.members ?? []).map((member) =>
+      // An element on its own can be nillable where the union's is not.
+      other.nillable === true && hasMember(elementsOf(other), member)
+        ? { ...member, nillable: true }
+        : member,
+    );
+    return { ...union, ...occurrences, members };
   }
   return {
     ...first,
@@ -71,6 +89,7 @@ function freeName(props: readonly Prop[], { name: wanted, tag }: Prop): string {
   const suffix = {
     kind: "Value",
     type: "Type",
+    nil: "Nil",
     attribute: "Attribute",
     text: "Text",
     element: "Element",
@@ -133,13 +152,20 @@ export function textProp(
   };
 }
 
+function memberOf<T extends Pick<UnionMember, "namespace" | "xmlName">>(
+  members: readonly T[],
+  member: Pick<UnionMember, "namespace" | "xmlName">,
+): T | undefined {
+  return members.find(
+    (other) => other.xmlName === member.xmlName && other.namespace === member.namespace,
+  );
+}
+
 export function hasMember(
   members: readonly Pick<UnionMember, "namespace" | "xmlName">[],
   member: Pick<UnionMember, "namespace" | "xmlName">,
 ): boolean {
-  return members.some(
-    (other) => other.xmlName === member.xmlName && other.namespace === member.namespace,
-  );
+  return memberOf(members, member) !== undefined;
 }
 
 /** The most common value; the first one wins a tie. */

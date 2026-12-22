@@ -162,7 +162,7 @@ describe("an element on its own and in a union", () => {
     const derived = `<xs:complexType name="Base"/><xs:complexType name="Derived"><xs:complexContent><xs:extension base="t:Base"/></xs:complexContent></xs:complexType>`;
     const content = many(choice(typed(A), typed(B)));
     const { code } = await generateFrom(schemaOf(sequence(content, typed(REQUIRED_A)), derived));
-    expect(code).toContain("items: readonly (RA | RB)[];");
+    expect(code).toContain("items: readonly (RA | RADerived | RB | RBDerived)[];");
     expect(code).not.toMatch(/BaseDefault|DerivedTyped/);
   });
 
@@ -188,91 +188,5 @@ describe("what could be read before", () => {
   it("keeps the union of mixed content", async () => {
     const xsd = mixedSchemaOf(sequence(AB, A));
     expect(await propertiesOf(xsd)).toBe("content?: (string | RA | RB)[];");
-  });
-});
-
-const lost = (what: string, names = '"a"', label = 'element "r"'): string =>
-  `${label}: ${what} is not supported for an element that is also in a union of elements: ${names}`;
-const nillable = (particle: string): string =>
-  particle.replace("<xs:element ", `$&nillable="true" `);
-
-/** An element on its own supports `xsi:type` and `xsi:nil`; the members of a union do not. */
-describe("a warning for what an element loses in a union", () => {
-  const TYPES = `<xs:complexType name="T"/><xs:complexType name="D"><xs:complexContent><xs:extension base="t:T"/></xs:complexContent></xs:complexType>`;
-  const withTypes = (xsd: string): string =>
-    xsd.replace("</xs:schema>", `${TYPES}${GLOBALS}</xs:schema>`);
-  const GLOBALS = `<xs:element name="p" type="t:T" nillable="true"/>`;
-  const P = `<xs:element ref="t:p"/>`;
-  const typedA = REQUIRED_A.replace("xs:string", "t:T");
-  const [nilA, typedAB, nilAB] = [
-    nillable(REQUIRED_A),
-    many(choice(typedA, B)),
-    many(choice(nillable(A), B)),
-  ];
-
-  it.each<[string, string, readonly string[]]>([
-    [
-      "xsi:type, (a | b)*, z, a",
-      schemaOf(sequence(typedAB, Z, typedA)),
-      [lost("xsi:type"), places('"a"')],
-    ],
-    [
-      "xsi:nil, (a | b)*, z, a",
-      schemaOf(sequence(nilAB, Z, nilA)),
-      [lost("xsi:nil"), places('"a"')],
-    ],
-    [
-      "xsi:type, a base type's a, then (a | b)*",
-      extending(sequence(typedA), typedAB),
-      [lost("xsi:type")],
-    ],
-    [
-      "xsi:nil, a base type's a, then (a | b)*",
-      extending(sequence(nilA), nilAB),
-      [lost("xsi:nil")],
-    ],
-    [
-      "xsi:type, a base type's (a | b)*, then a",
-      extending(typedAB, sequence(typedA)),
-      [lost("xsi:type")],
-    ],
-    [
-      "both, (a | b)*, a",
-      schemaOf(sequence(many(choice(nillable(typedA), B)), nillable(typedA))),
-      [lost("xsi:type"), lost("xsi:nil")],
-    ],
-    [
-      "only for the nillable one of two elements",
-      extending(sequence(C, nilA), many(choice(C, nillable(A)))),
-      [lost("xsi:nil")],
-    ],
-    [
-      "only xsi:nil for a reference to a global element",
-      schemaOf(sequence(many(choice(P, B)), P)),
-      [lost("xsi:nil", '"p"')],
-    ],
-  ])("is given: %s", async (_label, xsd, warnings) => {
-    expect(await warningsOf(withTypes(xsd))).toEqual(warnings);
-  });
-
-  it("is given once, for the type where the element gets into a union", async () => {
-    const xsd = extending(sequence(nilAB, nilA), sequence(nilA, B));
-    expect(await warningsOf(xsd)).toEqual([
-      lost("xsi:nil", '"a"', 'complexType "Base"'),
-      lost("xsi:nil"),
-    ]);
-    expect(await warningsOf(extending(sequence(nilAB, nilA), sequence(B)))).toEqual([
-      lost("xsi:nil", '"a"', 'complexType "Base"'),
-    ]);
-  });
-
-  it.each<[string, string]>([
-    ["a repeated choice alone", schemaOf(many(choice(nillable(typedA), P)))],
-    ["two repeated choices", schemaOf(sequence(nilAB, many(choice(nillable(A), C))))],
-    ["an element on its own", schemaOf(sequence(nillable(typedA), P))],
-    ["one array for a base type and its extension", extending(sequence(nilA), sequence(nilA))],
-    ["a type without derived types", schemaOf(sequence(AB, A))],
-  ])("is not given: %s", async (_label, xsd) => {
-    expect(await warningsOf(withTypes(xsd))).toEqual([]);
   });
 });

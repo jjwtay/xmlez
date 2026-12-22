@@ -2,7 +2,7 @@
 
 import type { Node } from "typescript/ast";
 import { SymbolFlags, type Type } from "typescript/sync";
-import type { Namespace, TypedField, TypedMember } from "../model.js";
+import type { ChoiceMemberType, Namespace, TypedField, TypedMember } from "../model.js";
 import { tagText } from "./tag-names.js";
 import { isStringLiteral, isUnion } from "./scalars.js";
 import type { FieldCommon } from "./field-common.js";
@@ -12,17 +12,7 @@ import { declarationOf, declaringTypeOf, lastDeclared, requireNamedType } from "
 import type { Extraction } from "./state.js";
 
 /** A type's `@xmlType` property, its value and namespace, without diagnostics. */
-export function typeNameOf(
-  state: Extraction,
-  type: Type,
-):
-  | {
-      readonly property: string;
-      readonly value: string;
-      readonly optional: boolean;
-      readonly namespace: Namespace | undefined;
-    }
-  | undefined {
+export function typeNameOf(state: Extraction, type: Type): ChoiceMemberType | undefined {
   for (const property of state.checker.getPropertiesOfType(type)) {
     const own = lastDeclared(state, property);
     const tag = xmlTags(state, own).find((candidate) => candidate.name === "xmlType");

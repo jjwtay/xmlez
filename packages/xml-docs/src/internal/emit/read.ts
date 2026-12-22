@@ -2,6 +2,7 @@
 
 import type { FieldModel, TypeModel } from "../model.js";
 import { declaredAttributes, mayBeAbsent, optionalElementReader } from "./empty.js";
+import { emitReaders } from "./members.js";
 import { uses } from "./usage.js";
 import { key, readName, writeName } from "./names.js";
 import { blankAwareReader, elementReader, rejectsBlank, scalarReader } from "./scalars.js";
@@ -84,6 +85,9 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
     switch (field.kind) {
       case "kind":
         entries.push(`    ${key(field.property)}: ${JSON.stringify(field.value)},`);
+        return;
+      case "nil":
+        entries.push(`    ${key(field.property)}: true,`);
         return;
       case "typeName":
         if (!field.optional) {
@@ -176,11 +180,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       }
       case "choice": {
         const members = memberReaders(field, field.members, context);
-        const entriesByName = field.members.map(
-          (member) =>
-            `${JSON.stringify(readName(member.namespace, member.xmlName))}: ${members.reader(member.typeName)}`,
-        );
-        const readers = `{ ${entriesByName.join(", ")} }`;
+        const readers = emitReaders(field.members, members.union, members.reader);
         if (field.text || field.repeated) {
           expression = field.text
             ? `mixed<string | ${members.union}>(element, path, ${scope}, ${readers}, options)`

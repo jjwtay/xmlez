@@ -1,7 +1,7 @@
 /** Turns a property and its tags into a field model. */
 
 import type { Node } from "typescript/ast";
-import { type Symbol as TsSymbol, SymbolFlags, TypeFlags } from "typescript/sync";
+import { type Symbol as TsSymbol, SymbolFlags, type Type, TypeFlags } from "typescript/sync";
 import type { FieldModel, Namespace } from "../model.js";
 import { KIND_TAGS, PROPERTY_TAGS, tagText } from "./tag-names.js";
 import { isObject, isStringLiteral, isUnion, scalarOf, tokensOf, typeNodeOf } from "./scalars.js";
@@ -13,7 +13,7 @@ import { literalsInSourceOrder } from "./literals.js";
 import { arrayElementOf, isStringRecord, isXmlNodeArray } from "./arrays.js";
 import { valueTypeOf } from "./value-types.js";
 import { inSourceOrder } from "./union-order.js";
-import { choiceOf } from "./choices.js";
+import { choiceOf, haveKinds } from "./choices.js";
 import { typeNameOf, typedOf } from "./xsi-types.js";
 import { aliasOfProperty } from "./aliases.js";
 import { NIL_REQUIREMENT, allowsNull, withoutNull } from "./nil.js";
@@ -23,6 +23,13 @@ const SCALAR_REQUIREMENT = "requires a string, number, boolean or string literal
 
 const TOKENS_REQUIREMENT =
   "@xmlTokens requires an array of string, number, boolean or string literal values";
+
+/** Whether a type is the literal `true`. */
+function isTrue(state: Extraction, type: Type): boolean {
+  return (
+    (type.flags & TypeFlags.BooleanLiteral) !== 0 && state.checker.typeToString(type) === "true"
+  );
+}
 
 export function fieldOf(
   state: Extraction,
@@ -114,6 +121,12 @@ export function fieldOf(
         return undefined;
       }
       return { ...base, kind: "kind", value: type.value, xmlName: tagText(kindTag) || type.value };
+    case "xmlNil":
+      if (optional || !isTrue(state, type)) {
+        state.report(node, "@xmlNil requires a property of type true that is not optional");
+        return undefined;
+      }
+      return { ...base, kind: "nil" };
     case "xmlType": {
       if (!isStringLiteral(type)) {
         state.report(node, "@xmlType requires a single string literal type");
@@ -206,10 +219,12 @@ export function fieldOf(
   const single = element === undefined ? type : withoutNull(state, element);
   const union = isUnion(single) ? single.getTypes() : [];
   const objects = union.filter(isObject);
+  // The kind wins when the members have both: it says which element each of them is.
   if (
     objects.length > 0 &&
     objects.length === union.length &&
-    objects.every((member) => typeNameOf(state, member) !== undefined)
+    objects.every((member) => typeNameOf(state, member) !== undefined) &&
+    !haveKinds(state, objects)
   ) {
     return validName(state, xmlName, node)
       ? typedOf(

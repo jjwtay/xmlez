@@ -1,10 +1,11 @@
-/** Unions of element types, told apart by `@xmlKind`. */
+/** Unions of element types, told apart by `@xmlKind`, and by `@xmlType` and `@xmlNil` for one element. */
 
 import type { Node } from "typescript/ast";
 import type { Type } from "typescript/sync";
 import type { ChoiceField, ChoiceMember, Namespace } from "../model.js";
 import { isStringLiteral } from "./scalars.js";
 import type { FieldCommon } from "./field-common.js";
+import { typeNameOf } from "./xsi-types.js";
 import { xmlTags } from "./jsdoc.js";
 import { tagText } from "./tag-names.js";
 import { typeNamespaceOf } from "./namespaces.js";
@@ -38,6 +39,49 @@ function kindOf(state: Extraction, type: Type): Kind | undefined {
   return undefined;
 }
 
+/** The name of the `@xmlNil` property of an object type, if it has one. */
+function nilOf(state: Extraction, type: Type): string | undefined {
+  return state.checker
+    .getPropertiesOfType(type)
+    .find((property) =>
+      xmlTags(state, lastDeclared(state, property)).some((tag) => tag.name === "xmlNil"),
+    )?.name;
+}
+
+/** Whether every type has an `@xmlKind` property. */
+export function haveKinds(state: Extraction, types: readonly Type[]): boolean {
+  return types.every((type) => kindOf(state, type) !== undefined);
+}
+
+function isSameElement(a: ChoiceMember, b: ChoiceMember): boolean {
+  return a.xmlName === b.xmlName && a.namespace?.uri === b.namespace?.uri;
+}
+
+/** Why two members of a union cannot be told apart, or `undefined` when they can. */
+function clashOf(a: ChoiceMember, b: ChoiceMember): string | undefined {
+  if (a.kind !== b.kind) {
+    // The kind chooses the writer, and the element chooses the reader.
+    return isSameElement(a, b) ? `Union members share the element name "${b.xmlName}"` : undefined;
+  }
+  // One element can have a nil member, and others with an @xmlType each.
+  if (isSameElement(a, b) && (a.nil === undefined) !== (b.nil === undefined)) {
+    return undefined;
+  }
+  const [first, second] = [a.xsiType, b.xsiType];
+  if (!isSameElement(a, b) || a.nil !== undefined || first === undefined || second === undefined) {
+    return `Union members share the @xmlKind "${b.kind}"`;
+  }
+  if (first.property !== second.property) {
+    return "Union members must use the same @xmlType property";
+  }
+  if (first.value === second.value && first.namespace?.uri === second.namespace?.uri) {
+    return `Union members share the @xmlType "${second.value}"`;
+  }
+  return first.optional && second.optional
+    ? "Only one member of an @xmlType union may have an optional @xmlType property"
+    : undefined;
+}
+
 export function choiceOf(
   state: Extraction,
   members: readonly Type[],
@@ -63,29 +107,26 @@ export function choiceOf(
     const memberSymbol = member.getAliasSymbol() ?? member.getSymbol();
     const memberNamespace =
       (memberSymbol === undefined ? undefined : typeNamespaceOf(state, memberSymbol)) ?? namespace;
-    // The kind chooses the writer, and the element chooses the reader.
-    if (resolved.some((entry) => entry.kind === kind.value)) {
-      state.report(node, `Union members share the @xmlKind "${kind.value}"`);
-      return undefined;
-    }
-    if (
-      resolved.some(
-        (entry) => entry.xmlName === kind.xmlName && entry.namespace?.uri === memberNamespace?.uri,
-      )
-    ) {
-      state.report(node, `Union members share the element name "${kind.xmlName}"`);
-      return undefined;
-    }
     const typeName = requireNamedType(state, member, node);
     if (typeName === undefined) {
       return undefined;
     }
-    resolved.push({
+    const entry: ChoiceMember = {
       typeName,
       kind: kind.value,
       xmlName: kind.xmlName,
       namespace: memberNamespace,
-    });
+      xsiType: typeNameOf(state, member),
+      nil: nilOf(state, member),
+    };
+    const clash = resolved
+      .map((other) => clashOf(other, entry))
+      .find((message) => message !== undefined);
+    if (clash !== undefined) {
+      state.report(node, clash);
+      return undefined;
+    }
+    resolved.push(entry);
   }
   return discriminant === undefined
     ? undefined

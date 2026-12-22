@@ -4,7 +4,7 @@ import type { ObjectDecl, Prop } from "./decl.js";
 import { settleNamespace } from "./complex.js";
 import { warnSharedKinds } from "./kinds.js";
 import { warnContentOrder } from "./order-warnings.js";
-import { warnMergedElements } from "./union-warnings.js";
+import { withNilType } from "./member-types.js";
 import { addProp, mergedProp, sameAttribute, sameElement } from "./props.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
@@ -34,6 +34,9 @@ function asArray(own: Prop, base: readonly Prop[]): Prop | undefined {
   const merged = { ...mergedProp(inherited, own), xsd: own.xsd };
   return merged.type === inherited.type &&
     merged.members?.length === inherited.members?.length &&
+    merged.members?.every(
+      (member, index) => member.nillable === inherited.members?.[index]?.nillable,
+    ) !== false &&
     (merged.nillable === true) === (inherited.nillable === true)
     ? merged
     : undefined;
@@ -161,6 +164,14 @@ export function settleInherited(state: GeneratorState): void {
       }
       describeAgain(state, decl, props === undefined);
     }
+    if (decl.source !== undefined) {
+      const { context } = decl.source;
+      for (const prop of decl.props) {
+        if (prop.members !== undefined) {
+          prop.members = prop.members.map((member) => withNilType(state, member, context));
+        }
+      }
+    }
     const names = new Set(decl.props.map((prop) => prop.name));
     const written =
       decl.extends === undefined
@@ -171,7 +182,6 @@ export function settleInherited(state: GeneratorState): void {
       for (const prop of decl.props) {
         warnSharedKinds(state, prop, decl.source.context);
       }
-      warnMergedElements(state, decl.props, base, decl.source);
       warnContentOrder(state, decl.source, written, base);
     }
     return written;

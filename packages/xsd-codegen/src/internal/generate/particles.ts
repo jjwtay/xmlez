@@ -12,12 +12,13 @@ import {
 import { documentationOf, pascalCase, propertyName } from "../text.js";
 import { type Occurs, occursOf, times } from "./occurs.js";
 import type { Context, Prop, UnionMember } from "./decl.js";
-import { addProp, hasMember, isInUnion, sameElement } from "./props.js";
+import { addProp, isInUnion, sameElement, withMembers } from "./props.js";
 import { localElementXsd } from "./xsd-element-tags.js";
 import { elementValueType } from "./type-refs.js";
-import { hasOtherTypes, typedUnion } from "./xsi-type.js";
+import { typedUnion } from "./xsi-type.js";
 import { listAware } from "./list-values.js";
-import { kindOf, warnSharedKinds } from "./kinds.js";
+import { warnSharedKinds } from "./kinds.js";
+import { globalMember } from "./member-types.js";
 import { choiceMembers, elementMembers } from "./unions.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
@@ -155,7 +156,6 @@ function elementParticle(
           ))),
       ...shape,
       nillable: node.nillable === true,
-      typed: hasOtherTypes(state, node, context),
       occurs,
       defaultValue: node.default,
       fixedValue: node.fixed,
@@ -215,15 +215,7 @@ function elementParticle(
     name: propertyName(local),
     tag: "element",
     type: "",
-    members: members.map((member) => {
-      const name = splitClarkName(member);
-      return {
-        type: state.resolve.element(member),
-        namespace: name.namespace,
-        xmlName: name.local,
-        kind: kindOf(state, name.namespace, name.local),
-      };
-    }),
+    members: members.map((member) => globalMember(state, member)),
     ...shape,
     occurs,
     doc,
@@ -245,13 +237,9 @@ export function allMembers(
     case "sequence":
     case "choice":
     case "all": {
-      const members: UnionMember[] = [];
+      let members: UnionMember[] = [];
       for (const child of particle.particles) {
-        for (const member of allMembers(state, child, context, props, groups)) {
-          if (!hasMember(members, member)) {
-            members.push(member);
-          }
-        }
+        members = withMembers(members, allMembers(state, child, context, props, groups));
       }
       return members;
     }

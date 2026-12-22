@@ -12,7 +12,10 @@ function typeExpression(prop: Prop): string {
       ? prop.type
       : [
           ...(prop.text === true ? ["string"] : []),
-          ...prop.members.map((member) => member.type),
+          ...prop.members.flatMap(({ types, nilType }) => [
+            ...types,
+            ...(nilType === undefined ? [] : [nilType]),
+          ]),
         ].join(" | ");
   const single = prop.nillable === true ? `${value} | null` : value;
   if (prop.tag === "anyAttribute") {
@@ -57,6 +60,8 @@ function propTags(
           ? "@xmlKind"
           : `@xmlKind ${prop.xmlName}`,
       ];
+    case "nil":
+      return ["@xmlNil"];
     case "type":
       return [
         prop.namespace === undefined

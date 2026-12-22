@@ -5,6 +5,7 @@ import type {
   FieldModel,
   TypeModel,
   ValueType,
+  ChoiceMember,
 } from "@xmlez/xml-docs";
 import type {
   AllParticle,
@@ -79,6 +80,24 @@ function describedElement(
     ...optional("annotation", annotationOf(attributes.get("doc"))),
     ...optional("typeDefinition", inlineOf(attributes.get("simpleType"))),
   };
+}
+
+/**
+ * A union's members with one for each element: that of its declared type, which
+ * is read without `xsi:type`. An element with a nil member is nillable.
+ */
+function elementsOf(
+  members: readonly ChoiceMember[],
+): readonly { readonly member: ChoiceMember; readonly nillable: boolean }[] {
+  return [...new Set(members.map((member) => member.kind))].flatMap((kind) => {
+    const same = members.filter((member) => member.kind === kind);
+    const member =
+      same.find(({ xsiType }) => xsiType?.optional === true) ??
+      same.find(({ nil }) => nil === undefined);
+    return member === undefined
+      ? []
+      : [{ member, nillable: same.some(({ nil }) => nil !== undefined) }];
+  });
 }
 
 function localElement(
@@ -256,7 +275,7 @@ function fieldParticles(
       ];
     }
     case "choice": {
-      const members = field.members.map((member): Element => {
+      const members = elementsOf(field.members).map(({ member, nillable }): Element => {
         const memberType = state.types.get(member.typeName);
         if (memberType !== undefined && isElement(state, memberType)) {
           const namespace = memberType.namespace?.uri ?? state.mainNamespace;
@@ -268,6 +287,7 @@ function fieldParticles(
         return {
           kind: "element",
           name: member.xmlName,
+          ...(nillable ? { nillable } : {}),
           ...valueReference(
             state,
             { kind: "object", name: member.typeName },

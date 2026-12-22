@@ -284,6 +284,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlNamespace uri prefix` | type / property                   | Puts element names (or, on an attribute, its name) in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces).                                                                                                                                  |
 | `@xmlKind [name]`          | property                          | A string literal that tells union members apart (see below). It names the member's element too, unless the tag gives the `name`.                                                                                                                                                                                    |
 | `@xmlType [uri prefix]`    | property                          | A string literal naming the type for `xsi:type`, used to tell union members apart (see below). Without a namespace, the declaring type's.                                                                                                                                                                           |
+| `@xmlNil`                  | property                          | Marks a union member that stands for an element with `xsi:nil="true"`: the property has the type `true` (see [Several members for one element](#several-members-for-one-element)).                                                                                                                                  |
 | `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes. Beside elements that other properties read, whitespace-only text is formatting and is left out. An element gets the namespace declarations its names need (see [Raw content and declarations](#raw-content-and-declarations)). |
 | `@xmlAnyAttribute`         | `Record<string, string>` property | Attributes that no other property reads, including namespace declarations. Written after the declared ones.                                                                                                                                                                                                         |
 
@@ -361,7 +362,8 @@ export interface GxAltitudeMode {
 
 With a name on the tag, the literal can be any string. Two members of a union
 with the same kind, or with the same element name in the same namespace, are
-reported as a diagnostic.
+reported as a diagnostic, unless they are
+[members for one element](#several-members-for-one-element).
 
 ### Unions chosen by `xsi:type`
 
@@ -401,6 +403,65 @@ error. When building, `xsi:type` is written whenever the property is set, and
 `xmlns:xsi` is declared on the root. Like `xmlns` declarations, `xsi:type`
 also appears in an `@xmlAnyAttribute` property of the member.
 
+### Several members for one element
+
+In a union of elements, one element can have several members with the same
+`@xmlKind`. An `@xmlType` property on each tells them apart by `xsi:type`; at
+most one is optional, and is read when there is no `xsi:type`. One more member
+can stand for the element with `xsi:nil="true"`. It has an `@xmlNil` property
+of type `true`:
+
+```ts
+export interface Price {
+  /** @xmlKind */
+  kind: "price";
+  /** @xmlType */
+  xsiType?: "Price";
+  /** @xmlText */
+  value: number;
+}
+
+export interface Discount {
+  /** @xmlKind */
+  kind: "price";
+  /** @xmlType */
+  xsiType: "Discount";
+  /** @xmlAttribute */
+  percent: number;
+  /** @xmlText */
+  value: number;
+}
+
+export interface NoPrice {
+  /** @xmlKind */
+  kind: "price";
+  /** @xmlNil */
+  nil: true;
+}
+
+/** @xmlRoot offer */
+export interface Offer {
+  // <price>5</price>, <price xsi:type="Discount" percent="10">4</price>, <price xsi:nil="true"/>
+  items: (Price | Discount | NoPrice | Note)[];
+}
+```
+
+`xsi:nil` is looked at first, so the `xsi:type` of a nil element is not read,
+and does not have to be a known one. Check for a nil member with `in`, since
+the others do not have the property:
+
+```ts
+for (const item of offer.items) {
+  if (item.kind !== "price") continue;
+  if ("nil" in item) console.log("no price");
+  else if (item.xsiType === "Discount") console.log(item.value, item.percent);
+  else console.log(item.value);
+}
+```
+
+When every member of a union has both an `@xmlKind` and an `@xmlType`, the
+kind names the elements, and not the property.
+
 ### Nil elements (`xsi:nil`)
 
 An element whose type allows `null` can be nil. `<note xsi:nil="true"/>` reads
@@ -422,7 +483,9 @@ element's other attributes are not kept. On an array, write the `null` in the
 item type: every element of a repeated element is nil on its own. `null` works
 for elements of any value type, including `@xmlTokens` lists and unions chosen
 by `xsi:type`; attributes, text, `@xmlList` wrappers and `@xmlKind` unions have
-no single element to carry `xsi:nil`, so `null` there is an error. Where the
+no single element to carry `xsi:nil`, so `null` there is an error. In an
+`@xmlKind` union, a member with [`@xmlNil`](#several-members-for-one-element)
+stands for a nil element. Where the
 type does not allow `null`, `xsi:nil` is ignored and the element is read as
 usual. This needs `strictNullChecks` (part of `strict`), without which
 TypeScript drops `null` from types.

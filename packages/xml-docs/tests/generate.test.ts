@@ -270,7 +270,7 @@ describe("diagnostics", () => {
     ],
     [
       "/** @xmlAttribute @xmlElement */ both: string;",
-      "Only one of @xmlAttribute, @xmlElement, @xmlText, @xmlList, @xmlKind, @xmlType, @xmlAny, @xmlAnyAttribute may be used",
+      "Only one of @xmlAttribute, @xmlElement, @xmlText, @xmlList, @xmlKind, @xmlType, @xmlNil, @xmlAny, @xmlAnyAttribute may be used",
     ],
     [
       "/** @xmlText */ items: string[][];",
