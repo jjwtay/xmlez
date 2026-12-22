@@ -321,6 +321,8 @@ complexType "Note": the order of an xs:any and the elements that can follow it i
 ```
 
 The elements of an `xs:all` can come in any order, so they give no warning.
+Other content models whose order is not kept are listed under
+[Diagnostics](#diagnostics).
 
 ## JSON Schema
 
@@ -408,6 +410,13 @@ generation continues:
 - repeated choices with a sequence or `any` among their branches (or whose
   elements are also read elsewhere in the type): the relative order of the
   elements is not kept;
+- repeated sequences of more than one element, or of an element and an `any`,
+  such as `(term, definition)*`: each element gets an array of its own, so the
+  types do not say which `definition` belongs to which `term`, and all terms
+  are written before all definitions;
+- an element with more than one place in the content, such as `a`, `b`, `a` or a
+  choice of `(a, b)` and `(b, c, a)`: it has one property, which is written
+  where the element is first, so the document can become invalid;
 - an `xs:any` and elements that can follow it, when the order of the two is not
   kept (see [Wildcards](#wildcards));
 - two elements of a union that share a kind (the same local name in different

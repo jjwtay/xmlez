@@ -1,0 +1,153 @@
+/** Warnings for content models whose elements are written in another order than a document has them. */
+
+import { readFile } from "node:fs/promises";
+
+import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
+import { describe, expect, it } from "vitest";
+
+import { generateTypesFromXsd } from "@xmlez/xsd-codegen";
+
+import {
+  A,
+  ANY,
+  B,
+  C,
+  all,
+  choice,
+  extending,
+  mixedSchemaOf,
+  schemaOf,
+  sequence,
+  warningsOf,
+  written,
+} from "./content-models.js";
+
+/** The particle, with another `maxOccurs`. */
+const repeated = (particle: string, max = "unbounded"): string =>
+  particle.replace(/^<[\w:]+/, `$& maxOccurs="${max}"`);
+
+const GROUP_REF = `<xs:group ref="t:G"/>`;
+const groupOf = (particle: string): string => `<xs:group name="G">${particle}</xs:group>`;
+
+/** `h`, for which `g` can be substituted. */
+const SUBSTITUTES = `<xs:element name="h" type="xs:string"/><xs:element name="g" type="xs:string" substitutionGroup="t:h"/>`;
+const [H, G] = [`<xs:element ref="t:h"/>`, `<xs:element ref="t:g"/>`];
+
+const REPEATED_SEQUENCE = 'element "r": the order of elements in a repeated sequence is not kept';
+const REPEATED_CHOICE = 'element "r": the order of elements in a repeated choice is not kept';
+const places = (names: string): string =>
+  `element "r": the order of an element with more than one place in the content is not kept: ${names}`;
+
+describe("a warning for a repeated sequence", () => {
+  it.each<[string, string]>([
+    ["(a, b)*", schemaOf(repeated(sequence(A, B)))],
+    ["(a, b){2}", schemaOf(repeated(sequence(A, B), "2"))],
+    ["a repeated group", schemaOf(repeated(GROUP_REF), groupOf(sequence(A, B)))],
+    ["(a, any)*", schemaOf(repeated(sequence(A, ANY)))],
+    ["(any, a, any)*", schemaOf(repeated(sequence(ANY, A, ANY)))],
+    ["(a, (b | c))*", schemaOf(repeated(sequence(A, choice(B, C))))],
+    ["((a, b))*", schemaOf(repeated(sequence(sequence(A, B))))],
+    [
+      "((a, b), c)*, nested and repeated",
+      schemaOf(repeated(sequence(repeated(sequence(A, B)), C))),
+    ],
+    ["(a, b, a)*", schemaOf(repeated(sequence(A, B, A)))],
+    ["a choice with one branch", schemaOf(repeated(choice(sequence(A, B))))],
+    ["mixed (a, any)*", mixedSchemaOf(repeated(sequence(A, ANY)))],
+    ["an extension", extending(sequence(A), repeated(sequence(B, C)))],
+  ])("is given once: %s", async (_label, xsd) => {
+    expect(await warningsOf(xsd)).toEqual([REPEATED_SEQUENCE]);
+  });
+
+  it("is given once for a base type, and not for its extension", async () => {
+    expect(await warningsOf(extending(repeated(sequence(A, B)), sequence(C)))).toEqual([
+      'complexType "Base": the order of elements in a repeated sequence is not kept',
+    ]);
+  });
+
+  it("is not given beside the one for a repeated choice", async () => {
+    expect(await warningsOf(schemaOf(repeated(choice(A, sequence(B, C)))))).toEqual([
+      'element "r": the order of elements in a repeated choice with a sequence is not kept',
+    ]);
+    expect(await warningsOf(schemaOf(repeated(sequence(choice(A, B, ANY)))))).toEqual([
+      REPEATED_CHOICE,
+    ]);
+  });
+
+  it("is the one for a repeated choice in mixed content with a wildcard", async () => {
+    const xsd = mixedSchemaOf(repeated(choice(A, ANY)));
+    expect(await warningsOf(xsd)).toEqual([REPEATED_CHOICE]);
+    expect(await written(xsd, ["x:p a"])).toEqual(["a x:p"]);
+  });
+
+  it("says what happens to a document", async () => {
+    expect(await written(schemaOf(repeated(sequence(A, B))), ["a b a b"])).toEqual(["a a b b"]);
+  });
+});
+
+describe("a warning for an element with more than one place", () => {
+  it.each<[string, string, string]>([
+    ["a, b, a", schemaOf(sequence(A, B, A)), '"a"'],
+    ["a, b, c, b, a", schemaOf(sequence(A, B, C, B, A)), '"b", "a"'],
+    ["(a, b) | (b, c, a)", schemaOf(choice(sequence(A, B), sequence(B, C, A))), '"a"'],
+    ["(a, b) | (b, a)", schemaOf(choice(sequence(A, B), sequence(B, A))), '"a"'],
+    ["(a | b)*, c, a", schemaOf(sequence(repeated(choice(A, B)), C, A)), '"a"'],
+    ["a head and its substitute", schemaOf(sequence(H, C, G), SUBSTITUTES), '"g"'],
+    ["a substitute and its head", schemaOf(sequence(G, C, H), SUBSTITUTES), '"h"'],
+    ["a base type and its extension", extending(sequence(A, B), sequence(A)), '"a"'],
+  ])("is given: %s", async (_label, xsd, names) => {
+    expect(await warningsOf(xsd)).toEqual([places(names)]);
+  });
+
+  it("is given beside the one for a repeated sequence, when both lose something", async () => {
+    const xsd = schemaOf(sequence(repeated(sequence(A, B)), C, A));
+    expect(await warningsOf(xsd)).toEqual([REPEATED_SEQUENCE, places('"a"')]);
+  });
+
+  it("says what happens to a document", async () => {
+    const xsd = schemaOf(choice(sequence(A, B), sequence(B, C, A)));
+    expect(await written(xsd, ["a b", "b c a"])).toEqual(["a b", "a b c"]);
+  });
+});
+
+describe("no warning when the order is kept", () => {
+  it.each<[string, string, readonly string[]]>([
+    ["(a)*", schemaOf(repeated(sequence(A))), ["a a"]],
+    ["(any)*", schemaOf(repeated(sequence(ANY))), ["x:p x:q"]],
+    ["((a | b))*", schemaOf(repeated(sequence(choice(A, B)))), ["b a b"]],
+    ["(a | b)*, c", schemaOf(sequence(repeated(choice(A, B)), C)), ["b a c"]],
+    ["mixed (a, b)*", mixedSchemaOf(repeated(sequence(A, B))), ["a b a b"]],
+    ["mixed a, b, a", mixedSchemaOf(sequence(A, B, A)), ["a b a"]],
+    ["a, a, b", schemaOf(sequence(A, A, B)), ["a a b"]],
+    ["(a, b) | (a, c)", schemaOf(choice(sequence(A, B), sequence(A, C))), ["a b", "a c"]],
+    ["(a, b) without repetition", schemaOf(repeated(sequence(A, B), "1")), ["a b"]],
+  ])("%s", async (_label, xsd, documents) => {
+    expect(await warningsOf(xsd)).toEqual([]);
+    expect(await written(xsd, documents)).toEqual(documents);
+  });
+
+  it("xs:all, whose elements can come in any order", async () => {
+    expect(await warningsOf(schemaOf(all(A, B)))).toEqual([]);
+    expect(await warningsOf(extending(all(A, B), all(C)))).toEqual([]);
+  });
+});
+
+describe("the W3C XML Signature schema", () => {
+  it("gets a warning for each type that loses an order", async () => {
+    const xsd = await readFile(
+      new URL("fixtures/xmldsig-core-schema.xsd", import.meta.url),
+      "utf8",
+    );
+    const { diagnostics } = await generateTypesFromXsd("dsig.xsd", { adapter, load: () => xsd });
+    expect(
+      diagnostics
+        .map(({ message }) => message)
+        .filter((message) => message.includes("the order of")),
+    ).toEqual([
+      'complexType "TransformType": the order of elements in a repeated choice is not kept',
+      'complexType "X509DataType": the order of elements in a repeated choice is not kept',
+      'complexType "SPKIDataType": the order of elements in a repeated sequence is not kept',
+      'complexType "KeyInfoType": the order of elements in a repeated choice is not kept',
+    ]);
+  });
+});
