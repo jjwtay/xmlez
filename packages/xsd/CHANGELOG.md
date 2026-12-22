@@ -1,5 +1,26 @@
 # @xmlez/xsd
 
+## 0.6.0
+
+### Minor Changes
+
+- b251433: Generated parsers can keep one element of a union when a document has more than one, with the `preferElements` read option.
+
+  - `@xmlez/adapter`: `XmlReadOptions` gains `preferElements`, a list of element names (`{namespace-uri}name`), empty by default.
+  - `@xmlez/xml-docs`: real KML files have both `<altitudeMode>` and `<gx:altitudeMode>`, where the schema allows one, and were rejected. With `parseKml(xml, adapter, { preferElements: ["{http://www.opengis.net/kml/2.2}altitudeMode"] })`, the listed element is read and the other is left out, without being read or reported. It is still an error when none or several of the elements found are listed, or when the listed one is empty and read as absent. Without the option nothing changes. Regenerate parsers to get the option.
+  - `@xmlez/xsd`: the schema parser is regenerated, so `parseSchema` takes the same option.
+
+### Patch Changes
+
+- fb8a6d1: Tell elements with the same local name apart in the error for more than one element of a union. With `<altitudeMode>` and `<gx:altitudeMode>` in one element, the message was `expected at most one of <altitudeMode>, <altitudeMode>, found 2`. Names that several members share are now given with their namespace, as in `<{http://www.opengis.net/kml/2.2}altitudeMode>`; other names are as before. Regenerate parsers to get the new message.
+
+  - `@xmlez/xsd`: the schema parser is regenerated.
+
+- Updated dependencies [fb8a6d1]
+- Updated dependencies [b251433]
+  - @xmlez/xml-docs@0.6.0
+  - @xmlez/adapter@0.6.0
+
 ## 0.5.1
 
 ### Patch Changes
