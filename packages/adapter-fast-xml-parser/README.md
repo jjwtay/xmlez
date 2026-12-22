@@ -82,13 +82,24 @@ declarations, and validates `#FIXED` defaults as plain defaults, so such
 documents (the W3C XML Signature schema, for one) are read. A document that
 references a parameter entity (`%p;`) is still an error.
 
-Malformed XML throws `XmlParseError`. The message includes the line and
-column, and `cause` holds the original fast-xml-validator error:
+A document that cannot be read throws `XmlParseError`, and `cause` holds the
+original error. For most malformed XML, that is one of fast-xml-validator, and
+the message includes the line and column:
 
 ```ts
 fastXmlParserAdapter.parse("<note>");
 // XmlParseError: Unclosed tag 'note'. (line 1, column 1)
 ```
+
+Some well-formed documents are errors too, since fast-xml-parser does not read
+them:
+
+- elements named `constructor`, `prototype` or `__proto__`;
+- more than 101 nested elements, or 102 when the innermost is empty and written
+  as `<a/>`. Writing stops at 102, with an `Error`, so what was read can be
+  written.
+
+An attribute named `__proto__` is left out, without an error.
 
 Serialization escapes `&`, `<`, `>` and `\r` in text. In attribute values it
 also escapes `"`, tabs and line breaks, so they survive XML attribute

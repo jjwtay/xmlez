@@ -22,6 +22,13 @@ import { SyntaxValidator } from "fast-xml-validator";
 
 const CDATA_KEY = "#cdata";
 
+/**
+ * How many elements can be around one that is read. XMLParser does not count
+ * an innermost `<a/>`, so what it reads can be two deeper than this. The
+ * builder has to write all of that.
+ */
+const MAX_AROUND = 100;
+
 /** A raw node from fast-xml-parser, before normalization. */
 type RawNode = Readonly<Record<string, unknown>>;
 
@@ -147,10 +154,10 @@ function withoutFixed(xml: string): string {
   return xml.replace(INTERNAL_SUBSET, (subset) => subset.replaceAll(/#FIXED(?=\s)/g, blank));
 }
 
-/** Checks well-formedness, which XMLParser itself does not. */
-function validate(xml: string): void {
+/** Runs `read`, with everything it throws as an {@link XmlParseError}. */
+function orParseError<T>(read: () => T): T {
   try {
-    SyntaxValidator.validate(withoutFixed(xml));
+    return read();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new XmlParseError(`${message}${positionOf(error)}`, { cause: error });
@@ -170,6 +177,10 @@ export function createFastXmlParserAdapter(): XmlAdapter {
     // Required for numeric character references (&#65;) to be decoded.
     htmlEntities: true,
     cdataPropName: CDATA_KEY,
+    maxNestedTags: MAX_AROUND,
+    // By default, names such as toString are changed, to protect code that uses
+    // them as keys. Here, each is the only name in an object of its own.
+    onDangerousProperty: (name) => name,
   });
   const builder = new XMLBuilder({
     preserveOrder: true,
@@ -177,13 +188,16 @@ export function createFastXmlParserAdapter(): XmlAdapter {
     suppressEmptyNode: true,
     processEntities: false,
     format: false,
+    maxNestedTags: MAX_AROUND + 2,
   });
 
   return {
     parse(xml: string): XmlDocument {
       const readable = withoutParameterEntities(xml);
-      validate(readable);
-      const roots = normalizeChildren(asRawNodes(parser.parse(readable))).filter(
+      // XMLParser itself does not check that the document is well-formed.
+      orParseError(() => SyntaxValidator.validate(withoutFixed(readable)));
+      const raw = orParseError((): unknown => parser.parse(readable));
+      const roots = normalizeChildren(asRawNodes(raw)).filter(
         (node): node is XmlElement => !isXmlText(node),
       );
       const [root] = roots;
