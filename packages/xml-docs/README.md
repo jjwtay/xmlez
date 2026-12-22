@@ -401,6 +401,25 @@ of these. Booleans parse `true`/`false`/`1`/`0`, with or without white space
 [`booleans` read option](#read-options) allows other capitalisations. An element's type may also
 allow `null` (see [Nil elements](#nil-elements-xsi-nil)).
 
+### Numbers
+
+Numbers are read and written in the forms of XML Schema, which differ from those
+of JavaScript:
+
+| `number`                | In the document          |
+| ----------------------- | ------------------------ |
+| `Infinity`, `-Infinity` | `INF`, `-INF`            |
+| `NaN`                   | `NaN`                    |
+| `1e-7`                  | `0.0000001`              |
+| `1e21`                  | `1000000000000000000000` |
+
+- `Infinity` and `0x10` in a document are errors: `expected a number`.
+- Numbers with an exponent, such as `1.5e3`, are read. They are written without
+  one, since an `xs:decimal` cannot have it.
+- `INF` and `NaN` are errors for a property with [`@xmlInteger`](#integers).
+- A `number` that comes from a document can be `NaN` or infinite. JSON has
+  neither: `JSON.stringify` writes `null` for them.
+
 ### Integers
 
 A `number` holds every integer up to 9007199254740991 (2^53 − 1), but only some

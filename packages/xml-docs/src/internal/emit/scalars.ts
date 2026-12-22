@@ -4,7 +4,12 @@ import type { ScalarType, ValueType } from "../model.js";
 
 /** The function that writes one value. */
 function writerOf(type: ScalarType): string {
-  return "integer" in type ? "integerText" : "String";
+  if ("integer" in type) {
+    return "integerText";
+  }
+  return type.kind === "number" || (type.kind === "enum" && type.allowNumber)
+    ? "numberText"
+    : "String";
 }
 
 /** An expression for the XML text of a scalar value. */

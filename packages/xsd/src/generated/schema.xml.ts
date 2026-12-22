@@ -35,11 +35,38 @@ function required<T>(value: T | undefined, path: string): T {
 
 const scalarString: Scalar<string> = (text) => text;
 
-const scalarNumber: Scalar<number> = (text, path) => {
-  const value = Number(text);
-  return text.trim() === "" || Number.isNaN(value)
-    ? fail(path, 'expected a number, got "' + text + '"')
-    : value;
+function numberOf(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  if (trimmed === "NaN") {
+    return NaN;
+  }
+  return /^[+-]?INF$/.test(trimmed) ? (trimmed.startsWith("-") ? -Infinity : Infinity) : undefined;
+}
+
+const scalarNumber: Scalar<number> = (text, path) =>
+  numberOf(text) ?? fail(path, 'expected a number, got "' + text + '"');
+
+const numberText = (value: number | string): string => {
+  const text = String(value);
+  if (typeof value === "string" || Number.isNaN(value)) {
+    return text;
+  }
+  if (!Number.isFinite(value)) {
+    return value < 0 ? "-INF" : "INF";
+  }
+  const [, sign = "", first = "", rest = "", exponent] =
+    /^(-?)([0-9])(?:\.([0-9]+))?e([+-][0-9]+)$/.exec(text) ?? [];
+  if (exponent === undefined) {
+    return text;
+  }
+  const point = Number(exponent) + 1;
+  const digits = first + rest;
+  return point > 0
+    ? sign + digits.padEnd(point, "0")
+    : sign + "0." + "0".repeat(-point) + digits;
 };
 
 const scalarBoolean: Scalar<boolean> = (text, path, options) => {
@@ -70,10 +97,10 @@ function scalarEnumOrNumber<const T extends string>(values: readonly T[]): Scala
     if (literal !== undefined) {
       return literal;
     }
-    const value = Number(text);
-    return text.trim() === "" || Number.isNaN(value)
-      ? fail(path, "expected a number or one of " + quoted(values) + ', got "' + text + '"')
-      : value;
+    return (
+      numberOf(text) ??
+      fail(path, "expected a number or one of " + quoted(values) + ', got "' + text + '"')
+    );
   };
 }
 
@@ -1037,10 +1064,10 @@ function writeAll(value: $model.All, name: string): XmlElement {
     attributes["id"] = String(value.id);
   }
   if (value.minOccurs !== undefined) {
-    attributes["minOccurs"] = String(value.minOccurs);
+    attributes["minOccurs"] = numberText(value.minOccurs);
   }
   if (value.maxOccurs !== undefined) {
-    attributes["maxOccurs"] = String(value.maxOccurs);
+    attributes["maxOccurs"] = numberText(value.maxOccurs);
   }
   if (value.annotation !== undefined) {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
@@ -1225,10 +1252,10 @@ function writeAny(value: $model.Any, name: string): XmlElement {
     attributes["processContents"] = String(value.processContents);
   }
   if (value.minOccurs !== undefined) {
-    attributes["minOccurs"] = String(value.minOccurs);
+    attributes["minOccurs"] = numberText(value.minOccurs);
   }
   if (value.maxOccurs !== undefined) {
-    attributes["maxOccurs"] = String(value.maxOccurs);
+    attributes["maxOccurs"] = numberText(value.maxOccurs);
   }
   if (value.annotation !== undefined) {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
@@ -1603,10 +1630,10 @@ function writeChoice(value: $model.Choice, name: string): XmlElement {
     attributes["id"] = String(value.id);
   }
   if (value.minOccurs !== undefined) {
-    attributes["minOccurs"] = String(value.minOccurs);
+    attributes["minOccurs"] = numberText(value.minOccurs);
   }
   if (value.maxOccurs !== undefined) {
-    attributes["maxOccurs"] = String(value.maxOccurs);
+    attributes["maxOccurs"] = numberText(value.maxOccurs);
   }
   if (value.annotation !== undefined) {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
@@ -2168,10 +2195,10 @@ function writeElement(value: $model.Element, name: string): XmlElement {
     attributes["substitutionGroup"] = String(value.substitutionGroup);
   }
   if (value.minOccurs !== undefined) {
-    attributes["minOccurs"] = String(value.minOccurs);
+    attributes["minOccurs"] = numberText(value.minOccurs);
   }
   if (value.maxOccurs !== undefined) {
-    attributes["maxOccurs"] = String(value.maxOccurs);
+    attributes["maxOccurs"] = numberText(value.maxOccurs);
   }
   if (value.default !== undefined) {
     attributes["default"] = String(value.default);
@@ -2397,7 +2424,7 @@ function writeFractionDigits(value: $model.FractionDigits, name: string): XmlEle
   if (value.id !== undefined) {
     attributes["id"] = String(value.id);
   }
-  attributes["value"] = String(value.value);
+  attributes["value"] = numberText(value.value);
   if (value.fixed !== undefined) {
     attributes["fixed"] = String(value.fixed);
   }
@@ -2454,10 +2481,10 @@ function writeGroup(value: $model.Group, name: string): XmlElement {
     attributes["ref"] = String(value.ref);
   }
   if (value.minOccurs !== undefined) {
-    attributes["minOccurs"] = String(value.minOccurs);
+    attributes["minOccurs"] = numberText(value.minOccurs);
   }
   if (value.maxOccurs !== undefined) {
-    attributes["maxOccurs"] = String(value.maxOccurs);
+    attributes["maxOccurs"] = numberText(value.maxOccurs);
   }
   if (value.annotation !== undefined) {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
@@ -2721,7 +2748,7 @@ function writeLength(value: $model.Length, name: string): XmlElement {
   if (value.id !== undefined) {
     attributes["id"] = String(value.id);
   }
-  attributes["value"] = String(value.value);
+  attributes["value"] = numberText(value.value);
   if (value.fixed !== undefined) {
     attributes["fixed"] = String(value.fixed);
   }
@@ -2899,7 +2926,7 @@ function writeMaxLength(value: $model.MaxLength, name: string): XmlElement {
   if (value.id !== undefined) {
     attributes["id"] = String(value.id);
   }
-  attributes["value"] = String(value.value);
+  attributes["value"] = numberText(value.value);
   if (value.fixed !== undefined) {
     attributes["fixed"] = String(value.fixed);
   }
@@ -3031,7 +3058,7 @@ function writeMinLength(value: $model.MinLength, name: string): XmlElement {
   if (value.id !== undefined) {
     attributes["id"] = String(value.id);
   }
-  attributes["value"] = String(value.value);
+  attributes["value"] = numberText(value.value);
   if (value.fixed !== undefined) {
     attributes["fixed"] = String(value.fixed);
   }
@@ -3496,10 +3523,10 @@ function writeSequence(value: $model.Sequence, name: string): XmlElement {
     attributes["id"] = String(value.id);
   }
   if (value.minOccurs !== undefined) {
-    attributes["minOccurs"] = String(value.minOccurs);
+    attributes["minOccurs"] = numberText(value.minOccurs);
   }
   if (value.maxOccurs !== undefined) {
-    attributes["maxOccurs"] = String(value.maxOccurs);
+    attributes["maxOccurs"] = numberText(value.maxOccurs);
   }
   if (value.annotation !== undefined) {
     children.push(writeAnnotation(value.annotation, "xs:annotation"));
@@ -3952,7 +3979,7 @@ function writeTotalDigits(value: $model.TotalDigits, name: string): XmlElement {
   if (value.id !== undefined) {
     attributes["id"] = String(value.id);
   }
-  attributes["value"] = String(value.value);
+  attributes["value"] = numberText(value.value);
   if (value.fixed !== undefined) {
     attributes["fixed"] = String(value.fixed);
   }

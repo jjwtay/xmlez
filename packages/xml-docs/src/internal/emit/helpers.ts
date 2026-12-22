@@ -83,12 +83,47 @@ export const HELPERS: readonly Helper[] = [
   },
   { name: "scalarString", code: "const scalarString: Scalar<string> = (text) => text;" },
   {
+    // The forms of XML Schema: Number would also read Infinity and 0x10, and
+    // not INF.
+    name: "numberOf",
+    code: `function numberOf(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (/^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  if (trimmed === "NaN") {
+    return NaN;
+  }
+  return /^[+-]?INF$/.test(trimmed) ? (trimmed.startsWith("-") ? -Infinity : Infinity) : undefined;
+}`,
+  },
+  {
     name: "scalarNumber",
-    code: `const scalarNumber: Scalar<number> = (text, path) => {
-  const value = Number(text);
-  return text.trim() === "" || Number.isNaN(value)
-    ? fail(path, 'expected a number, got "' + text + '"')
-    : value;
+    code: `const scalarNumber: Scalar<number> = (text, path) =>
+  numberOf(text) ?? fail(path, 'expected a number, got "' + text + '"');`,
+  },
+  {
+    // The forms of XML Schema, and without an exponent, which a decimal cannot
+    // have. The digits are those of String, with the decimal point moved.
+    name: "numberText",
+    code: `const numberText = (value: number | string): string => {
+  const text = String(value);
+  if (typeof value === "string" || Number.isNaN(value)) {
+    return text;
+  }
+  if (!Number.isFinite(value)) {
+    return value < 0 ? "-INF" : "INF";
+  }
+  const [, sign = "", first = "", rest = "", exponent] =
+    /^(-?)([0-9])(?:\\.([0-9]+))?e([+-][0-9]+)$/.exec(text) ?? [];
+  if (exponent === undefined) {
+    return text;
+  }
+  const point = Number(exponent) + 1;
+  const digits = first + rest;
+  return point > 0
+    ? sign + digits.padEnd(point, "0")
+    : sign + "0." + "0".repeat(-point) + digits;
 };`,
   },
   {
@@ -106,21 +141,24 @@ export const HELPERS: readonly Helper[] = [
   },
   {
     // An integer text is never read as a safe integer other than itself, so
-    // only the numbers beyond them need a comparison.
+    // only the numbers beyond them need a comparison. INF and NaN are values
+    // of xs:double, and not integers.
     name: "exactly",
     code: `function exactly<T>(read: Scalar<T>): Scalar<T> {
   return (text, path, options) => {
     const value = read(text, path, options);
-    if (
-      typeof value === "number" &&
-      !Number.isSafeInteger(value) &&
-      /^[+-]?[0-9]+$/.test(text.trim()) &&
-      (!Number.isFinite(value) ||
-        (options.inexactIntegers !== "round" && BigInt(text) !== BigInt(value)))
-    ) {
-      return fail(path, text.trim() + " cannot be read exactly as a number");
+    if (typeof value !== "number" || Number.isSafeInteger(value)) {
+      return value;
     }
-    return value;
+    if (!Number.isFinite(value) && !/[0-9]/.test(text)) {
+      return fail(path, 'expected a finite number, got "' + text + '"');
+    }
+    return !Number.isFinite(value) ||
+      (options.inexactIntegers !== "round" &&
+        /^[+-]?[0-9]+$/.test(text.trim()) &&
+        BigInt(text) !== BigInt(value))
+      ? fail(path, text.trim() + " cannot be read exactly as a number")
+      : value;
   };
 }`,
   },
@@ -128,7 +166,9 @@ export const HELPERS: readonly Helper[] = [
     // The digits, where String would write an exponent or round them.
     name: "integerText",
     code: `const integerText = (value: number | string): string =>
-  typeof value === "number" && Number.isInteger(value) ? BigInt(value).toString() : String(value);`,
+  typeof value === "number" && Number.isInteger(value)
+    ? BigInt(value).toString()
+    : numberText(value);`,
   },
   {
     name: "scalarBoolean",
@@ -168,10 +208,10 @@ export const HELPERS: readonly Helper[] = [
     if (literal !== undefined) {
       return literal;
     }
-    const value = Number(text);
-    return text.trim() === "" || Number.isNaN(value)
-      ? fail(path, "expected a number or one of " + quoted(values) + ', got "' + text + '"')
-      : value;
+    return (
+      numberOf(text) ??
+      fail(path, "expected a number or one of " + quoted(values) + ', got "' + text + '"')
+    );
   };
 }`,
   },

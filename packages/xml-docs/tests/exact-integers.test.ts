@@ -221,7 +221,7 @@ describe("@xmlInteger", () => {
     expect(read(" +5 ")).toEqual({ n: 5 });
     expect(read("1e3")).toEqual({ n: 1000 });
     expect(messageOf(() => read("x"))).toBe('/r/n: expected a number, got "x"');
-    expect(messageOf(() => read("NaN"))).toBe('/r/n: expected a number, got "NaN"');
+    expect(messageOf(() => read("NaN"))).toBe('/r/n: expected a finite number, got "NaN"');
   });
 
   it("shows an integer with spaces or a sign without the spaces", async () => {
@@ -242,8 +242,7 @@ describe("@xmlInteger", () => {
     const { parse, build } = await parserOf(rootOf("n: number;"));
     expect(parse(`<r><n>${INEXACT}</n></r>`)).toEqual({ n: 9007199254740992 });
     expect(parse("<r><n>12345678901234567890</n></r>")).toEqual({ n: 12345678901234567000 });
-    // Still written as before.
-    expect(build({ n: 1e21 })).toBe("<r><n>1e+21</n></r>");
+    expect(build({ n: 12345678901234567000 })).toBe("<r><n>12345678901234567000</n></r>");
   });
 
   it("is kept by a type that extends another", async () => {

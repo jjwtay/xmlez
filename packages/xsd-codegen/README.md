@@ -489,7 +489,7 @@ JSON Schema checks no more than the XML Schema, sometimes less:
 - bounds of unions with string values (`number | "auto"`), of `long` and
   `unsignedLong` beyond JavaScript's safe integers, and of dates and times;
 - lengths of `base64Binary`, `QName` and `NOTATION`, and defaults that the
-  property's type cannot hold (`INF` for a `number`).
+  tag cannot hold (`INF`, which JSON does not have).
 
 `generateXsd` from [`@xmlez/xsd`](../xsd#json-schema-tags) reads these tags
 too, so without `roundTrip` the schema it writes from the declarations keeps
