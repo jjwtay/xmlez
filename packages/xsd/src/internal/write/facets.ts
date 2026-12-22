@@ -120,6 +120,18 @@ export function hasIntegers(scalar: ScalarType): boolean {
   }
 }
 
+/** What the JSON Schema tags of a scalar are read for. */
+function jsonKind(scalar: PlainScalar): "number" | "string" | "boolean" | "decimal" {
+  switch (scalar.kind) {
+    case "bigint":
+      return "number";
+    case "string":
+      return scalar.decimal === true ? "decimal" : "string";
+    default:
+      return scalar.kind;
+  }
+}
+
 /** The built-in type and facets JSON Schema tags give a scalar; reports what cannot be written. */
 export function jsonFacets(
   state: WriterState,
@@ -127,7 +139,7 @@ export function jsonFacets(
   jsonTags: JsonTags,
   context: string,
 ): JsonRestriction {
-  const restriction = jsonRestriction(scalar.kind === "bigint" ? "number" : scalar.kind, {
+  const restriction = jsonRestriction(jsonKind(scalar), {
     ...jsonTags,
     integer: jsonTags.integer || hasIntegers(scalar),
   });

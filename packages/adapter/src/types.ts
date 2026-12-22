@@ -110,7 +110,8 @@ export interface XmlReadOptions {
    * an attribute that its type reads.
    *
    * Empty means no text, or only the white space XML Schema collapses
-   * (space, tab, line feed and carriage return). Strings, lists of values and
+   * (space, tab, line feed and carriage return). Strings without
+   * `@xmlDecimal`, lists of values and
    * enumerations that have an empty value are not affected.
    *
    * @defaultValue `"error"`

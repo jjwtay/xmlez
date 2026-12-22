@@ -22,7 +22,7 @@ function numberType(scalar: ScalarType): string {
 function builtinOf(scalar: ScalarType): string | undefined {
   switch (scalar.kind) {
     case "string":
-      return "string";
+      return scalar.decimal === true ? "decimal" : "string";
     case "number":
     case "bigint":
       return numberType(scalar);

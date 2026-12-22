@@ -16,7 +16,7 @@ import { declarationOf, lastDeclared } from "./declarations.js";
 import { fieldOf } from "./fields.js";
 import { baseOf, inheritedFirst } from "./inheritance.js";
 import { reportIgnoredTags } from "./ignored-tags.js";
-import { withIntegers } from "./integers.js";
+import { withNumberTags } from "./number-tags.js";
 import type { Extraction } from "./state.js";
 
 /** Tags that may appear on at most one property of a type. */
@@ -61,10 +61,10 @@ export function describe(state: Extraction, name: string, symbol: TsSymbol, node
     }
     const read = fieldOf(state, property, node, namespace, name);
     const at = declarationOf(state, property) ?? node;
-    const integers = xmlTags(state, lastDeclared(state, property)).some(
-      (candidate) => candidate.name === "xmlInteger",
+    const tagNames = new Set(
+      xmlTags(state, lastDeclared(state, property)).map((candidate) => candidate.name),
     );
-    const field = read !== undefined && integers ? withIntegers(state, read, at) : read;
+    const field = read === undefined ? undefined : withNumberTags(state, read, tagNames, at);
     if (field === undefined) {
       continue;
     }

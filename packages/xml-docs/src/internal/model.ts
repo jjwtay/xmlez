@@ -1,6 +1,7 @@
 /** The type of a value read from text: an attribute, text content, or a simple element. */
 export type ScalarType =
-  | { readonly kind: "string" }
+  /** With `decimal` (`@xmlDecimal`), a decimal with the digits it is written with. */
+  | { readonly kind: "string"; readonly decimal?: true }
   /** With `integer` (`@xmlInteger`), an integer that `number` would change is an error. */
   | { readonly kind: "number"; readonly integer?: true }
   /** An integer of any size. */

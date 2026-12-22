@@ -22,7 +22,7 @@ export function scalarText(type: ScalarType, value: string): string {
 export function scalarReader(type: ScalarType): string {
   switch (type.kind) {
     case "string":
-      return "scalarString";
+      return type.decimal === true ? "scalarDecimal" : "scalarString";
     case "number":
       return type.integer === true ? "exactly(scalarNumber)" : "scalarNumber";
     case "bigint":
@@ -49,8 +49,8 @@ const BLANK = /^[ \t\r\n]*$/;
 
 /**
  * Whether blank text is never a value of the type, so that the `emptyScalars`
- * read option applies to it: a number, a bigint, a boolean, or an enumeration without a
- * blank value. An empty list of values is a value.
+ * read option applies to it: a number, a bigint, a decimal, a boolean, or an
+ * enumeration without a blank value. An empty list of values is a value.
  */
 export function rejectsBlank(type: ValueType): boolean {
   switch (type.kind) {
@@ -58,6 +58,8 @@ export function rejectsBlank(type: ValueType): boolean {
     case "bigint":
     case "boolean":
       return true;
+    case "string":
+      return type.decimal === true;
     case "enum":
       return !type.values.some((value) => BLANK.test(value));
     default:

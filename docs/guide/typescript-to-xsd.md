@@ -68,7 +68,7 @@ name of the `Library` type are not in the TypeScript, so they come back as
   type allows `null` or a union has an `@xmlNil` member), unions become choices, and
   `@xmlAny` becomes a lax `xs:any`.
 - `string`, `number` and `boolean` become `xs:string`, `xs:double` and
-  `xs:boolean`; `bigint`, and `number` with `@xmlInteger`, become `xs:integer`; string literal unions become enumerations, and exported
+  `xs:boolean`; `bigint`, and `number` with `@xmlInteger`, become `xs:integer`; `string` with `@xmlDecimal` becomes `xs:decimal`; string literal unions become enumerations, and exported
   aliases named simple types.
 - Doc comments become `xs:documentation`.
 - [JSON Schema tags](/packages/xsd#json-schema-tags) refine the types:

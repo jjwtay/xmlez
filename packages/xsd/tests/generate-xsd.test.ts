@@ -765,3 +765,72 @@ export interface R {
     expect(element("j")).toContain('type="xs:double"');
   });
 });
+
+describe("decimals", () => {
+  it("writes an @xmlDecimal string as xs:decimal", async () => {
+    const { documents, diagnostics } = await generateFrom(`
+/** @xmlRoot r */
+export interface R {
+  /** @xmlAttribute @xmlDecimal */
+  a: string;
+  /**
+   * @xmlDecimal
+   * @default "1.50"
+   */
+  b: string;
+  /** @xmlTokens @xmlDecimal */
+  c: string[];
+  /**
+   * @xmlDecimal
+   * @minimum 0
+   * @multipleOf 0.01
+   * @pattern ^[0-9.]+$
+   */
+  d: string;
+  e: Text;
+  f: string;
+}
+export interface Text {
+  /** @xmlText @xmlDecimal */
+  value: string;
+  /** @xmlAttribute */
+  unit: string;
+}
+`);
+    expect(diagnostics).toEqual([]);
+    const xml = documents[0]?.xml ?? "";
+    const element = (name: string): string =>
+      new RegExp(`<xs:element name="${name}"(?:[^>]*/>|.*?</xs:element>)`, "s").exec(xml)?.[0] ??
+      "";
+    expect(xml).toMatch(/<xs:attribute name="a" type="xs:decimal"/);
+    expect(element("b")).toContain('type="xs:decimal"');
+    expect(element("b")).toContain('default="1.50"');
+    expect(element("c")).toContain('<xs:list itemType="xs:decimal"/>');
+    expect(element("d")).toContain('<xs:restriction base="xs:decimal">');
+    for (const facet of [
+      '<xs:minInclusive value="0"/>',
+      '<xs:fractionDigits value="2"/>',
+      '<xs:pattern value="[0-9.]+"/>',
+    ]) {
+      expect(element("d")).toContain(facet);
+    }
+    expect(xml).toContain('<xs:extension base="xs:decimal">');
+    expect(element("f")).toContain('type="xs:string"');
+  });
+
+  it("reports a length, which a decimal does not have", async () => {
+    const { diagnostics } = await generateFrom(`
+/** @xmlRoot r */
+export interface R {
+  /**
+   * @xmlDecimal
+   * @maxLength 5
+   */
+  a: string;
+}
+`);
+    expect(diagnostics.map((diagnostic) => JSON.stringify(diagnostic)).join()).toContain(
+      "@minLength and @maxLength cannot be written for a decimal",
+    );
+  });
+});

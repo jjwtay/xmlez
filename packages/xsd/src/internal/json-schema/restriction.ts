@@ -109,31 +109,47 @@ export function lengthFacets(min: number | undefined, max: number | undefined): 
   ];
 }
 
+/** The restriction with a `@pattern` too. */
+function withPattern(restriction: JsonRestriction, pattern: string | undefined): JsonRestriction {
+  if (pattern === undefined) {
+    return restriction;
+  }
+  const steps = toXsdPatternSteps(pattern);
+  const last = steps?.at(-1);
+  if (steps === undefined || last === undefined) {
+    const problem = `@pattern "${pattern}" cannot be written as an XSD pattern`;
+    return { ...restriction, problems: [...restriction.problems, problem] };
+  }
+  return {
+    ...restriction,
+    facets: [...restriction.facets, { kind: "pattern", value: last }],
+    innerPatterns: steps.slice(0, -1),
+  };
+}
+
 function stringRestriction(tags: JsonTags): JsonRestriction {
-  const problems: string[] = [];
   const base =
     (tags.format === undefined ? undefined : FORMATS.get(tags.format)) ??
     (tags.contentEncoding === "base64" ? "base64Binary" : "string");
   const facets: Facet[] = LENGTH_TYPES.has(base)
     ? lengthFacets(tags.minLength, tags.maxLength)
     : [];
-  let innerPatterns: string[] = [];
-  if (tags.pattern !== undefined) {
-    const steps = toXsdPatternSteps(tags.pattern);
-    const last = steps?.at(-1);
-    if (steps === undefined || last === undefined) {
-      problems.push(`@pattern "${tags.pattern}" cannot be written as an XSD pattern`);
-    } else {
-      facets.push({ kind: "pattern", value: last });
-      innerPatterns = steps.slice(0, -1);
-    }
-  }
-  return { base, facets, innerPatterns, problems };
+  return withPattern({ base, facets, innerPatterns: [], problems: [] }, tags.pattern);
 }
 
-/** The built-in type and facets a number or string has by its JSON Schema tags. */
+/** A decimal in a string: the bounds and digits of a number, and the pattern of a string. */
+function decimalRestriction(tags: JsonTags): JsonRestriction {
+  const number = numberRestriction({ ...tags, integer: false });
+  const problems =
+    tags.minLength === undefined && tags.maxLength === undefined
+      ? number.problems
+      : [...number.problems, "@minLength and @maxLength cannot be written for a decimal"];
+  return withPattern({ ...number, base: "decimal", problems }, tags.pattern);
+}
+
+/** The built-in type and facets a number, string or decimal has by its JSON Schema tags. */
 export function jsonRestriction(
-  kind: "number" | "string" | "boolean",
+  kind: "number" | "string" | "boolean" | "decimal",
   tags: JsonTags,
 ): JsonRestriction {
   switch (kind) {
@@ -141,6 +157,8 @@ export function jsonRestriction(
       return numberRestriction(tags);
     case "string":
       return stringRestriction(tags);
+    case "decimal":
+      return decimalRestriction(tags);
     case "boolean":
       return { base: "boolean", facets: [], innerPatterns: [], problems: [] };
   }

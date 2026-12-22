@@ -2,6 +2,8 @@
 
 import type { FieldModel, ScalarType } from "../model.js";
 
+const DECIMAL = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/;
+
 function parsed(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -14,7 +16,9 @@ function parsed(text: string): unknown {
 function literalOf(type: ScalarType, value: unknown): string | undefined {
   switch (type.kind) {
     case "string":
-      return typeof value === "string" ? JSON.stringify(value) : undefined;
+      return typeof value === "string" && (type.decimal !== true || DECIMAL.test(value))
+        ? JSON.stringify(value)
+        : undefined;
     case "boolean":
       return typeof value === "boolean" ? String(value) : undefined;
     case "number":

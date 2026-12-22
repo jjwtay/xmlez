@@ -83,6 +83,14 @@ export const HELPERS: readonly Helper[] = [
   },
   { name: "scalarString", code: "const scalarString: Scalar<string> = (text) => text;" },
   {
+    // The text itself, since a number would lose digits, without the white
+    // space that XML Schema collapses.
+    name: "scalarDecimal",
+    code: `const scalarDecimal: Scalar<string> = (text, path) =>
+  /^[ \\t\\r\\n]*([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))[ \\t\\r\\n]*$/.exec(text)?.[1] ??
+  fail(path, 'expected a decimal, got "' + text + '"');`,
+  },
+  {
     // The forms of XML Schema: Number would also read Infinity and 0x10, and
     // not INF.
     name: "numberOf",

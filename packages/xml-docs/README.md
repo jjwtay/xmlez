@@ -168,8 +168,8 @@ parseKml(`<kml xmlns="http://earth.google.com/kml/2.1">…</kml>`, adapter, opti
 ### Empty values
 
 Templates and exporters leave elements empty: `<drawOrder/>` where the type
-says `drawOrder?: number`. Empty text is never a number, a bigint, a boolean or one of
-an enumeration's values, so by default it is an error
+says `drawOrder?: number`. Empty text is never a number, a bigint, an `@xmlDecimal`, a
+boolean or one of an enumeration's values, so by default it is an error
 (`expected a number, got ""`). With `emptyScalars: "absent"` it is read as if
 the element, attribute or text were not there:
 
@@ -378,6 +378,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                                                                                                                                                                                         |
 | `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                                                                                                                                                                                              |
 | `@xmlInteger`              | property                          | On a `number`, an array of them, or `number` with string literals: an integer that `number` would change is an error. See [Integers](#integers).                                                                                                                                                                    |
+| `@xmlDecimal`              | property                          | On a `string` or an array of them: the text has to be a decimal, and keeps its digits. See [Decimals](#decimals).                                                                                                                                                                                                   |
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                                                                                                                                                  |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                                                                                                                                                         |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                                                                                                                                                                |
@@ -450,6 +451,27 @@ export interface Order {
   for `xs:double`.
 
 Both use `BigInt`, so the generated code needs ES2020.
+
+### Decimals
+
+JavaScript has no decimal type, and a `number` rounds:
+`1234567890.123456789` becomes `1234567890.1234567`, and `1.50` becomes `1.5`.
+Where the digits matter, as for amounts of money, use a `string` with
+`@xmlDecimal`:
+
+```ts
+export interface Order {
+  /** @xmlDecimal */
+  amount: string; // <amount>1.50</amount> is "1.50"
+}
+```
+
+- The text has to be a decimal, such as `-12`, `+1.50` or `.5`. Others, such as
+  `1e3`, `INF` or an empty text, are errors:
+  `/order/amount: expected a decimal, got "1e3"`.
+- The value is the text as it is written, without white space around it. A
+  library for decimals can read it.
+- The builder writes the string as it is, and does not check it.
 
 ### Unions of elements
 
