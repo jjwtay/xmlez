@@ -15,7 +15,7 @@ import type { Context, Prop, UnionMember } from "./decl.js";
 import { addProp, hasMember, isInUnion, sameElement } from "./props.js";
 import { localElementXsd } from "./xsd-element-tags.js";
 import { elementValueType } from "./type-refs.js";
-import { typedUnion } from "./xsi-type.js";
+import { hasOtherTypes, typedUnion } from "./xsi-type.js";
 import { listAware } from "./list-values.js";
 import { kindOf, warnSharedKinds } from "./kinds.js";
 import { choiceMembers, elementMembers } from "./unions.js";
@@ -155,6 +155,7 @@ function elementParticle(
           ))),
       ...shape,
       nillable: node.nillable === true,
+      typed: hasOtherTypes(state, node, context),
       occurs,
       defaultValue: node.default,
       fixedValue: node.fixed,

@@ -355,6 +355,15 @@ are written back. There is a warning for this:
 complexType "Entry": the order of an element with more than one place in the content is not kept: "a"
 ```
 
+A member of a union supports neither `xsi:type` nor `xsi:nil`, but an element
+on its own does. When such an element becomes part of the array, there is a
+warning too: the content that a derived type adds is not read, and an element
+with `xsi:nil="true"` is read as an empty one, which can be an error.
+
+```text
+complexType "Entry": xsi:nil is not supported for an element that is also in a union of elements: "a"
+```
+
 ### Wildcards
 
 A type has one `@xmlAny` property, `content`, for all of its `xs:any`
@@ -470,6 +479,9 @@ generation continues:
   where the element is first, so the document can become invalid. When a base
   type and its [extension](#extensions) both have the element, an array that the
   extension declares again is written in the extension's place;
+- an element that is nillable, or whose type has derived types, when it is also
+  in a repeated choice or a substitution group: it loses `xsi:nil` or `xsi:type`
+  (see [Elements in more than one union](#elements-in-more-than-one-union));
 - an `xs:any` and elements that can follow it, when the order of the two is not
   kept (see [Wildcards](#wildcards));
 - two elements of a union that share a kind (the same local name in different

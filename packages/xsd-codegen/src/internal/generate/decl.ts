@@ -42,6 +42,10 @@ export interface Prop {
   readonly text?: boolean;
   /** An element that can be nil (`xsi:nil`): its value, or each item of an array, can be `null`. */
   nillable?: boolean;
+  /** An element on its own whose type can be another one, named with `xsi:type`. */
+  readonly typed?: boolean;
+  /** For a union of elements: the elements on their own that were merged into it. */
+  readonly merged?: readonly Prop[];
   /** An element whose text is a space-separated list. */
   tokens?: boolean;
   readonly doc?: string | undefined;

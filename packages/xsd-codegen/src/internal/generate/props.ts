@@ -43,7 +43,11 @@ export function mergedProp(first: Prop, second: Prop): Prop {
   const { members } = union;
   if (members !== undefined) {
     const added = (other.members ?? []).filter((member) => !hasMember(members, member));
-    return { ...union, ...occurrences, members: [...members, ...added] };
+    const merged = [
+      ...(union.merged ?? []),
+      ...(other.members === undefined ? [other] : (other.merged ?? [])),
+    ];
+    return { ...union, ...occurrences, members: [...members, ...added], merged };
   }
   return {
     ...first,
@@ -95,7 +99,10 @@ export function addProp(props: Prop[], prop: Prop): Prop {
     return prop;
   }
   const others = props.filter((other) => !shared.includes(other));
-  const merged = [...shared, prop].reduce(mergedProp);
+  // Unions first: elements on their own share something with a union, but not with each other.
+  const merged = [...shared, prop]
+    .toSorted((a, b) => Number(a.members === undefined) - Number(b.members === undefined))
+    .reduce(mergedProp);
   merged.name = freeName(others, merged);
   props.splice(
     0,

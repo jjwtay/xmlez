@@ -4,6 +4,7 @@ import type { ObjectDecl, Prop } from "./decl.js";
 import { settleNamespace } from "./complex.js";
 import { warnSharedKinds } from "./kinds.js";
 import { warnContentOrder } from "./order-warnings.js";
+import { warnMergedElements } from "./union-warnings.js";
 import { addProp, mergedProp, sameAttribute, sameElement } from "./props.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
@@ -170,6 +171,7 @@ export function settleInherited(state: GeneratorState): void {
       for (const prop of decl.props) {
         warnSharedKinds(state, prop, decl.source.context);
       }
+      warnMergedElements(state, decl.props, base, decl.source);
       warnContentOrder(state, decl.source, written, base);
     }
     return written;

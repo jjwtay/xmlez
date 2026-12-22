@@ -70,16 +70,19 @@ function typeWrapper(state: GeneratorState, key: string, isDefault: boolean): st
   return name;
 }
 
-/**
- * For an element of a named complex type that other types derive from: a
- * union that `xsi:type` chooses from, the declared type (unless abstract)
- * being the default.
- */
-export function typedUnion(
+/** The types an element can have: its named complex type, and those derived from it. */
+interface TypeChoice {
+  /** The declared type, unless it is abstract. */
+  readonly declared: readonly string[];
+  readonly derived: readonly string[];
+}
+
+/** The types that `xsi:type` chooses from; `undefined` when no type derives from the element's. */
+function typeChoice(
   state: GeneratorState,
   node: Element,
   context: Context,
-): { readonly type: string } | undefined {
+): TypeChoice | undefined {
   if (node.type === undefined || node.typeDefinition !== undefined) {
     return undefined;
   }
@@ -96,9 +99,28 @@ export function typedUnion(
     const type = state.set.types.get(member)?.node;
     return type?.kind === "complexType" && type.abstract !== true;
   };
+  return { declared: [key].filter(concrete), derived: derived.filter(concrete) };
+}
+
+/** Whether `xsi:type` can give a local element another type than its own. */
+export function hasOtherTypes(state: GeneratorState, node: Element, context: Context): boolean {
+  return (typeChoice(state, node, context)?.derived.length ?? 0) > 0;
+}
+
+/**
+ * For an element of a named complex type that other types derive from: a
+ * union that `xsi:type` chooses from, the declared type (unless abstract)
+ * being the default.
+ */
+export function typedUnion(
+  state: GeneratorState,
+  node: Element,
+  context: Context,
+): { readonly type: string } | undefined {
+  const { declared = [], derived = [] } = typeChoice(state, node, context) ?? {};
   const members = [
-    ...(concrete(key) ? [typeWrapper(state, key, true)] : []),
-    ...derived.filter(concrete).map((member) => typeWrapper(state, member, false)),
+    ...declared.map((member) => typeWrapper(state, member, true)),
+    ...derived.map((member) => typeWrapper(state, member, false)),
   ];
   return members.length === 0 ? undefined : { type: members.join(" | ") };
 }
