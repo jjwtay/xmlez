@@ -4,7 +4,7 @@ import type { ObjectDecl, Prop } from "./decl.js";
 import { settleNamespace } from "./complex.js";
 import { warnSharedKinds } from "./kinds.js";
 import { warnContentOrder } from "./order-warnings.js";
-import { addProp, mergeProp, sameAttribute, sameElement } from "./props.js";
+import { addProp, mergedProp, sameAttribute, sameElement } from "./props.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
 
@@ -22,11 +22,15 @@ function isRedeclared(own: Prop, inherited: Prop): boolean {
  */
 function asArray(own: Prop, base: readonly Prop[]): Prop | undefined {
   const [inherited, ...others] = base.filter((prop) => sameElement(prop, own));
-  if (inherited === undefined || !inherited.array || others.length > 0) {
+  if (
+    inherited === undefined ||
+    !inherited.array ||
+    others.length > 0 ||
+    (inherited.members === undefined) !== (own.members === undefined)
+  ) {
     return undefined;
   }
-  const merged: Prop = { ...inherited, xsd: own.xsd };
-  mergeProp(merged, own);
+  const merged = { ...mergedProp(inherited, own), xsd: own.xsd };
   return merged.type === inherited.type &&
     merged.members?.length === inherited.members?.length &&
     (merged.nillable === true) === (inherited.nillable === true)
@@ -76,11 +80,10 @@ function withBase(state: GeneratorState, props: readonly Prop[], base: readonly 
   for (const own of props) {
     const redeclared = all.find((prop) => isRedeclared(own, prop));
     if (redeclared === undefined) {
-      const same = all.filter((prop) => sameElement(prop, own));
-      addProp(all, own);
-      for (const prop of same) {
-        inherited.delete(prop);
-        prop.xsd = own.xsd;
+      const added = addProp(all, own);
+      if (added !== own) {
+        // What is in a union has its tags in the content model.
+        added.xsd = added.members === undefined ? own.xsd : undefined;
       }
       continue;
     }

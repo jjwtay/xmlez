@@ -12,54 +12,58 @@ export function sameAttribute(a: Prop, b: Prop): boolean {
   return a.tag === b.tag && a.xmlName === b.xmlName && a.namespace === b.namespace;
 }
 
-/** Whether two properties read the same element: both a single one, or both unions that share one. */
+/** The elements a property reads: its own, or the members of its union. */
+function elementsOf(prop: Prop): readonly Pick<UnionMember, "namespace" | "xmlName">[] {
+  if (prop.tag !== "element") {
+    return [];
+  }
+  return prop.members ?? [{ namespace: prop.namespace, xmlName: prop.xmlName ?? "" }];
+}
+
+/** Whether two properties read the same element, on its own or in a union. */
 export function sameElement(a: Prop, b: Prop): boolean {
-  if (a.tag !== "element" || b.tag !== "element") {
-    return false;
-  }
-  const { members } = b;
-  return a.members === undefined || members === undefined
-    ? a.members === members && a.xmlName === b.xmlName && a.namespace === b.namespace
-    : a.members.some((member) => hasMember(members, member));
+  const others = elementsOf(b);
+  return elementsOf(a).some((element) => hasMember(others, element));
 }
 
-/** Makes `same` an array that also has what `prop` reads. Both read the same element. */
-export function mergeProp(same: Prop, prop: Prop): void {
-  same.array = true;
-  same.optional &&= prop.optional;
-  if (same.nillable === true || prop.nillable === true) {
-    same.nillable = true;
-  }
-  same.occurs =
-    same.occurs === undefined || prop.occurs === undefined
-      ? undefined
-      : { min: same.occurs.min + prop.occurs.min, max: same.occurs.max + prop.occurs.max };
-  const { members } = same;
+/**
+ * One array for what two properties read, which share an element. It is a union
+ * when one of them is: that has the shared element as a member already.
+ */
+export function mergedProp(first: Prop, second: Prop): Prop {
+  const occurrences = {
+    array: true,
+    optional: first.optional && second.optional,
+    occurs:
+      first.occurs === undefined || second.occurs === undefined
+        ? undefined
+        : { min: first.occurs.min + second.occurs.min, max: first.occurs.max + second.occurs.max },
+  };
+  const [union, other] = first.members === undefined ? [second, first] : [first, second];
+  const { members } = union;
   if (members !== undefined) {
-    same.members = [
-      ...members,
-      ...(prop.members ?? []).filter((member) => !hasMember(members, member)),
-    ];
+    const added = (other.members ?? []).filter((member) => !hasMember(members, member));
+    return { ...union, ...occurrences, members: [...members, ...added] };
   }
-  if (same.tokens === true) {
+  return {
+    ...first,
+    ...occurrences,
+    nillable: first.nillable === true || second.nillable === true,
     // Repeated lists would be arrays of arrays: read each as one string.
-    same.tokens = false;
-    same.type = "string";
-    same.simple = undefined;
-  }
+    ...(first.tokens === true ? { tokens: false, type: "string", simple: undefined } : {}),
+  };
 }
 
-/** Adds a property. It is merged into those that read the same element, or gets a free name. */
-export function addProp(props: Prop[], prop: Prop): void {
-  const [first, ...others] = props.filter((other) => sameElement(other, prop));
-  if (first !== undefined) {
-    for (const other of others) {
-      mergeProp(first, other);
-      props.splice(props.indexOf(other), 1);
-    }
-    mergeProp(first, prop);
-    return;
-  }
+/** Whether a union has the element as a member. */
+export function isInUnion(
+  props: readonly Prop[],
+  element: Pick<UnionMember, "namespace" | "xmlName">,
+): boolean {
+  return props.some((prop) => prop.members !== undefined && hasMember(prop.members, element));
+}
+
+/** The property's name, or another one when a property has it already. */
+function freeName(props: readonly Prop[], { name: wanted, tag }: Prop): string {
   const suffix = {
     kind: "Value",
     type: "Type",
@@ -68,14 +72,42 @@ export function addProp(props: Prop[], prop: Prop): void {
     element: "Element",
     any: "Nodes",
     anyAttribute: "Attributes",
-  }[prop.tag];
-  const base = prop.name === "kind" && prop.tag !== "kind" ? "kindValue" : prop.name;
+  }[tag];
+  const base = wanted === "kind" && tag !== "kind" ? "kindValue" : wanted;
   let name = props.some((other) => other.name === base) ? `${base}${suffix}` : base;
   for (let n = 2; props.some((other) => other.name === name); n++) {
     name = `${base}${suffix}${n}`;
   }
-  prop.name = name;
-  props.push(prop);
+  return name;
+}
+
+/**
+ * Adds a property, with a free name. Those that read the same element become
+ * one with it, in the place of the first. Returns the property that is in the
+ * list.
+ */
+export function addProp(props: Prop[], prop: Prop): Prop {
+  const shared = props.filter((other) => sameElement(other, prop));
+  const [first] = shared;
+  if (first === undefined) {
+    prop.name = freeName(props, prop);
+    props.push(prop);
+    return prop;
+  }
+  const others = props.filter((other) => !shared.includes(other));
+  const merged = [...shared, prop].reduce(mergedProp);
+  merged.name = freeName(others, merged);
+  props.splice(
+    0,
+    props.length,
+    ...props.flatMap((other) => {
+      if (other === first) {
+        return [merged];
+      }
+      return shared.includes(other) ? [] : [other];
+    }),
+  );
+  return merged;
 }
 
 export function textProp(
@@ -94,22 +126,12 @@ export function textProp(
   };
 }
 
-export function hasMember(members: readonly UnionMember[], member: UnionMember): boolean {
+export function hasMember(
+  members: readonly Pick<UnionMember, "namespace" | "xmlName">[],
+  member: Pick<UnionMember, "namespace" | "xmlName">,
+): boolean {
   return members.some(
     (other) => other.xmlName === member.xmlName && other.namespace === member.namespace,
-  );
-}
-
-/** Whether any member's element is already read by another property. */
-export function conflicts(members: readonly UnionMember[], props: readonly Prop[]): boolean {
-  return props.some(
-    (prop) =>
-      prop.tag === "element" &&
-      (prop.members === undefined
-        ? members.some(
-            (member) => member.xmlName === prop.xmlName && member.namespace === prop.namespace,
-          )
-        : prop.members.some((member) => hasMember(members, member))),
   );
 }
 

@@ -327,13 +327,33 @@ export interface LongEntry {
 }
 ```
 
-The same goes for substitution groups and repeated choices that share an
-element: they become one array of the union. An array does not say what was
-between its parts, so there is a [warning](#diagnostics) when that matters.
-
 What only has the same name in both gets another one in the extension, such as
 `xElement` for an element `x` beside an attribute `x`, or beside an element `x`
 of another namespace.
+
+### Elements in more than one union
+
+An element is read by one property. Repeated choices and substitution groups
+that share an element become one array of the union, and so does an element that
+is on its own after a repeated choice with it, or beside a substitution group
+that it is in. With `(a | b)*`, `z`, `a`:
+
+```ts
+readonly items: readonly (EntryA | EntryB)[]; // also has the last a
+readonly z: string;
+```
+
+The same goes for a base type and its extension, which is then written without
+`extends`. For an element before a repeated choice with it in the same type,
+such as `a`, `(a | b)*`, each element has an array of its own instead.
+
+The array does not keep the place of the elements between its parts. Here `z`
+is always written last, so documents can be read, but are not valid when they
+are written back. There is a warning for this:
+
+```text
+complexType "Entry": the order of an element with more than one place in the content is not kept: "a"
+```
 
 ### Wildcards
 
@@ -438,9 +458,9 @@ generation continues:
   since xml-docs does not read arrays of arrays;
 - mixed content in a type that extends another: the text between child
   elements is not modelled;
-- repeated choices with a sequence or `any` among their branches (or whose
-  elements are also read elsewhere in the type): the relative order of the
-  elements is not kept;
+- repeated choices with a sequence or `any` among their branches, or with an
+  element that is on its own before them: the relative order of the elements is
+  not kept;
 - repeated sequences of more than one element, or of an element and an `any`,
   such as `(term, definition)*`: each element gets an array of its own, so the
   types do not say which `definition` belongs to which `term`, and all terms
@@ -460,7 +480,8 @@ generation continues:
 
 Not reported: abstract elements without members (extension points) are
 omitted, unions that include a list type are kept as strings, `xsi:type` is
-read only on local elements (a global element keeps its declared type),
+read only on local elements outside of unions (a global element, or a member
+of a repeated choice, keeps its declared type),
 `nillable` is ignored on the members of a union of elements (substitution
 groups, repeated choices and mixed content), and `block` is ignored. Facets other than enumerations, `default`
 and `fixed` do not change the types; they become [JSON Schema](#json-schema)

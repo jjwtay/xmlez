@@ -12,7 +12,7 @@ import {
 import { documentationOf, pascalCase, propertyName } from "../text.js";
 import { type Occurs, occursOf, times } from "./occurs.js";
 import type { Context, Prop, UnionMember } from "./decl.js";
-import { addProp, conflicts, hasMember } from "./props.js";
+import { addProp, hasMember, isInUnion, sameElement } from "./props.js";
 import { localElementXsd } from "./xsd-element-tags.js";
 import { elementValueType } from "./type-refs.js";
 import { typedUnion } from "./xsi-type.js";
@@ -21,6 +21,15 @@ import { kindOf, warnSharedKinds } from "./kinds.js";
 import { choiceMembers, elementMembers } from "./unions.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
+
+/**
+ * Whether the elements of a repeated choice get an array each: when some of
+ * them have a property of their own already, and none is in another union.
+ */
+function isReadSeparately(union: Prop, props: readonly Prop[]): boolean {
+  const shared = props.filter((prop) => sameElement(prop, union));
+  return shared.length > 0 && shared.every((prop) => prop.members === undefined);
+}
 
 export function readParticle(
   state: GeneratorState,
@@ -45,18 +54,17 @@ export function readParticle(
           : undefined;
       // A union needs two members: one alone is read as an ordinary element below.
       if (occurs.max > 1 && particle.particles.length > 1 && members?.length !== 1) {
-        if (members !== undefined && !conflicts(members, props)) {
-          if (members.length > 0) {
-            const union: Prop = {
-              name: "items",
-              tag: "element",
-              type: "",
-              members,
-              optional: occurs.min === 0,
-              array: true,
-            };
-            addProp(props, union);
-            warnSharedKinds(state, union, context);
+        const union: Prop | undefined = members && {
+          name: "items",
+          tag: "element",
+          type: "",
+          members,
+          optional: occurs.min === 0,
+          array: true,
+        };
+        if (union !== undefined && !isReadSeparately(union, props)) {
+          if (union.members?.length !== 0) {
+            warnSharedKinds(state, addProp(props, union), context);
           }
           break;
         }
@@ -113,6 +121,7 @@ export function readParticle(
   }
 }
 
+/** Adds an element's property. One that is in a union needs no type: it is read as a member. */
 function elementParticle(
   state: GeneratorState,
   node: Element,
@@ -134,14 +143,16 @@ function elementParticle(
       tag: "element",
       xmlName: local,
       namespace,
-      ...(typedUnion(state, node, context) ??
-        listAware(
-          state,
-          node,
-          context,
-          shape.array,
-          elementValueType(state, node, context, `${context.owner}${pascalCase(local)}`),
-        )),
+      ...(isInUnion(props, { namespace, xmlName: local })
+        ? { type: "" }
+        : (typedUnion(state, node, context) ??
+          listAware(
+            state,
+            node,
+            context,
+            shape.array,
+            elementValueType(state, node, context, `${context.owner}${pascalCase(local)}`),
+          ))),
       ...shape,
       nillable: node.nillable === true,
       occurs,
@@ -180,7 +191,8 @@ function elementParticle(
       tag: "element",
       xmlName: local,
       namespace,
-      ...(single.node.typeDefinition?.kind === "complexType"
+      ...(single.node.typeDefinition?.kind === "complexType" ||
+      isInUnion(props, { namespace, xmlName: local })
         ? { type: state.resolve.element(only) }
         : listAware(
             state,
@@ -215,8 +227,7 @@ function elementParticle(
     occurs,
     doc,
   };
-  addProp(props, union);
-  warnSharedKinds(state, union, context);
+  warnSharedKinds(state, addProp(props, union), context);
 }
 
 /** The members for every element anywhere in a content model (mixed content). */

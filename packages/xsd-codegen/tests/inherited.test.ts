@@ -318,6 +318,20 @@ describe("round trips through generateXsd", () => {
       chain([choice(element("a"), element("b")), choice(element("a"), element("c"))]),
     ],
     [
+      "a choice, then one of its elements",
+      chain([
+        sequence(choice(element("a"), element("b")), element("z"), element("a", `default="1"`)),
+      ]),
+    ],
+    [
+      "a base type's choice, then one of its elements",
+      chain([sequence(choice(element("a"), element("b")), element("z")), sequence(element("a"))]),
+    ],
+    [
+      "a base type's element, then a choice with it",
+      chain([sequence(element("a"), element("z")), choice(element("a"), element("b"))]),
+    ],
+    [
       "a copied type that is extended",
       chain([sequence(element("a")), sequence(element("a")), sequence(element("c"))]),
     ],

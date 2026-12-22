@@ -53,6 +53,7 @@ export async function written(
   });
   expect(parser.diagnostics).toEqual([]);
   await project.write("r.xml.ts", parser.code);
+  expect(project.typeErrors(["r.ts", "r.xml.ts"])).toEqual([]);
   const module = await project.load("r.xml.ts");
   return documents.map((names) => {
     const children = names.split(" ").map((name) => `<${name}/>`);
