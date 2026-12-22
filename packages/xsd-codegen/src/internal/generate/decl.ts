@@ -6,16 +6,16 @@ import type { Occurs } from "./occurs.js";
 
 type PropTag = "kind" | "type" | "attribute" | "text" | "element" | "any" | "anyAttribute";
 
-/** Print order of property kinds. */
-export const TAG_ORDER: readonly PropTag[] = [
-  "kind",
-  "type",
-  "attribute",
-  "text",
-  "element",
-  "any",
-  "anyAttribute",
-];
+/** Print order of property kinds. Elements and wildcards keep the order they are read in. */
+export const TAG_ORDER: Readonly<Record<PropTag, number>> = {
+  kind: 0,
+  type: 1,
+  attribute: 2,
+  text: 3,
+  element: 4,
+  any: 4,
+  anyAttribute: 5,
+};
 
 export interface UnionMember {
   readonly type: string;

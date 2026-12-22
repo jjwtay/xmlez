@@ -250,3 +250,28 @@ describe.each(VERSIONS)(
     });
   },
 );
+
+describe("other namespaces' elements in GPX 1.0", () => {
+  it("are written where the schema has them, before the points and segments", async () => {
+    const { code, diagnostics } = await generateTypesFromXsd(`${GPX_10}/gpx.xsd`, {
+      adapter,
+      load: () => readFile(new URL("fixtures/gpx-1.0.xsd", import.meta.url), "utf8"),
+    });
+    expect(diagnostics).toEqual([]);
+    const project = await createTestProject({ "gpx.ts": code });
+    const parser = generate({
+      files: [project.file("gpx.ts")],
+      outFile: project.file("gpx.xml.ts"),
+      compilerOptions: STRICT_OPTIONS,
+    });
+    await project.write("gpx.xml.ts", parser.code);
+    const module = await project.load("gpx.xml.ts");
+    const color = `<x:color xmlns:x="urn:x">red</x:color>`;
+    const content = [
+      `<gpx:rte><gpx:number>1</gpx:number>${color}<gpx:rtept lat="1" lon="2"/></gpx:rte>`,
+      `<gpx:trk><gpx:number>1</gpx:number>${color}<gpx:trkseg/></gpx:trk>`,
+    ].join("");
+    const xml = `<gpx:gpx xmlns:gpx="${GPX_10}" version="1.0" creator="c">${content}</gpx:gpx>`;
+    expect(module.fn("buildGpx")(module.fn("parseGpx")(xml, adapter), adapter)).toBe(xml);
+  });
+});

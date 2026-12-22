@@ -126,7 +126,7 @@ function printObject(state: GeneratorState, decl: ObjectDecl): string {
     tags.push(`@xmlNamespace ${decl.namespace} ${state.prefixes.get(decl.namespace) ?? ""}`);
   }
   tags.push(...(decl.xsd ?? []));
-  const props = decl.props.toSorted((a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag));
+  const props = decl.props.toSorted((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag]);
   const modifiers = state.style === "class" ? "declare readonly" : "readonly";
   const lines = props.flatMap((prop) => [
     ...jsDoc("  ", prop.doc, [

@@ -304,6 +304,24 @@ when an element and a type share one; the type gets a `Type` suffix. Names
 of globals that the generated code uses, such as `Object`, `Record` and `Map`,
 get a suffix too (an element `Object` becomes `ObjectElement`).
 
+### Wildcards
+
+A type has one `@xmlAny` property, `content`, for all of its `xs:any`
+wildcards. It is declared, and so written, where the last of them is in the
+schema: `a`, `xs:any`, `b` gives `a`, `content`, `b`. In mixed content it is
+after the text and the elements.
+
+Some content models allow an element after a wildcard but have its property
+before `content`, such as `a`, `xs:any`, `b`, `xs:any`. A document can then be
+written back with those elements in another order, and there is a warning that
+names them:
+
+```text
+complexType "Note": the order of an xs:any and the elements that can follow it is not kept: "b"
+```
+
+The elements of an `xs:all` can come in any order, so they give no warning.
+
 ## JSON Schema
 
 The declarations carry, wherever JSON Schema can say the same thing, the
@@ -390,6 +408,8 @@ generation continues:
 - repeated choices with a sequence or `any` among their branches (or whose
   elements are also read elsewhere in the type): the relative order of the
   elements is not kept;
+- an `xs:any` and elements that can follow it, when the order of the two is not
+  kept (see [Wildcards](#wildcards));
 - two elements of a union that share a kind (the same local name in different
   namespaces): xml-docs rejects the types until
   [`kindPrefixes` or `kindNames`](#kinds-of-same-named-elements) tells them

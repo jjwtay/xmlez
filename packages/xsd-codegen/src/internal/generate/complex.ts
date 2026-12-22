@@ -10,6 +10,7 @@ import { simpleInfoOfNode, simpleInfoOfRef } from "./simple-info.js";
 import { ensureAnyType, typeReference } from "./type-refs.js";
 import { readAttributes, inheritedAttributes } from "./attributes.js";
 import { allMembers, readParticle } from "./particles.js";
+import { moveWildcardLast, warnWildcardOrder } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
 
 function complexBody(
@@ -115,9 +116,13 @@ function complexBody(
       };
       addProp(props, union);
       warnSharedKinds(state, union, context);
+      moveWildcardLast(props);
     }
   } else if (particle !== undefined) {
     readParticle(state, particle, { min: 1, max: 1 }, context, props, new Set());
+  }
+  if (props.some((prop) => prop.tag === "any")) {
+    warnWildcardOrder(state, node, orderedMixed, context);
   }
   return base === undefined ? { props } : { extends: base, props };
 }

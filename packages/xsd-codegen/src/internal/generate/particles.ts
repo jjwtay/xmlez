@@ -19,6 +19,7 @@ import { typedUnion } from "./xsi-type.js";
 import { listAware } from "./list-values.js";
 import { kindOf, warnSharedKinds } from "./kinds.js";
 import { choiceMembers, elementMembers } from "./unions.js";
+import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
 
 export function readParticle(
@@ -107,6 +108,7 @@ export function readParticle(
           array: true,
         });
       }
+      moveWildcardLast(props);
       break;
   }
 }
