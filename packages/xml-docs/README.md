@@ -378,7 +378,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlText`                 | property                          | The element's text content: a scalar value or a space-separated list. At most one per type.                                                                                                                                                                                                                         |
 | `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                                                                                                                                                                                              |
 | `@xmlInteger`              | property                          | On a `number`, an array of them, or `number` with string literals: an integer that `number` would change is an error. See [Integers](#integers).                                                                                                                                                                    |
-| `@xmlDecimal`              | property                          | On a `string` or an array of them: the text has to be a decimal, and keeps its digits. See [Decimals](#decimals).                                                                                                                                                                                                   |
+| `@xmlDecimal`              | property                          | On a `string` or an array of them: the text has to be a decimal, and keeps its digits. The builder does not check the string. See [Decimals](#decimals).                                                                                                                                                            |
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                                                                                                                                                  |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                                                                                                                                                         |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                                                                                                                                                                |
@@ -471,7 +471,8 @@ export interface Order {
   `/order/amount: expected a decimal, got "1e3"`.
 - The value is the text as it is written, without white space around it. A
   library for decimals can read it.
-- The builder writes the string as it is, and does not check it.
+- The builder writes the string as it is, and does not check it. A value such as
+  `"1e3"` is written without an error, and is then rejected when it is read.
 
 ### Unions of elements
 
