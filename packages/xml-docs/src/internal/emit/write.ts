@@ -41,7 +41,7 @@ function emitFieldWrite(field: FieldModel, value: string, marks: boolean): strin
     case "kind":
       return undefined;
     case "typeName":
-      return `attributes["xsi:type"] = ${JSON.stringify(`${marks ? "{type}" : ""}${writeName(field.namespace, field.value)}`)};`;
+      return `attributes[${JSON.stringify(`${marks ? "{type}" : ""}xsi:type`)}] = ${JSON.stringify(writeName(field.namespace, field.value))};`;
     case "typed":
       return field.repeated
         ? `for (const item of ${value}) {\n${emitTypedWrite(field)}\n  }`

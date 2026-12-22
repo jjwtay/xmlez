@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/xsd",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "XML Schema (XSD 1.0 and 1.1) documents as typed objects, generated with @xmlez/xml-docs.",
   "keywords": [
     "json-schema",
@@ -42,8 +42,8 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
-    "@xmlez/adapter": "0.7.1",
-    "@xmlez/xml-docs": "0.7.1"
+    "@xmlez/adapter": "0.7.2",
+    "@xmlez/xml-docs": "0.7.2"
   },
   "peerDependencies": {
     "typescript": ">=7.1"
