@@ -1,5 +1,13 @@
 # @xmlez/xsd
 
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [e6d6101]
+  - @xmlez/adapter@0.13.0
+  - @xmlez/xml-docs@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
