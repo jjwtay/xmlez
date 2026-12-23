@@ -1,6 +1,7 @@
 /** Round-trip `@xsd*` tags for simple types: restrictions, lists, unions and inline types. */
 
 import {
+  type Facet,
   type SchemaDocument,
   type SimpleType,
   XSD_NAMESPACE,
@@ -44,6 +45,19 @@ export function restrictionFromJson(
   );
 }
 
+/**
+ * Whether the type's literals are all of the values that the facets list. A
+ * type such as `number | "x"` does not say which numbers: a list of only its
+ * strings would make those numbers invalid.
+ */
+function typeHasEnumeration(facets: readonly Facet[], info: SimpleInfo): boolean {
+  const listed = facets.filter((facet) => facet.kind === "enumeration");
+  return (
+    listed.length > 0 &&
+    listed.every((facet) => info.literals?.includes(String(facet.value)) === true)
+  );
+}
+
 /** The tags of a simple type's derivation; inline simple types become anonymous aliases. */
 function derivationXsd(
   state: GeneratorState,
@@ -68,7 +82,7 @@ function derivationXsd(
       } else if (derivation.simpleType !== undefined) {
         state.warn(document, `${hint}: a restriction of an inline simple type is not written back`);
       }
-      if ((derivation.facets ?? []).some((facet) => facet.kind === "enumeration")) {
+      if (typeHasEnumeration(derivation.facets ?? [], info)) {
         tags.push("@xsdEnumeration");
       }
       for (const facet of derivation.facets ?? []) {

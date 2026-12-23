@@ -620,4 +620,6 @@ Every element, type, attribute, attribute group and simple type is compared
 by resolved names, content models, occurrences, attributes, facets and
 documentation. Comments and prefixes are not kept; several `<documentation>`
 elements (and the `source` and `xml:lang` they carry) become one comment, and
-named model groups (`xs:group`) are written inline.
+named model groups (`xs:group`) are written inline. An enumeration that lists numbers
+of a union, such as `1` and `x` for `number | "x"`, is written without its
+list, since the type does not say which numbers it has.

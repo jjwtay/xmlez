@@ -2,7 +2,7 @@
 
 import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
 import { generate } from "@xmlez/xml-docs";
-import { XSD_NAMESPACE } from "@xmlez/xsd";
+import { XSD_NAMESPACE, generateXsdFromFiles, loadSchemaSet } from "@xmlez/xsd";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { generateTypesFromXsd } from "@xmlez/xsd-codegen";
@@ -131,4 +131,53 @@ describe("an enumeration of a union of numbers and strings", () => {
   it("rejects a string that is not listed", () => {
     expect(() => parser.fn("parseR")('<r aOnlyString="y"/>', adapter)).toThrow('got "y"');
   });
+});
+
+describe("the schema that is written back for such an enumeration", () => {
+  /** The values that the written schema lists, by type. */
+  const listed = new Map<string, readonly string[]>();
+
+  beforeAll(async () => {
+    const { code } = await generateTypesFromXsd("main.xsd", {
+      adapter,
+      load: () => XSD,
+      roundTrip: true,
+    });
+    const project = await createTestProject({ "model.ts": code });
+    const { documents, diagnostics } = generateXsdFromFiles({
+      files: [project.file("model.ts")],
+      adapter,
+      compilerOptions: STRICT_OPTIONS,
+    });
+    expect(diagnostics).toEqual([]);
+    const set = await loadSchemaSet("main.xsd", { adapter, load: () => documents[0]?.xml ?? "" });
+    for (const [name] of TYPES) {
+      const node = set.types.get(name)?.node;
+      const derivation = node?.kind === "simpleType" ? node.derivation : undefined;
+      const facets = derivation?.kind === "restriction" ? (derivation.facets ?? []) : undefined;
+      listed.set(
+        name,
+        (facets ?? []).flatMap((facet) =>
+          facet.kind === "enumeration" ? [String(facet.value)] : [],
+        ),
+      );
+    }
+  });
+
+  it.each([
+    ["OnlyString", ["x"]],
+    ["Again", ["x"]],
+    ["Shared", ["1"]],
+    ["SharedAndString", ["1", "x"]],
+  ])("%s lists its values, which the type has: %j", (name, values) => {
+    expect(listed.get(name)).toEqual(values);
+  });
+
+  // A list of only "x" would make the valid value 1 invalid.
+  it.each(["StringAndNumber", "OnlyNumbers", "Infinite", "Fraction"])(
+    "%s has no list, since the type does not have all of its values",
+    (name) => {
+      expect(listed.get(name)).toEqual([]);
+    },
+  );
 });
