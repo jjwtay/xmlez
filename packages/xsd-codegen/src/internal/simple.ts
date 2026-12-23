@@ -169,6 +169,12 @@ function patternStep(facets: readonly FacetLike[]): readonly (readonly string[])
   return patterns.length === 0 ? [] : [patterns];
 }
 
+/** An integer, as XML Schema writes it. */
+const INTEGER = /^[+-]?\d+$/;
+
+/** A number, as XML Schema writes it. */
+const NUMBER = /^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?INF|NaN)$/;
+
 /** A restriction of `base` by `facets`: enumerations become literals, other facets constraints. */
 export function restrict(base: SimpleInfo, facets: readonly FacetLike[] | undefined): SimpleInfo {
   const all = facets ?? [];
@@ -189,8 +195,15 @@ export function restrict(base: SimpleInfo, facets: readonly FacetLike[] | undefi
       if (values.length === 0) {
         return { ...base, constraints };
       }
+      const literals = values.filter((value) => base.literals?.includes(value) === true);
+      const lexical = hasIntegers(base) ? INTEGER : NUMBER;
+      // A string of the base can be a number too: with "1", the value 01 is still one.
+      if (!values.some((value) => lexical.test(value.trim()))) {
+        return { category: "string", literals };
+      }
       return {
         category: "number",
+        ...(literals.length === 0 ? {} : { literals }),
         ...(base.integers === true ? { integers: true } : {}),
         constraints,
       };

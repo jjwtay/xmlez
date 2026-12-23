@@ -278,6 +278,7 @@ the output is unchanged.
 | other built-in types (dates, URIs, QNames, …)               | `string`                                                                                                                               |
 | string enumeration                                          | a union of string literals                                                                                                             |
 | union of numbers and enumerations                           | `number \| "auto" \| …`                                                                                                                |
+| enumeration of such a union                                 | the strings it lists, and `number` when it lists a number: `number \| "auto"`, or `"auto"`                                             |
 | list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                                                                             |
 | `minOccurs="0"`                                             | an optional property                                                                                                                   |
 | `maxOccurs` above 1                                         | a `readonly` array                                                                                                                     |
