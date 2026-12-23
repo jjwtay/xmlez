@@ -89,6 +89,13 @@ Every feature, bug fix, or refactor **must** follow the **Red-Green-Refactor** c
 - **Immutability:** Prefer `readonly` properties, `as const`, and pure functions where practical.
 - **Dependency Hygiene:** Keep shared tooling (`oxlint`, `oxfmt`, TypeScript, test runner) in the root `package.json`, and do not add runtime dependencies to `packages/*/package.json` unless explicitly requested.
 
+## Performance
+
+Speed matters much more when a **generated parser or builder is used** than when it is generated:
+
+- **Generated code must be fast:** It runs in applications, for every document, and so do `@xmlez/adapter` and the adapters.
+- **Generation may be slow:** `xml-docs` and `xsd-codegen` are command-line tools that run at build time. Do not make generated code slower to make generation faster.
+
 ## Documentation
 
 The documentation site in `docs/` (VitePress) is published to GitHub Pages by `.github/workflows/docs.yml`. Its API reference is generated from the source, so keep the documentation in the code:
