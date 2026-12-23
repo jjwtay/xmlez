@@ -540,6 +540,21 @@ read only on local elements (a global element keeps its declared type), and
 and `fixed` do not change the types; they become [JSON Schema](#json-schema)
 tags, which xml-docs does not check.
 
+With `xs:redefine`, a type that extends or restricts itself is based on the
+original. The original of a complex type becomes a type of its own, such as
+`TOriginal`, or another name when that one is taken:
+
+```ts
+export interface T extends TOriginal {
+  /** @xmlAttribute */
+  readonly added?: string;
+}
+```
+
+Everything else that refers to `T` has the redefined one. With `roundTrip`,
+`generateXsd` writes ordinary components without `xs:redefine`, and the original
+as an abstract type, so that no `xsi:type` can name it.
+
 Namespaces follow the schema: qualified and unqualified local elements
 (`elementFormDefault`, `form`) and references to elements from imported
 schemas each get their own namespace, so documents mixing namespaces parse.

@@ -131,7 +131,10 @@ export async function loadSchemaSet(
   const documents: SchemaDocument[] = [];
   const diagnostics: SchemaDiagnostic[] = [];
   const chameleons = new WeakSet<SchemaDocument>();
-  const loaded = new Set<string>();
+  /** The documents by location; `undefined` for one that cannot be loaded. */
+  const loaded = new Map<string, SchemaDocument | undefined>();
+  /** What each document includes, redefines or overrides. */
+  const included = new Map<SchemaDocument, SchemaDocument[]>();
   const elements = new Map<string, SchemaComponent<Extract<SchemaContent, { kind: "element" }>>>();
   const types = new Map<
     string,
@@ -172,10 +175,23 @@ export async function loadSchemaSet(
     return namespace === undefined ? undefined : clarkName(namespace, local);
   };
 
+  /** A document and those that it includes, redefines or overrides, directly or not. */
+  const withIncluded = (document: SchemaDocument | undefined): ReadonlySet<SchemaDocument> => {
+    const found = new Set<SchemaDocument>(document === undefined ? [] : [document]);
+    for (const next of found) {
+      for (const inner of included.get(next) ?? []) {
+        found.add(inner);
+      }
+    }
+    return found;
+  };
+
   const register = (
     item: SchemaContent | Overridable,
     document: SchemaDocument,
     replace: boolean,
+    /** For a redefinition: the documents of the schema that it redefines. */
+    redefined?: { readonly location: string; readonly documents: ReadonlySet<SchemaDocument> },
   ): void => {
     if (!("name" in item) || item.name === undefined) {
       return;
@@ -186,7 +202,29 @@ export async function loadSchemaSet(
         warn(document, `Duplicate ${label} "${key}"`);
         return;
       }
-      map.set(key, { key, node, document });
+      if (redefined === undefined) {
+        map.set(key, { key, node, document });
+        return;
+      }
+      const previous = map.get(key);
+      let original = previous;
+      while (original !== undefined && !redefined.documents.has(original.document)) {
+        original = original.redefines;
+      }
+      if (original === undefined) {
+        warn(document, `Redefined ${label} "${key}" is not in "${redefined.location}"`);
+      } else if (previous !== undefined && previous !== original) {
+        warn(
+          document,
+          `The ${label} "${key}" is redefined here and in "${previous.document.location}", which do not build on each other: only the one here is used`,
+        );
+      }
+      map.set(key, {
+        key,
+        node,
+        document,
+        ...(original === undefined ? {} : { redefines: original }),
+      });
     };
     switch (item.kind) {
       case "element":
@@ -210,16 +248,22 @@ export async function loadSchemaSet(
     }
   };
 
+  const include = (document: SchemaDocument, other: SchemaDocument | undefined): void => {
+    if (other !== undefined) {
+      included.set(document, [...(included.get(document) ?? []), other]);
+    }
+  };
+
   const visit = async (
     resolved: string,
     from: SchemaDocument | undefined,
     chameleonNamespace: string | undefined,
-  ): Promise<boolean> => {
+  ): Promise<SchemaDocument | undefined> => {
     const id = `${resolved}\n${chameleonNamespace ?? ""}`;
     if (loaded.has(id)) {
-      return true;
+      return loaded.get(id);
     }
-    loaded.add(id);
+    loaded.set(id, undefined);
     let document: SchemaDocument;
     try {
       const schema = parseSchema(await options.load(resolved), options.adapter);
@@ -235,8 +279,9 @@ export async function loadSchemaSet(
         throw new Error(message, { cause: error });
       }
       warn(from, message);
-      return false;
+      return undefined;
     }
+    loaded.set(id, document);
     if (document.schema.targetNamespace === undefined && chameleonNamespace !== undefined) {
       chameleons.add(document);
     }
@@ -244,10 +289,13 @@ export async function loadSchemaSet(
     for (const item of document.schema.content) {
       switch (item.kind) {
         case "include":
-          await visit(
-            resolveLocation(item.schemaLocation, resolved),
+          include(
             document,
-            document.targetNamespace,
+            await visit(
+              resolveLocation(item.schemaLocation, resolved),
+              document,
+              document.targetNamespace,
+            ),
           );
           break;
         case "import":
@@ -258,21 +306,24 @@ export async function loadSchemaSet(
           }
           break;
         case "redefine":
-        case "override":
-          await visit(
-            resolveLocation(item.schemaLocation, resolved),
-            document,
-            document.targetNamespace,
-          );
+        case "override": {
+          const base = resolveLocation(item.schemaLocation, resolved);
+          const other = await visit(base, document, document.targetNamespace);
+          include(document, other);
+          const redefined =
+            item.kind === "redefine"
+              ? { location: base, documents: withIncluded(other) }
+              : undefined;
           for (const replacement of item.content) {
-            register(replacement, document, true);
+            register(replacement, document, true, redefined);
           }
           break;
+        }
         default:
           register(item, document, false);
       }
     }
-    return true;
+    return document;
   };
 
   await visit(location, undefined, undefined);

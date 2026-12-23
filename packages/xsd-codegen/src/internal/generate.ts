@@ -5,8 +5,14 @@ import { elementContent } from "./generate/complex.js";
 import { ensureAnonymous, ensureElement, ensureType } from "./generate/declarations.js";
 import { addAttributeGroups, addHolders } from "./generate/holders.js";
 import { settleInherited } from "./generate/inherited.js";
+import { separateOriginals } from "./generate/originals.js";
 import { print } from "./generate/print.js";
-import { GeneratorState } from "./generate/state.js";
+import { GeneratorState, UNNAMED } from "./generate/state.js";
+
+/** The names that a run gave. */
+interface Named {
+  readonly names: ReadonlySet<string>;
+}
 
 /** Builds every declaration, in document order, and prints the module. */
 function run(state: GeneratorState): string {
@@ -21,7 +27,11 @@ function run(state: GeneratorState): string {
       ) {
         ensureElement(state, key);
       }
-    } else {
+    } else if (
+      node.kind === "complexType" ||
+      state.roundTrip ||
+      !state.separated.originals.has(key)
+    ) {
       ensureType(state, key);
     }
   }
@@ -48,22 +58,34 @@ function run(state: GeneratorState): string {
  * @returns The module's code, and warnings.
  */
 export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): CodegenResult {
-  const state = new GeneratorState(
-    set,
-    options.style ?? "interface",
-    options.roundTrip ?? false,
-    options.jsonSchema ?? true,
-    new Map(Object.entries(options.kindPrefixes ?? {})),
-    new Map(Object.entries(options.kindNames ?? {})),
-    (self) => ({
-      type: (key) => ensureType(self, key),
-      element: (key) => ensureElement(self, key),
-      anonymous: (node, hint, context) => ensureAnonymous(self, node, hint, context),
-      elementContent: (node, context) => elementContent(self, node, context),
-    }),
-  );
-  const code = run(state);
-  return { code, diagnostics: state.diagnostics };
+  const { set: separated, ...originals } = separateOriginals(set);
+  const attempt = (othersNames: ReadonlySet<string> | undefined): CodegenResult & Named => {
+    const state = new GeneratorState(
+      separated,
+      options.style ?? "interface",
+      options.roundTrip ?? false,
+      options.jsonSchema ?? true,
+      new Map(Object.entries(options.kindPrefixes ?? {})),
+      new Map(Object.entries(options.kindNames ?? {})),
+      (self) => ({
+        type: (key) => ensureType(self, key),
+        element: (key) => ensureElement(self, key),
+        anonymous: (node, hint, context) => ensureAnonymous(self, node, hint, context),
+        elementContent: (node, context) => elementContent(self, node, context),
+      }),
+      originals,
+      othersNames,
+    );
+    return { code: run(state), diagnostics: state.diagnostics, names: state.names };
+  };
+  // The originals of xs:redefine are named last. Inline types get their names
+  // while generating, so it takes a first run to know all of the others.
+  const others =
+    originals.originals.size === 0
+      ? new Set<string>()
+      : new Set([...attempt(undefined).names].filter((name) => !name.includes(UNNAMED)));
+  const { code, diagnostics } = attempt(others);
+  return { code, diagnostics };
 }
 
 /**

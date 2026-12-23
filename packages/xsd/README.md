@@ -114,7 +114,11 @@ set.diagnostics; // [{ severity: "warning", location, message }, …]
   paths or URLs. Each document is loaded once.
 - A chameleon include (a schema without a target namespace) takes the
   including schema's namespace.
-- Components in `redefine` and `override` replace the ones they redefine.
+- Components in `redefine` and `override` replace the ones they redefine. One
+  from `redefine` has the component it replaces in `redefines`, since it can
+  refer to it by its own name. A redefinition of what is not in the redefined
+  schema is reported, and so are two of the same component that do not build on
+  each other: only the last one is used.
 - Documents other than the entry that cannot be loaded or parsed are reported
   as warnings, and loading continues. An import without `schemaLocation` is
   reported unless it is the XSD or `xml` namespace.

@@ -13,6 +13,7 @@ import {
 
 import type { CodegenDiagnostic, CodegenStyle } from "../../types.js";
 import type { SimpleInfo } from "../simple.js";
+import type { SeparatedSet } from "./originals.js";
 import { pascalCase } from "../text.js";
 import {
   ANY_TYPE,
@@ -45,6 +46,9 @@ export interface Resolver {
     context: Context,
   ): { readonly extends?: string; readonly props: Prop[]; readonly source?: Source };
 }
+
+/** In the names of originals while other names are not known; no identifier has it. */
+export const UNNAMED = "?";
 
 /** What one run of the generator knows so far: the schema set, options, names and declarations. */
 export class GeneratorState {
@@ -118,6 +122,13 @@ export class GeneratorState {
     /** Kinds of elements, by Clark name; they win over the prefixes. */
     readonly kindNames: ReadonlyMap<string, string>,
     resolver: (state: GeneratorState) => Resolver,
+    /** The originals of `xs:redefine`, which have a name of their own in `set`. */
+    readonly separated: Omit<SeparatedSet, "set">,
+    /**
+     * Names that the originals leave to others. `undefined` when these are not
+     * known yet: the originals then have names that no declaration can have.
+     */
+    othersNames: ReadonlySet<string> | undefined,
   ) {
     let index = 0;
     for (const document of set.documents) {
@@ -136,14 +147,25 @@ export class GeneratorState {
       }
     }
     for (const { key } of set.types.values()) {
-      this.typeNames.set(key, this.reserve(pascalCase(splitClarkName(key).local), "Type"));
+      if (!separated.originals.has(key)) {
+        this.typeNames.set(key, this.reserve(pascalCase(splitClarkName(key).local), "Type"));
+      }
+    }
+    for (const key of separated.originals) {
+      const name = pascalCase(splitClarkName(key).local);
+      this.typeNames.set(
+        key,
+        othersNames === undefined ? `${name}${UNNAMED}` : this.reserve(name, "Type", othersNames),
+      );
     }
     this.resolve = resolver(this);
   }
 
-  reserve(base: string, suffix: string): string {
-    let name = this.names.has(base) ? `${base}${suffix}` : base;
-    for (let n = 2; this.names.has(name); n++) {
+  /** A free name, which is also none of the names to `avoid`. */
+  reserve(base: string, suffix: string, avoid: ReadonlySet<string> = new Set()): string {
+    const isTaken = (name: string): boolean => this.names.has(name) || avoid.has(name);
+    let name = isTaken(base) ? `${base}${suffix}` : base;
+    for (let n = 2; isTaken(name); n++) {
       name = `${base}${suffix}${n}`;
     }
     this.names.add(name);
@@ -160,7 +182,7 @@ export class GeneratorState {
   }
 
   orderOf(node: object): number {
-    return this.order.get(node) ?? Number.MAX_SAFE_INTEGER;
+    return this.order.get(this.separated.sources.get(node) ?? node) ?? Number.MAX_SAFE_INTEGER;
   }
 
   prefixFor(namespace: string, document: SchemaDocument): string {

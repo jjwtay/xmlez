@@ -43,6 +43,8 @@ export interface SchemaComponent<T> {
   readonly key: string;
   readonly node: T;
   readonly document: SchemaDocument;
+  /** The component that this one replaces, when it comes from `xs:redefine`. */
+  readonly redefines?: SchemaComponent<T>;
 }
 
 /**
