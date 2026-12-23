@@ -18,6 +18,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { generateTypesFromXsd } from "@xmlez/xsd-codegen";
 
+import { canonicalDocument } from "./canonical.js";
 import { STRICT_OPTIONS, createTestProject, type LoadedModule } from "./helpers.js";
 
 /** The OGC KML 2.2 schema, shared with the xsd package's tests. */
@@ -59,131 +60,6 @@ const INVALID: Readonly<Record<string, { readonly path: string; readonly reason:
       "expected at most one of <Document>, <Folder>, <Placemark>, <NetworkLink>, <GroundOverlay>, <ScreenOverlay>, <PhotoOverlay>, found 2",
   },
 };
-
-type Scope = Readonly<Record<string, string>>;
-
-/** An element without what does not matter: prefixes, attribute order, formatting. */
-interface Canonical {
-  /** In Clark notation: `{namespace}local`. */
-  readonly name: string;
-  readonly attributes: Readonly<Record<string, string>>;
-  readonly content: readonly (Canonical | string)[];
-}
-
-function clarkName(name: string, scope: Scope, isAttribute: boolean): string {
-  const colon = name.indexOf(":");
-  const prefix = colon === -1 ? "" : name.slice(0, colon);
-  // An attribute without a prefix is in no namespace.
-  const namespace = isAttribute && prefix === "" ? undefined : scope[prefix];
-  const local = name.slice(colon + 1);
-  return namespace === undefined || namespace === "" ? local : `{${namespace}}${local}`;
-}
-
-const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-
-/**
- * A value as it is written back: `1` and `0` are the booleans `true` and
- * `false`, and a number is written without an exponent. Other text is kept,
- * with its whitespace collapsed (coordinates are often spread over lines).
- */
-function canonicalText(text: string): string {
-  const collapsed = text.trim().replaceAll(/\s+/g, " ");
-  if (collapsed === "true") {
-    return "1";
-  }
-  if (collapsed === "false") {
-    return "0";
-  }
-  return NUMBER.test(collapsed) ? String(Number(collapsed)) : collapsed;
-}
-
-/** Namespace declarations are resolved, comments are gone (the adapter drops them), and whitespace between elements is dropped. */
-function canonical(
-  element: XmlElement,
-  unordered: readonly string[],
-  parent: Scope = {},
-): Canonical {
-  const scope: Record<string, string> = { ...parent };
-  const entries = Object.entries(getAttributes(element));
-  for (const [name, value] of entries) {
-    if (name === "xmlns") {
-      scope[""] = value;
-    } else if (name.startsWith("xmlns:")) {
-      scope[name.slice("xmlns:".length)] = value;
-    }
-  }
-  const attributes: Record<string, string> = {};
-  for (const [name, value] of entries.toSorted(([a], [b]) => a.localeCompare(b))) {
-    if (name !== "xmlns" && !name.startsWith("xmlns:")) {
-      attributes[clarkName(name, scope, true)] = value;
-    }
-  }
-  const children = getChildren(element);
-  const hasElements = children.some((child) => !isXmlText(child));
-  const content: (Canonical | string)[] = [];
-  for (const child of children) {
-    if (!isXmlText(child)) {
-      content.push(canonical(child, unordered, scope));
-    } else if (child["#text"].trim() !== "") {
-      content.push(hasElements ? child["#text"] : canonicalText(child["#text"]));
-    }
-  }
-  const name = clarkName(getTagName(element), scope, false);
-  const local = name.slice(name.indexOf("}") + 1);
-  return {
-    name,
-    attributes,
-    content: unordered.includes(local)
-      ? content.toSorted((a, b) => nameOf(a).localeCompare(nameOf(b)))
-      : content,
-  };
-}
-
-function nameOf(node: Canonical | string): string {
-  return typeof node === "string" ? "" : node.name;
-}
-
-function canonicalDocument(xml: string, unordered: readonly string[] = []): Canonical {
-  return canonical(adapter.parse(xml)[0], unordered);
-}
-
-describe("canonical form", () => {
-  it("ignores prefixes, attribute order, formatting and comments", () => {
-    expect(
-      canonicalDocument(`<k:a xmlns:k="urn:k" y="2" x="1">
-        <!-- note -->
-        <k:b>  one
-          two </k:b>
-      </k:a>`),
-    ).toEqual(canonicalDocument(`<a xmlns="urn:k" x="1" y="2"><b>one two</b></a>`));
-  });
-
-  it("reads booleans and numbers as values", () => {
-    expect(canonicalDocument("<a><b>1</b><c>2.5e-3</c><d>1.50</d></a>")).toEqual(
-      canonicalDocument("<a><b>true</b><c>0.0025</c><d>1.5</d></a>"),
-    );
-  });
-
-  it("tells apart names, namespaces, attributes, text and order", () => {
-    const base = canonicalDocument(`<a xmlns="urn:k" x="1"><b>t</b><c/></a>`);
-    for (const other of [
-      `<z xmlns="urn:k" x="1"><b>t</b><c/></z>`,
-      `<a xmlns="urn:other" x="1"><b>t</b><c/></a>`,
-      `<a xmlns="urn:k" x="2"><b>t</b><c/></a>`,
-      `<a xmlns="urn:k" x="1"><b>u</b><c/></a>`,
-      `<a xmlns="urn:k" x="1"><c/><b>t</b></a>`,
-      `<a xmlns="urn:k" x="1"><b>t</b></a>`,
-    ]) {
-      expect(canonicalDocument(other)).not.toEqual(base);
-    }
-  });
-
-  it("compares the children of listed elements by name", () => {
-    expect(canonicalDocument("<a><c/><b>1</b></a>", ["a"])).toEqual(
-      canonicalDocument("<a><b>1</b><c/></a>", ["a"]),
-    );
-  });
-});
 
 /** An element with an unknown element, attribute or text. */
 const ADDITIONS: readonly ((element: XmlElement) => XmlElement)[] = [
@@ -313,8 +189,8 @@ describe("KML files from other projects", () => {
       const xml = await readFile(new URL(name, FILES_URL), "utf8");
       const kml = kmlModule.fn("parseKml")(xml, adapter);
       const written = String(kmlModule.fn("buildKml")(kml, adapter));
-      const unordered = OUT_OF_ORDER[name] ?? [];
-      expect(canonicalDocument(written, unordered)).toEqual(canonicalDocument(xml, unordered));
+      const options = { unordered: OUT_OF_ORDER[name] ?? [] };
+      expect(canonicalDocument(written, options)).toEqual(canonicalDocument(xml, options));
     });
 
     it("reads what it wrote as the same value", async () => {
