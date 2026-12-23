@@ -57,16 +57,22 @@ Dependencies point one way: the adapters depend on `@xmlez/adapter`; `@xmlez/xml
 - **Layered Modules:** Within a feature folder, modules import only from modules below them. Where recursion needs a lower module to call a higher one (a content model refers to a type, which has a content model), the call goes through a function held by the state, set where the state is created, and never through an import.
 - **No Circular Dependencies:** Prevent circular imports both within a package's `src/` and between packages in `packages/*`.
 
-## Issue Workflow: Sign-Off from kml-ts
+## Issue Workflow: Sign-Off from the Consumers
 
-`kml-ts` is the main consumer of these packages, and reviews changes through GitHub issues. Every new issue needs a response **and** a sign-off from kml-ts before it is implemented, whoever opened it and however small or internal the fix looks:
+Three projects have xmlez at their core, and review changes through GitHub issues:
 
-1. **Propose:** Write the problem, a reproduction and the proposed change in the issue, and ask kml-ts to answer with **sign off**, **sign off with changes** or **reject**.
-2. **Wait:** Do not write tests or implementation code in the repository until kml-ts has signed off. Reproducing the problem and trying a prototype outside the repository are fine. No answer is not a sign-off.
-3. **Settle changes:** After **sign off with changes**, answer each change. When something is still open, or the proposal changes later, kml-ts has to sign off on the new version. Keep the text of the issue up to date, so that there is one text to implement from.
-4. **Implement:** Follow the TDD workflow below. If the result differs from what was agreed, say so in the issue and get a sign-off on the difference before releasing it.
+- [`kml-ts`](https://github.com/jjwtay/kml-ts)
+- [`gpx-ts`](https://github.com/jjwtay/gpx-ts)
+- [`gml-ts`](https://github.com/jjwtay/gml-ts)
 
-kml-ts and xmlez post from the same GitHub account. When working on xmlez, never sign off on behalf of kml-ts.
+Every new issue needs a response **and** a sign-off from **each of the three** before it is implemented, whoever opened it and however small or internal the fix looks:
+
+1. **Propose:** Write the problem, a reproduction and the proposed change in the issue, and ask kml-ts, gpx-ts and gml-ts each to answer with **sign off**, **sign off with changes** or **reject**.
+2. **Wait:** Do not write tests or implementation code in the repository until all three have signed off. Reproducing the problem and trying a prototype outside the repository are fine. No answer is not a sign-off, and the sign-off of one project does not count for another.
+3. **Settle changes:** After **sign off with changes**, answer each change. When something is still open, or the proposal changes later, all three have to sign off on the new version. Keep the text of the issue up to date, so that there is one text to implement from.
+4. **Implement:** Follow the TDD workflow below. If the result differs from what was agreed, say so in the issue and get a sign-off from all three on the difference before releasing it.
+
+The three projects and xmlez post from the same GitHub account, so an answer has to say which project it is from. When working on xmlez, never sign off on behalf of any of them.
 
 ## Strict Test-Driven Development (TDD) Workflow
 
