@@ -6,10 +6,12 @@ export type {
   XmlAttributes,
   XmlDocument,
   XmlElement,
+  XmlNames,
   XmlNode,
   XmlReadOptions,
   XmlReadReport,
   XmlReadReportReason,
+  XmlReplacement,
   XmlText,
   XmlWriteOptions,
 } from "./types.js";
@@ -25,6 +27,7 @@ export {
   isXmlText,
 } from "./internal/nodes.js";
 export { escapeXmlAttribute, escapeXmlText, serializeXml } from "./internal/serialize.js";
+export { replaceElements } from "./internal/replace.js";
 export { XmlDataError, XmlParseError } from "./internal/errors.js";
 export {
   conformanceCases,

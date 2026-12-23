@@ -54,6 +54,27 @@ export interface XmlAdapter {
   serialize(document: XmlDocument): string;
 }
 
+/** Names in the namespaces that the document declares, as given to an {@link XmlReplacement}. */
+export interface XmlNames {
+  /**
+   * The name of the element, or of one inside of it: `{namespace-uri}name`, or
+   * the name as written when it has no namespace or its prefix is not declared.
+   */
+  readonly nameOf: (element: XmlElement) => string;
+  /**
+   * The attributes of the element, or of one inside of it, by their names in
+   * the same form. One without a prefix has no namespace. Namespace
+   * declarations are left out.
+   */
+  readonly attributesOf: (element: XmlElement) => Readonly<Record<string, string>>;
+}
+
+/**
+ * Gives the element to read in the place of another, or `undefined` to leave it
+ * as it is. See {@link replaceElements}.
+ */
+export type XmlReplacement = (element: XmlElement, names: XmlNames) => XmlElement | undefined;
+
 /**
  * How a generated parse function reads a document that differs from its
  * schema. Every option is optional, and without it the document is read

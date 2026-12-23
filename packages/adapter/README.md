@@ -156,6 +156,74 @@ getChildren(note).filter(isXmlText); // [{ "#text": "Hello & welcome" }]
 `escapeXmlText` and `escapeXmlAttribute` are also exported for adapters that
 build XML strings themselves.
 
+## Replacing elements
+
+Some documents have known content in elements that the types do not have: a
+vendor's own wrapper around an element, or an element with another name in an
+older version. A generated parser leaves such an element out, with all that is
+in it. `replaceElements` changes the document before it is read:
+
+```xml
+<order xmlns:v="urn:vendor">
+  <v:bundledItem v:id="a">
+    <v:origin>https://example.com/catalog</v:origin>
+    <item><name>Pen</name></item>
+  </v:bundledItem>
+</order>
+```
+
+```ts
+import {
+  type XmlAdapter,
+  createElement,
+  getAttributes,
+  getChildren,
+  isXmlText,
+  replaceElements,
+} from "@xmlez/adapter";
+import { fastXmlParserAdapter as adapter } from "@xmlez/adapter-fast-xml-parser";
+
+const lenient: XmlAdapter = {
+  parse: (xml) =>
+    replaceElements(adapter.parse(xml), {
+      "{urn:vendor}bundledItem": (element, { nameOf, attributesOf }) => {
+        const item = getChildren(element).find(
+          (child) => !isXmlText(child) && nameOf(child) === "item",
+        );
+        if (item === undefined || isXmlText(item)) {
+          return undefined; // leave it as it is
+        }
+        const id = attributesOf(element)["{urn:vendor}id"] ?? "";
+        return createElement("item", { ...getAttributes(item), id }, getChildren(item));
+      },
+    }),
+  serialize: (document) => adapter.serialize(document),
+};
+
+parseOrder(xml, lenient); // reads <item id="a"><name>Pen</name></item>
+```
+
+- **Names** are `{namespace-uri}name`, whatever prefix the document has, or
+  `name` for an element without a namespace. `nameOf` and `attributesOf` give
+  the names of the element, and of all that is in it, in the same form. The read
+  option `namespaceAliases` does not apply here: an element that can have two
+  namespaces needs two entries.
+- **Order:** innermost elements first, and a replacement is not looked at again.
+  So a function gets an element whose content is replaced already.
+- **Raw content is replaced too.** Every element with the name is, also in what
+  the types keep as it is with `@xmlAny`.
+- **Paths** in errors and [reports](../xml-docs#reports) are those of the
+  replacement: `/order/item[0]`.
+- **What the types do not have is reported.** When a function keeps something in
+  the replacement that has no place there, such as `<v:origin>` above,
+  `onReport` gives `unknownElement` with its path. The function needs no way to
+  report by itself.
+- **Prefixes:** a replacement gets the namespace declarations of the element that
+  it replaces, unless it has its own for the prefix. Those of elements between
+  the two are for the function to copy.
+
+It is for reading only: a build function writes the elements of the types.
+
 ## Writing an adapter
 
 `conformanceCases` describes the required behavior as data. Run it in your

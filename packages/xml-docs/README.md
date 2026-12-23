@@ -276,7 +276,9 @@ for example with the `default` of a `switch`.
   be rejected after some of them. An error that the function throws stops the
   parser.
 
-`onReport` does not change what is read, and does not keep the content.
+`onReport` does not change what is read, and does not keep the content. To read
+an element that the types do not have as one that they do have, see
+[Replacing elements](../adapter#replacing-elements).
 
 ### Documents with errors
 
