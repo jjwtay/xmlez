@@ -1,4 +1,4 @@
-/** Generated readers of object types that leave an empty element out, for the `emptyScalars` read option. */
+/** Generated readers that leave an element out: the `emptyScalars` and `unknownMembers` read options. */
 
 import type { TypeModel, ValueType } from "../model.js";
 import type { EmitContext } from "./context.js";
@@ -24,7 +24,9 @@ function needsText(type: TypeModel | undefined): type is TypeModel {
 
 /** Whether {@link optionalElementReader} can read an element of the type as `undefined`. */
 export function mayBeAbsent(type: ValueType, context: EmitContext): boolean {
-  return type.kind === "object" ? needsText(context.types.get(type.name)) : rejectsBlank(type);
+  return type.kind === "object"
+    ? needsText(context.types.get(type.name)) || context.openTypes.has(type.name)
+    : rejectsBlank(type);
 }
 
 /**
@@ -33,7 +35,8 @@ export function mayBeAbsent(type: ValueType, context: EmitContext): boolean {
  * fails there, with the path of the element.
  */
 export function optionalElementReader(type: ValueType, context: EmitContext): string {
-  const reader = elementReader(type);
+  const isOpen = type.kind === "object" && context.openTypes.has(type.name);
+  const reader = isOpen ? `unlessUnknownMember(${elementReader(type)})` : elementReader(type);
   const model = type.kind === "object" ? context.types.get(type.name) : undefined;
   if (!needsText(model)) {
     return reader;
@@ -42,4 +45,12 @@ export function optionalElementReader(type: ValueType, context: EmitContext): st
     ? '"any"'
     : namesOf(declaredAttributes(model), context);
   return `unlessEmpty(${reader}, ${attributes})`;
+}
+
+/** A reader for an element that has to be there. When it can be left out, so can its parent. */
+export function neededElementReader(type: ValueType, context: EmitContext): string {
+  const reader = elementReader(type);
+  return type.kind === "object" && context.openTypes.has(type.name)
+    ? `orUnknownMember(${reader})`
+    : reader;
 }

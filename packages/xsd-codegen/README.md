@@ -132,6 +132,8 @@ xsd-codegen [options] <schema>
       --nil-attributes <drop|keep>
                          Whether an element with xsi:nil keeps its attributes,
                          in a type of its own in place of null (default: drop)
+      --open-groups      Tag required references to abstract elements, so that
+                         the parser can leave out members it does not know
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -295,6 +297,7 @@ the output is unchanged.
 | `group` and `attributeGroup` references                     | their contents, inline                                                                                                                                                                                |
 | reference to a substitution group head                      | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`                                                                                                                              |
 | reference to an abstract head with one member               | that member, as an ordinary element: `altitudeMode?: AltitudeModeEnumType`                                                                                                                            |
+| required reference to an abstract head                      | with `openGroups`, `@xmlOpenGroup` on the property. See [open groups](#open-groups)                                                                                                                   |
 | local element of a type that others derive from             | a union for `xsi:type`, e.g. `(BookDefault \| EbookTyped)[]`                                                                                                                                          |
 | `simpleContent`                                             | a `value` property (`@xmlText`) beside the attributes                                                                                                                                                 |
 | `any` / `anyAttribute`                                      | `content: XmlNode[]` (`@xmlAny`) / `otherAttributes` (`@xmlAnyAttribute`)                                                                                                                             |
@@ -494,6 +497,26 @@ too. An element whose type has no attributes stays `T | null`.
 - **A type with a property named `nil`** stays `T | null`, since the property
   could not tell the two apart. Its attributes are lost, and there is a
   [warning](#diagnostics).
+
+### Open groups
+
+A required reference to an abstract element is a place for the elements of other
+schemas. The generated types know the members of the schemas that were loaded,
+and a parser rejects a document with another one. With `openGroups: true`, or
+`--open-groups`, such a property gets a tag:
+
+```ts
+export interface FeatureExtension {
+  /** @xmlOpenGroup */
+  readonly abstractExtension: EventExtension | OtherExtension;
+}
+```
+
+A program can then read such documents with the read option
+[`unknownMembers: "leaveOut"`](../xml-docs#unknown-members), which leaves out the
+element with the unknown member. The types are the same with and without the
+option, and so is what a parser does by default. References that are optional or
+repeated get no tag, since an unknown member is left out there already.
 
 ### Wildcards
 

@@ -59,6 +59,16 @@ export interface CodegenOptions {
    * @defaultValue `"drop"`
    */
   readonly nilAttributes?: "drop" | "keep";
+  /**
+   * Write `@xmlOpenGroup` on a property that is a required reference to an
+   * abstract substitution group head, to which other schemas can add members.
+   * The types stay the same. A parser generated from them can then leave out an
+   * element with a member that it does not know, with the read option
+   * `unknownMembers: "leaveOut"`.
+   *
+   * @defaultValue `false`
+   */
+  readonly openGroups?: boolean;
 }
 
 /** A schema construct the generated types cannot represent exactly. */

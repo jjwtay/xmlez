@@ -2,6 +2,7 @@
 
 import type { Helper } from "./context.js";
 import { DECLARATION_HELPERS } from "./declaration-helpers.js";
+import { OPEN_GROUP_HELPERS } from "./open-group-helpers.js";
 import { PREFIX_HELPERS } from "./prefix-helpers.js";
 import { RECOVERY_HELPERS } from "./recovery-helpers.js";
 import { REPORT_HELPERS } from "./report-helpers.js";
@@ -931,6 +932,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   },
   ...REPORT_HELPERS,
   ...RECOVERY_HELPERS,
+  ...OPEN_GROUP_HELPERS,
   ...PREFIX_HELPERS,
   ...DECLARATION_HELPERS,
 ];

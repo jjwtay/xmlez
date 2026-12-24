@@ -14,6 +14,8 @@ export interface EmitContext {
    * `settle`: there are any, and namespaces whose prefixes they can clash with.
    */
   readonly marks: boolean;
+  /** The types that can be left out for an unknown member: see `open-groups.ts`. */
+  readonly openTypes: ReadonlySet<string>;
 }
 
 /** A piece of code that a generated module contains when it is referenced. */

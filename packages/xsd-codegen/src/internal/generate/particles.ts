@@ -173,6 +173,7 @@ function elementParticle(
   const members = [key, ...(state.set.substitutionGroups.get(key) ?? [])].filter(
     (member) => state.set.elements.get(member)?.node.abstract !== true,
   );
+  const openGroup = state.openGroups && global.node.abstract === true;
   const [only] = members;
   if (only === undefined) {
     return;
@@ -203,6 +204,7 @@ function elementParticle(
             elementValueType(state, single.node, globalContext, pascalCase(local)),
           )),
       ...shape,
+      openGroup,
       nillable: single.node.nillable === true,
       occurs,
       defaultValue: single.node.default,
@@ -217,6 +219,7 @@ function elementParticle(
     type: "",
     members: members.map((member) => globalMember(state, member)),
     ...shape,
+    openGroup,
     occurs,
     doc,
   };

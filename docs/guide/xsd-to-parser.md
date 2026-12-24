@@ -208,6 +208,11 @@ A nillable element is `T | null`, so the attributes of an element with
 `xsi:nil="true"` are lost. Pass `--nil-attributes keep` to keep them; see
 [attributes of nil elements](/packages/xsd-codegen#attributes-of-nil-elements).
 
+A document can have an extension of a vendor whose schema you do not have. Where
+the schema requires one, the parser rejects the document. Pass `--open-groups`,
+and the read option `unknownMembers: "leaveOut"` leaves such an extension out; see
+[open groups](/packages/xsd-codegen#open-groups).
+
 See [how XSD maps to TypeScript](/packages/xsd-codegen#how-xsd-maps-to-typescript)
 for substitution groups, `xsi:type`, nillable elements, mixed content, wildcards and the rest.
 

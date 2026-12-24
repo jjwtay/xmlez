@@ -1,9 +1,15 @@
 /** Emits a type's reader function. */
 
-import type { FieldModel, TypeModel } from "../model.js";
+import { type FieldModel, type TypeModel, elementNamesOf } from "../model.js";
 import { defaultOf } from "./defaults.js";
-import { declaredAttributes, mayBeAbsent, optionalElementReader } from "./empty.js";
+import {
+  declaredAttributes,
+  mayBeAbsent,
+  neededElementReader,
+  optionalElementReader,
+} from "./empty.js";
 import { emitReaders } from "./members.js";
+import { isOpen, openMember, takesAlong } from "./open-groups.js";
 import { uses } from "./usage.js";
 import { key, nameKey, nameOf, namesOf, readName, writeName } from "./names.js";
 import { blankAwareReader, elementReader, rejectsBlank, scalarReader } from "./scalars.js";
@@ -27,7 +33,7 @@ function parameters(body: string): string {
  * can be left out unless the field requires exactly one.
  */
 function memberReaders(
-  field: FieldModel & { readonly repeated: boolean },
+  field: FieldModel & { readonly kind: "typed" | "choice" },
   members: readonly { readonly typeName: string }[],
   context: EmitContext,
 ): {
@@ -43,10 +49,11 @@ function memberReaders(
     reader: (name) =>
       canLeaveOut
         ? optionalElementReader({ kind: "object", name }, context)
-        : elementReader({ kind: "object", name }),
+        : neededElementReader({ kind: "object", name }, context),
     union: [
       ...members.map((member) => context.typeRef(member.typeName)),
       ...(absent ? ["undefined"] : []),
+      ...(takesAlong(field, context.openTypes) ? ["UnknownMemberError"] : []),
     ].join(" | "),
     mayBeAbsent: absent,
   };
@@ -67,15 +74,24 @@ function nilAware(
   return field.nillable ? `nillable(${read})` : read;
 }
 
+/** The names of the elements that a field reads. */
+function elementsOf(field: FieldModel): readonly string[] {
+  return elementNamesOf(field).map(({ namespace, local }) => readName(namespace, local));
+}
+
 /** A single value that has to be there, or else its `@default` when errors are reported. */
 function requiredField(
   field: FieldModel,
   single: string,
   place: string,
   context: EmitContext,
+  open?: { readonly members: readonly string[]; readonly consumed: readonly string[] },
 ): string {
   const path = place === "" ? "path" : `path + ${JSON.stringify(place)}`;
-  const read = `required(${single}, ${path})`;
+  const read =
+    open === undefined
+      ? `required(${single}, ${path})`
+      : openMember(single, path, open.members, open.consumed, context);
   const value = defaultOf(field);
   return value === undefined || (field.kind !== "attribute" && field.kind !== "element")
     ? read
@@ -89,19 +105,13 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
   /** Reads the attributes that are kept. */
   const kept: string[] = [];
   const lines: string[] = [];
+  /** Leaves the type out for an unknown member, after everything in it is read. */
+  const unknown: string[] = [];
   const entries: string[] = [];
-  const consumed = type.fields.flatMap((field) => {
-    switch (field.kind) {
-      case "element":
-      case "list":
-      case "typed":
-        return [readName(field.namespace, field.xmlName)];
-      case "choice":
-        return field.members.map((member) => readName(member.namespace, member.xmlName));
-      default:
-        return [];
-    }
-  });
+  const consumed = type.fields.flatMap(elementsOf);
+  /** For the readers of a property with `@xmlOpenGroup`. */
+  const openIn = (field: FieldModel) =>
+    isOpen(type, field) ? { members: elementsOf(field), consumed } : undefined;
   const attributes = declaredAttributes(type);
   const qualifiedAttributes = type.fields.some(
     (field) => field.kind === "attribute" && field.namespace !== undefined,
@@ -161,7 +171,13 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         } else {
           expression = `one(children, path, ${name}, ${reader}, ${last})`;
           if (!field.optional) {
-            expression = requiredField(field, expression, `/${field.xmlName}`, context);
+            expression = requiredField(
+              field,
+              expression,
+              `/${field.xmlName}`,
+              context,
+              openIn(field),
+            );
           }
         }
         break;
@@ -208,10 +224,15 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         const read =
           field.optional || field.repeated
             ? optionalElementReader(field.type, context)
-            : elementReader(field.type);
+            : neededElementReader(field.type, context);
         const absent = (field.optional || field.repeated) && mayBeAbsent(field.type, context);
         const own = field.type.kind === "object" ? context.typeRef(field.type.name) : "";
-        const reader = nilAware(field, read, absent ? `${own} | undefined` : own, context);
+        const union = [
+          own,
+          ...(absent ? ["undefined"] : []),
+          ...(takesAlong(field, context.openTypes) ? ["UnknownMemberError"] : []),
+        ].join(" | ");
+        const reader = nilAware(field, read, union, context);
         if (field.repeated) {
           expression = `many(children, path, ${name}, ${reader}, options)`;
           if (mayBeAbsent(field.type, context)) {
@@ -221,7 +242,13 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         } else {
           expression = `one(children, path, ${name}, ${reader}, ${last})`;
           if (!field.optional) {
-            expression = requiredField(field, expression, `/${field.xmlName}`, context);
+            expression = requiredField(
+              field,
+              expression,
+              `/${field.xmlName}`,
+              context,
+              openIn(field),
+            );
           }
         }
         break;
@@ -249,13 +276,20 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         } else {
           expression = `oneOf<${members.union}>(children, path, ${readers}, ${last})`;
           if (!field.optional) {
-            expression = requiredField(field, expression, "", context);
+            expression = requiredField(field, expression, "", context, openIn(field));
           }
         }
         break;
       }
     }
     (index === keeper ? kept : lines).push(`  const ${variable} = ${expression};`);
+    if (isOpen(type, field) || takesAlong(field, context.openTypes)) {
+      unknown.push(
+        `  if (${variable} instanceof UnknownMemberError) {`,
+        `    throw ${variable};`,
+        "  }",
+      );
+    }
     if (!field.optional) {
       entries.push(`    ${key(field.property)}: ${variable},`);
     } else if (leavesOut) {
@@ -282,7 +316,14 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
   const [open, close] = type.isClass
     ? [`new ${context.typeRef(type.name)}(${object[0]}`, `${object[1]})`]
     : object;
-  const body = [...preamble, ...lines, `  return ${open}`, ...entries, `${close};`].join("\n");
+  const body = [
+    ...preamble,
+    ...lines,
+    ...unknown,
+    `  return ${open}`,
+    ...entries,
+    `${close};`,
+  ].join("\n");
   return [
     `function read${type.name}(\n${parameters(body)}): ${context.typeRef(type.name)} {`,
     body,

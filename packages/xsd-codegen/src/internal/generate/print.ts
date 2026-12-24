@@ -99,6 +99,8 @@ function propTags(
   return [
     ...mappingTags(prop, typeNamespace, namespaces),
     ...(prop.simple !== undefined && hasIntegers(prop.simple.info) ? ["@xmlInteger"] : []),
+    // Only a single value that has to be there can be missing.
+    ...(prop.openGroup === true && !prop.optional && !prop.array ? ["@xmlOpenGroup"] : []),
   ];
 }
 
