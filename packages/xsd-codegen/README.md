@@ -387,7 +387,8 @@ to a set can remove `value` from a type, or rename it to `valueText`:
   ```
 
 - With a property named `value` in an extension, the text of a base type with a
-  content model is `valueText`, so that `value` stays what it is.
+  content model is `valueText`, so that `value` stays what it is. When an
+  extension has a `valueText` too, it is `valueText2`.
 
 ### Elements in more than one union
 
