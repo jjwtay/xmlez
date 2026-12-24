@@ -204,6 +204,10 @@ A schema set whose namespaces reuse element names (KML's `kml:altitudeMode` and
 Pass `--kind-prefix <namespace>=<prefix>` to tell them apart; see
 [kinds of same-named elements](/packages/xsd-codegen#kinds-of-same-named-elements).
 
+A nillable element is `T | null`, so the attributes of an element with
+`xsi:nil="true"` are lost. Pass `--nil-attributes keep` to keep them; see
+[attributes of nil elements](/packages/xsd-codegen#attributes-of-nil-elements).
+
 See [how XSD maps to TypeScript](/packages/xsd-codegen#how-xsd-maps-to-typescript)
 for substitution groups, `xsi:type`, nillable elements, mixed content, wildcards and the rest.
 

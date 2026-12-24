@@ -66,6 +66,8 @@ export interface ElementField extends FieldBase {
   readonly repeated: boolean;
   /** The type allows `null`: an element with `xsi:nil="true"`, or each item when `repeated`. */
   readonly nillable: boolean;
+  /** The type for the element with `xsi:nil="true"`, in place of `null`. */
+  readonly nil?: NilMember | undefined;
 }
 
 /** A wrapper element containing repeated item elements. */
@@ -112,6 +114,13 @@ export interface ChoiceMemberType {
   readonly optional: boolean;
 }
 
+/** The member of a union that stands for its one element with `xsi:nil="true"`. */
+export interface NilMember {
+  readonly typeName: string;
+  /** Its `@xmlNil` property. */
+  readonly property: string;
+}
+
 /** Marks a type that stands for an element with `xsi:nil="true"`: the property is `true`. */
 export interface NilField extends FieldBase {
   readonly kind: "nil";
@@ -148,6 +157,8 @@ export interface TypedField extends FieldBase {
   readonly repeated: boolean;
   /** The type allows `null`: an element with `xsi:nil="true"`, or each item when `repeated`. */
   readonly nillable: boolean;
+  /** The type for the element with `xsi:nil="true"`, in place of `null`. */
+  readonly nil?: NilMember | undefined;
   /** The `@xmlType` property shared by all members. */
   readonly discriminant: string;
   /** The member read when there is no `xsi:type`: the one whose `@xmlType` is optional. */

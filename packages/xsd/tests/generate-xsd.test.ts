@@ -715,6 +715,41 @@ export interface R { items: (AD | A | ANil | B)[] }
   });
 });
 
+describe("a union with a nil member and no kinds", () => {
+  it.each([
+    ["one type", "d: T | TNil", 'name="d" type="T" nillable="true"'],
+    ["an array", "d: (T | TNil)[]", 'name="d" type="T" maxOccurs="unbounded" nillable="true"'],
+    ["types for xsi:type", "d: A | AD | TNil", 'name="d" type="A" nillable="true"'],
+  ])("writes a nillable element: %s", async (_, property, element) => {
+    const { documents, diagnostics } = await generateFrom(`
+export interface T {
+  /** @xmlAttribute */
+  why?: string;
+}
+export interface A extends T {
+  /** @xmlType */
+  xsiType?: "A";
+}
+export interface AD extends T {
+  /** @xmlType */
+  xsiType: "AD";
+}
+export interface TNil {
+  /** @xmlNil */
+  nil: true;
+  /** @xmlAttribute */
+  why?: string;
+}
+/** @xmlRoot r */
+export interface R { ${property} }
+`);
+    expect(diagnostics).toEqual([]);
+    const xml = documents[0]?.xml ?? "";
+    expect(xml).toContain(`<xs:element ${element}/>`);
+    expect(xml).not.toContain("TNil");
+  });
+});
+
 describe("integers", () => {
   it("writes a bigint and an @xmlInteger number as an integer type", async () => {
     const { documents, diagnostics } = await generateFrom(`

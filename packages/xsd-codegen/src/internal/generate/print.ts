@@ -18,7 +18,7 @@ function typeExpression(prop: Prop): string {
             ...(nilType === undefined ? [] : [nilType]),
           ]),
         ].join(" | ");
-  const single = prop.nillable === true ? `${value} | null` : value;
+  const single = prop.nillable === true ? `${value} | ${prop.nilType ?? "null"}` : value;
   if (prop.tag === "anyAttribute") {
     return "Readonly<Record<string, string>>";
   }

@@ -124,6 +124,8 @@ export class GeneratorState {
     readonly kindPrefixes: ReadonlyMap<string, string>,
     /** Kinds of elements, by Clark name; they win over the prefixes. */
     readonly kindNames: ReadonlyMap<string, string>,
+    /** Whether nil elements keep the attributes of their types. */
+    readonly keepNilAttributes: boolean,
     resolver: (state: GeneratorState) => Resolver,
     /** The originals of `xs:redefine`, which have a name of their own in `set`. */
     readonly separated: Omit<SeparatedSet, "set">,

@@ -49,6 +49,16 @@ export interface CodegenOptions {
    * @defaultValue `{}`
    */
   readonly kindNames?: Readonly<Record<string, string>>;
+  /**
+   * What the types of nillable elements say about their attributes when they
+   * are nil (`xsi:nil="true"`): `"drop"` writes `Depth | null`, and the
+   * attributes are lost; `"keep"` writes `Depth | DepthNil`, where `DepthNil`
+   * has the attributes of `Depth` and `nil: true`. An element whose type has no
+   * attributes is `null` in both.
+   *
+   * @defaultValue `"drop"`
+   */
+  readonly nilAttributes?: "drop" | "keep";
 }
 
 /** A schema construct the generated types cannot represent exactly. */

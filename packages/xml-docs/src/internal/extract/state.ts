@@ -41,6 +41,15 @@ export class Extraction {
 
   readonly aliases: AliasModel[] = [];
 
+  /** Types with `@xmlNil` and no `@xmlKind`, which only have a meaning beside another type. */
+  readonly nilWithoutKind = new Map<string, Node>();
+
+  /** Types that are the nil member beside another type. */
+  readonly nilMembers = new Set<string>();
+
+  /** The properties that have a type with `@xmlNil` on its own, by the type's name. */
+  readonly nilAlone: { readonly name: string; readonly node: Node }[] = [];
+
   constructor(
     readonly program: Program,
     readonly files: readonly string[],

@@ -24,6 +24,7 @@ export type {
   ListField,
   Namespace,
   NilField,
+  NilMember,
   ScalarType,
   TextField,
   TypedField,

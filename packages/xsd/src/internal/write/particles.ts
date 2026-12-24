@@ -153,12 +153,12 @@ function localElement(
     ...("type" in type ? { type: type.type } : {}),
     ...optional("default", attributes.get("default") ?? json.default),
     ...optional("fixed", attributes.get("fixed") ?? json.const),
-    // A type that allows null is nillable, unless the tag says otherwise.
+    // A type that allows null or has a nil member is nillable, unless the tag says otherwise.
     ...optional(
       "nillable",
       attributes.has("nillable")
         ? attributes.get("nillable") === "true"
-        : field.nillable
+        : field.nillable || field.nil !== undefined
           ? true
           : undefined,
     ),

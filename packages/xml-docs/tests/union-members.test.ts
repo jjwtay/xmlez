@@ -290,7 +290,7 @@ export interface R {
 }
 `;
     expect(await messagesOf(source)).toEqual([
-      "@xmlNil requires an @xmlKind property in the same type",
+      "@xmlNil requires an @xmlKind property in the same type, or a union with the type of the element",
     ]);
   });
 });

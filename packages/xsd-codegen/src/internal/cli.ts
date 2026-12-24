@@ -40,6 +40,9 @@ Options:
       --kind-name <element>=<kind>
                          The kind of one element, named as {namespace}local,
                          or local in no namespace (repeatable)
+      --nil-attributes <drop|keep>
+                         Whether an element with xsi:nil keeps its attributes,
+                         in a type of its own in place of null (default: drop)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -137,6 +140,7 @@ function parse(args: readonly string[]) {
         "no-json-schema": { type: "boolean" },
         "kind-prefix": { type: "string", multiple: true },
         "kind-name": { type: "string", multiple: true },
+        "nil-attributes": { type: "string" },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -172,6 +176,11 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
   const kindPrefixes = pairs(values["kind-prefix"], "--kind-prefix", "<namespace>=<prefix>");
   const kindNames = pairs(values["kind-name"], "--kind-name", "<element>=<kind>");
 
+  const nilAttributes = values["nil-attributes"] ?? "drop";
+  if (nilAttributes !== "drop" && nilAttributes !== "keep") {
+    throw new UsageError(`--nil-attributes must be drop or keep, got '${nilAttributes}'`);
+  }
+
   const readUrl = io.readUrl ?? fetchText;
   const location = URL_LOCATION.test(schema) ? schema : path.resolve(io.cwd, schema);
   let result;
@@ -183,6 +192,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       jsonSchema: values["no-json-schema"] !== true,
       kindPrefixes,
       kindNames,
+      nilAttributes,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)
