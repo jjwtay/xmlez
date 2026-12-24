@@ -150,6 +150,9 @@ export async function loadSchemaSet(
     SchemaComponent<Extract<SchemaContent, { kind: "attribute" }>>
   >();
 
+  /** The reading that first declared each component of each file: one file can be read twice. */
+  const readings = new Map<string, SchemaDocument>();
+
   const warn = (document: SchemaDocument, message: string): void => {
     diagnostics.push({ severity: "warning", location: document.location, message });
   };
@@ -175,29 +178,35 @@ export async function loadSchemaSet(
     return namespace === undefined ? undefined : clarkName(namespace, local);
   };
 
-  /** A document and those that it includes, redefines or overrides, directly or not. */
-  const withIncluded = (document: SchemaDocument | undefined): ReadonlySet<SchemaDocument> => {
+  /** The locations of a document and of those that it includes, redefines or overrides, directly or not. */
+  const withIncluded = (document: SchemaDocument | undefined): ReadonlySet<string> => {
     const found = new Set<SchemaDocument>(document === undefined ? [] : [document]);
     for (const next of found) {
       for (const inner of included.get(next) ?? []) {
         found.add(inner);
       }
     }
-    return found;
+    return new Set([...found].map((next) => next.location));
   };
 
   const register = (
     item: SchemaContent | Overridable,
     document: SchemaDocument,
     replace: boolean,
-    /** For a redefinition: the documents of the schema that it redefines. */
-    redefined?: { readonly location: string; readonly documents: ReadonlySet<SchemaDocument> },
+    /** For a redefinition: the schema that it redefines, and the locations of its documents. */
+    redefined?: { readonly location: string; readonly locations: ReadonlySet<string> },
   ): void => {
     if (!("name" in item) || item.name === undefined) {
       return;
     }
     const key = clarkName(document.targetNamespace, item.name);
     const add = <T>(map: Map<string, SchemaComponent<T>>, node: T, label: string): void => {
+      const id = `${label}\n${key}\n${document.location}`;
+      const reading = readings.get(id) ?? document;
+      readings.set(id, reading);
+      if (reading !== document) {
+        return;
+      }
       if (map.has(key) && !replace) {
         warn(document, `Duplicate ${label} "${key}"`);
         return;
@@ -208,7 +217,7 @@ export async function loadSchemaSet(
       }
       const previous = map.get(key);
       let original = previous;
-      while (original !== undefined && !redefined.documents.has(original.document)) {
+      while (original !== undefined && !redefined.locations.has(original.document.location)) {
         original = original.redefines;
       }
       if (original === undefined) {
@@ -312,7 +321,7 @@ export async function loadSchemaSet(
           include(document, other);
           const redefined =
             item.kind === "redefine"
-              ? { location: base, documents: withIncluded(other) }
+              ? { location: base, locations: withIncluded(other) }
               : undefined;
           for (const replacement of item.content) {
             register(replacement, document, true, redefined);
