@@ -2,7 +2,7 @@
 
 /** The account that all of the projects post from. */
 export const OWNER = "jjwtay";
-export const PROJECTS = ["kml-ts", "gpx-ts", "gml-ts", "aixm-ts"] as const;
+export const PROJECTS = ["kml-ts", "gpx-ts", "gml-ts", "aixm-ts", "wms-ts"] as const;
 
 export type Project = (typeof PROJECTS)[number];
 export type Verdict = "Sign off" | "Object" | "Could not check";
