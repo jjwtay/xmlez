@@ -72,8 +72,25 @@ Every new issue needs a response **and** a sign-off from **each of the four** be
 2. **Wait:** Do not write tests or implementation code in the repository until all four have signed off. Reproducing the problem and trying a prototype outside the repository are fine. No answer is not a sign-off, and the sign-off of one project does not count for another.
 3. **Settle changes:** After **sign off with changes**, answer each change. When something is still open, or the proposal changes later, all four have to sign off on the new version. Keep the text of the issue up to date, so that there is one text to implement from.
 4. **Implement:** Follow the TDD workflow below. If the result differs from what was agreed, say so in the issue and get a sign-off from all four on the difference before releasing it.
+5. **Open a pull request:** The four check the result there before it is merged, as described in the next section.
 
 The four projects and xmlez post from the same GitHub account, so an answer has to say which project it is from. When working on xmlez, never sign off on behalf of any of them.
+
+## Pull Request Workflow: Sign-Off on the Result
+
+A change to a published package under `packages/*` reaches `main` through a pull request that all four projects have signed off on. Changes to only documentation, tests, scripts or workflows, and the commit that sets the versions of a release, do not need their sign-off.
+
+1. **Open:** Bring the branch up to date with `main`, run `npm run check`, and open a pull request from a branch of this repository. The projects do not run code from forks. Its text has to let each project check the result without asking:
+   - the issues that it implements, and the version of each text that was agreed on;
+   - each condition and each test that a project asked for, and where it is met;
+   - what changes in generated types, parsers and written output, and for whom;
+   - every difference from what was agreed, which also goes in the issue.
+2. **Ask:** When CI has passed on the last commit, add the label `needs-sign-offs`, and start one review for each project. The label alone starts nothing. It tells the reviews that they may answer, and `sign-offs.yml` that it may notify the user.
+3. **Wait:** Each project answers with **Sign off**, **Object** or **Could not check** on one commit. `sign-offs.yml` turns the answers into the checks `sign-off/<project>`. Do not push while reviews are running: every push needs new answers from all four.
+4. **Settle objections:** Wait until all four have answered, then fix everything in one push, and say in a comment what changed. When CI has passed, start all four reviews again. When an objection asks for something other than what was agreed, settle it in the issue first. After two rounds of fixes with an objection left, stop and leave it to the user.
+5. **Merge:** Only the user merges, after all four have signed off on the last commit. `sign-offs.yml` mentions the user in a comment then, and also when a review is stuck.
+
+Never write an answer for a project, set a `sign-off/*` check by hand, or change `sign-offs.yml` or its scripts to get a pull request through.
 
 ## Strict Test-Driven Development (TDD) Workflow
 
