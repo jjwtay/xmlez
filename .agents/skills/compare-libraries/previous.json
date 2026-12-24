@@ -1,0 +1,1110 @@
+{
+  "date": "2026-12-24",
+  "node": "v24.11.1",
+  "ours": "published",
+  "versions": {
+    "@xmlez/xml-docs": "0.14.0",
+    "xsd-to-zod": "1.0.1",
+    "@cerios/xml-poto-codegen": "2.4.0",
+    "xenever": "0.8.1",
+    "@abapify/ts-xsd": "0.4.94",
+    "fast-xml-parser": "5.12.2",
+    "@cerios/xml-poto": "2.7.0"
+  },
+  "cases": {
+    "xmlez": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "a missing element": true,
+          "a missing attribute": true,
+          "a wrong number": true,
+          "an unknown element": true,
+          "an unknown attribute": true,
+          "a wrong order": false,
+          "another namespace": true
+        },
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "an unknown enumeration": true,
+          "a pattern": false,
+          "a maximum": false
+        },
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": [
+          "schema.xsd: warning: element \"r\": the order of an element with more than one place in the content is not kept: \"p\""
+        ]
+      },
+      "mixed content": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
+        "kept": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "changed /r/v: became {urn:a}k",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": [
+          "schema.xsd: warning: element \"r\": the order of elements in a repeated sequence is not kept"
+        ]
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      }
+    },
+    "xsd-to-zod": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "a missing element": true,
+          "a missing attribute": true,
+          "a wrong number": true,
+          "an unknown element": false,
+          "an unknown attribute": false,
+          "a wrong order": false,
+          "another namespace": true
+        },
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "an unknown enumeration": true,
+          "a pattern": true,
+          "a maximum": true
+        },
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "mixed content": {
+        "read": "lost \"one\"",
+        "kept": "changed /r: \"one\" became \"one three five\"",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": [
+          "warning: the zod tier only partially preserves: mixed content (1); text is concatenated into \"_text\", its interleaving with child elements is lost on round-trip; use xsd-to-zod/validate for full XSD conformance"
+        ]
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["generated/schema.zod.ts"],
+        "warnings": []
+      }
+    },
+    "xml-poto": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "a missing element": true,
+          "a missing attribute": true,
+          "a wrong number": false,
+          "an unknown element": false,
+          "an unknown attribute": false,
+          "a wrong order": false,
+          "another namespace": true
+        },
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "an unknown enumeration": true,
+          "a pattern": true,
+          "a maximum": true
+        },
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "changed /r/p: became {}p",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "mixed content": {
+        "read": "error: Choice group 'choice1' in 'R': only one of [b, i] may be set, but [b, i] are set",
+        "kept": "error: Choice group 'choice1' in 'R': only one of [b, i] may be set, but [b, i] are set",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": [
+          "  Warning: A repeating xs:choice offers 'b, i' as alternatives that share a type; a value cannot say which element it came from, so its members were generated individually and the document order of differently named siblings is not preserved on round-trip."
+        ]
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "changed /r/circle: became {}circle",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "ok",
+        "kept": "changed /r/e: attributes [[\"{http://www.w3.org/2001/XMLSchema-instance}type\",\"{urn:a}More\"]] became []",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "ok",
+        "kept": "changed not well-formed: 5:14: unbound namespace prefix: \"o\".",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "lost \"12345678901234567890\"",
+        "kept": "changed /r/i: \"12345678901234567890\" became \"12345678901234567000\"",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "changed /r/k: became {}k",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "changed /gpx/wpt/extensions: added <{}hr>",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "ok",
+        "kept": "changed /project/properties: added <{http://maven.apache.org/POM/4.0.0}java.version>",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": [
+          "  Warning: The inline complexType on element 'dependencies' maps to the class name 'DependenciesType', already used by another complex type; it was generated as 'DependencyManagementDependencies', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'properties' maps to the class name 'PropertiesType', already used by another complex type; it was generated as 'DeveloperProperties', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'roles' maps to the class name 'RolesType', already used by another complex type; it was generated as 'ContributorRoles', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'properties' maps to the class name 'PropertiesType', already used by another complex type; it was generated as 'ContributorProperties', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'configuration' maps to the class name 'ConfigurationType', already used by another complex type; it was generated as 'ReportPluginConfiguration', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'reports' maps to the class name 'ReportsType', already used by another complex type; it was generated as 'ReportSetReports', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'configuration' maps to the class name 'ConfigurationType', already used by another complex type; it was generated as 'ReportSetConfiguration', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'modules' maps to the class name 'ModulesType', already used by another complex type; it was generated as 'ProfileModules', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'properties' maps to the class name 'PropertiesType', already used by another complex type; it was generated as 'ProfileProperties', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'dependencies' maps to the class name 'DependenciesType', already used by another complex type; it was generated as 'ProfileDependencies', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'repositories' maps to the class name 'RepositoriesType', already used by another complex type; it was generated as 'ProfileRepositories', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'pluginRepositories' maps to the class name 'PluginRepositoriesType', already used by another complex type; it was generated as 'ProfilePluginRepositories', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'reports' maps to the class name 'ReportsType', already used by another complex type; it was generated as 'ProfileReports', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'plugins' maps to the class name 'PluginsType', already used by another complex type; it was generated as 'BuildBasePlugins', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'dependencies' maps to the class name 'DependenciesType', already used by another complex type; it was generated as 'PluginDependencies', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'configuration' maps to the class name 'ConfigurationType', already used by another complex type; it was generated as 'PluginConfiguration', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'goals' maps to the class name 'GoalsType', already used by another complex type; it was generated as 'PluginExecutionGoals', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'configuration' maps to the class name 'ConfigurationType', already used by another complex type; it was generated as 'PluginExecutionConfiguration', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'plugins' maps to the class name 'PluginsType', already used by another complex type; it was generated as 'PluginManagementPlugins', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'resources' maps to the class name 'ResourcesType', already used by another complex type; it was generated as 'BuildResources', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'testResources' maps to the class name 'TestResourcesType', already used by another complex type; it was generated as 'BuildTestResources', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'filters' maps to the class name 'FiltersType', already used by another complex type; it was generated as 'BuildFilters', after the type that declares it. Being anonymous, it is not referenced by name anywhere.",
+          "  Warning: The inline complexType on element 'plugins' maps to the class name 'PluginsType', already used by another complex type; it was generated as 'BuildPlugins', after the type that declares it. Being anonymous, it is not referenced by name anywhere."
+        ]
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "changed /urlset/url: added <{http://www.sitemaps.org/schemas/sitemap/0.9}loc>",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      }
+    },
+    "xenever": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {
+          "a missing element": true,
+          "a missing attribute": true,
+          "a wrong number": true,
+          "an unknown element": true,
+          "an unknown attribute": true,
+          "a wrong order": true,
+          "another namespace": true
+        },
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {
+          "an unknown enumeration": true,
+          "a pattern": true,
+          "a maximum": true
+        },
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "mixed content": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "cannot write",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      }
+    },
+    "ts-xsd": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "a missing element": false,
+          "a missing attribute": false,
+          "a wrong number": false,
+          "an unknown element": false,
+          "an unknown attribute": false,
+          "a wrong order": false,
+          "another namespace": false
+        },
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "an unknown enumeration": false,
+          "a pattern": false,
+          "a maximum": false
+        },
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "mixed content": {
+        "read": "lost \"one\"",
+        "kept": "changed /r: \"one\" became <{urn:a}b>",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "changed /r/square: became {urn:a}circle",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "lost \"3\"",
+        "kept": "changed /r/e: attributes [[\"{http://www.w3.org/2001/XMLSchema-instance}type\",\"{urn:a}More\"]] became []",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "changed /r/n: attributes [[\"{http://www.w3.org/2001/XMLSchema-instance}nil\",\"1\"]] became []",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "lost \"v\"",
+        "kept": "changed not well-formed: 2:45: unbound namespace prefix: \"o\".",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "lost \"12345678901234567890\"",
+        "kept": "changed /r/i: \"12345678901234567890\" became \"12345678901234567000\"",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "changed /r/v: became {urn:a}k",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "lost \"m\"",
+        "kept": "changed /r/p: attributes [[\"{}unit\",\"m\"]] became []",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "lost \"21\"",
+        "kept": "changed /project/properties: lost <{http://maven.apache.org/POM/4.0.0}java.version>",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts"],
+        "warnings": []
+      }
+    },
+    "fast-xml-parser": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "a missing element": false,
+          "a missing attribute": false,
+          "a wrong number": false,
+          "an unknown element": false,
+          "an unknown attribute": false,
+          "a wrong order": false,
+          "another namespace": false
+        },
+        "files": [],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "an unknown enumeration": false,
+          "a pattern": false,
+          "a maximum": false
+        },
+        "files": [],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "mixed content": {
+        "read": "lost \"one\"",
+        "kept": "changed /r: \"one\" became <{urn:a}b>",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "changed /r/square: became {urn:a}circle",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "changed /r/v: became {urn:a}k",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": [],
+        "warnings": []
+      }
+    }
+  },
+  "types": {
+    "xmlez": [],
+    "xsd-to-zod": [],
+    "xml-poto": [],
+    "xenever": [],
+    "ts-xsd": ["element-twice-in-a-sequence"],
+    "fast-xml-parser": []
+  },
+  "size": {
+    "xmlez": {
+      "read": {
+        "bytes": 18115,
+        "gzip": 4867
+      },
+      "both": {
+        "bytes": 28202,
+        "gzip": 7661
+      }
+    },
+    "xsd-to-zod": {
+      "read": {
+        "bytes": 636700,
+        "gzip": 148844
+      },
+      "both": {
+        "bytes": 649329,
+        "gzip": 153074
+      }
+    },
+    "xml-poto": {
+      "read": {
+        "bytes": 155584,
+        "gzip": 40371
+      },
+      "both": {
+        "bytes": 155614,
+        "gzip": 40393
+      }
+    },
+    "xenever": {
+      "read": {
+        "bytes": 95418,
+        "gzip": 31139
+      }
+    },
+    "ts-xsd": {
+      "error": "Build failed with 2 errors: node_modules/@abapify/ts-xsd/dist/runner-BZNOc_YZ.mjs:2:75: ERROR: Could not resolve \"node:fs\" node_modules/@abapify/ts-xsd/dist/runner-BZNOc_YZ.mjs:3:71: ERROR: Could not "
+    },
+    "fast-xml-parser": {
+      "read": {
+        "bytes": 64895,
+        "gzip": 21846
+      },
+      "both": {
+        "bytes": 79602,
+        "gzip": 25542
+      }
+    }
+  },
+  "speed": {
+    "xmlez": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 218,
+      "writeMs": 130
+    },
+    "xsd-to-zod": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 291,
+      "writeMs": 130
+    },
+    "xml-poto": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 150,
+      "writeMs": 127
+    },
+    "xenever": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 149
+    },
+    "ts-xsd": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 256,
+      "writeMs": 187
+    },
+    "fast-xml-parser": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 79,
+      "writeMs": 36
+    }
+  }
+}
