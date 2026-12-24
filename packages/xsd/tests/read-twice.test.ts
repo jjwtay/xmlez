@@ -24,6 +24,9 @@ const redefine = (location: string, attribute: string): string =>
     </xs:extension></xs:complexContent></xs:complexType>
   </xs:redefine>`;
 
+const override = (location: string, attribute: string): string =>
+  `<xs:override schemaLocation="${location}">${type(attribute)}</xs:override>`;
+
 /** Loads a schema that imports the given files, in that order. */
 const loadImporting = (locations: readonly string[], documents: Documents): Promise<SchemaSet> =>
   loadSchemaSet("main.xsd", {
@@ -167,4 +170,18 @@ describe("a redefinition keeps its original", () => {
       expect(typeOf(set)).toEqual(["r2.xsd", "r.xsd", "base.xsd"]);
     },
   );
+});
+
+describe("the last override wins", () => {
+  const documents = {
+    "base.xsd": schema(type("x")),
+    "o1.xsd": schema(override("base.xsd", "y")),
+    "o2.xsd": schema(override("o1.xsd", "z")),
+  };
+
+  it.each(ordersOf(["base.xsd", "o1.xsd", "o2.xsd"]))("%s, %s, %s", async (...order) => {
+    const set = await loadImporting(order, documents);
+    expect(set.diagnostics).toEqual([]);
+    expect(typeOf(set)).toEqual(["o2.xsd"]);
+  });
 });
