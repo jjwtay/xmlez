@@ -279,6 +279,7 @@ the output is unchanged.
 | string enumeration                                          | a union of string literals                                                                                                             |
 | union of numbers and enumerations                           | `number \| "auto" \| …`                                                                                                                |
 | enumeration of such a union                                 | the strings it lists, and `number` when it lists a number: `number \| "auto"`, or `"auto"`                                             |
+| enumeration of a union of numbers or booleans and any text  | `string` when it lists a number or a boolean, [with a warning](#enumerations-of-a-union), and otherwise the strings it lists           |
 | list type (and `NMTOKENS`, `IDREFS`, `ENTITIES`)            | `readonly T[]` of the item type; elements get `@xmlTokens`                                                                             |
 | `minOccurs="0"`                                             | an optional property                                                                                                                   |
 | `maxOccurs` above 1                                         | a `readonly` array                                                                                                                     |
@@ -305,6 +306,24 @@ original names are kept in the tags. Element declarations take the plain name
 when an element and a type share one; the type gets a `Type` suffix. Names
 of globals that the generated code uses, such as `Object`, `Record` and `Map`,
 get a suffix too (an element `Object` becomes `ObjectElement`).
+
+### Enumerations of a union
+
+With `1` and `x` listed for a union of `xs:integer` and `xs:string`, `01` is
+valid too: it is the same number. The type is `string` then, so that no valid
+value is rejected and the text is written back as it was. A warning says so:
+
+```text
+simpleType "S": its values are not checked, since "1" can be written in other ways
+```
+
+The first member that accepts a listed value reads it. For `xs:string xs:integer`
+that is the string, so `01` is not valid, and the type stays `"1" | "x"`.
+
+This is for numbers and booleans. Other values that can be written in more than
+one way have to be written as they are listed: dates and times (`Z` and
+`+00:00`), `xs:hexBinary` (`0a` and `0A`), and lists of numbers or booleans that
+are a member of a union (`1 2` and `01 2`).
 
 ### Extensions
 
@@ -637,4 +656,6 @@ documentation. Comments and prefixes are not kept; several `<documentation>`
 elements (and the `source` and `xml:lang` they carry) become one comment, and
 named model groups (`xs:group`) are written inline. An enumeration that lists numbers
 of a union, such as `1` and `x` for `number | "x"`, is written without its
-list, since the type does not say which numbers it has.
+list, since the type does not say which numbers it has. So is an enumeration whose
+[values are not checked](#enumerations-of-a-union): everything that was valid
+stays valid in the schema that is written, and other values become valid too.

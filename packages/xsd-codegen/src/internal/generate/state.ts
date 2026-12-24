@@ -92,6 +92,9 @@ export class GeneratorState {
   /** Pairs of elements already reported as sharing a kind. */
   readonly warnedKinds = new Set<string>();
 
+  /** Restrictions already reported as not checking their values. */
+  readonly warnedUnchecked = new Set<object>();
+
   /** Aliases for inline simple types, with `roundTrip`. */
   readonly anonymousSimpleTypes = new Map<object, string>();
 
