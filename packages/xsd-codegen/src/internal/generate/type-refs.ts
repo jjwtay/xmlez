@@ -74,12 +74,12 @@ export function elementValueType(
   context: Context,
   hint: string,
 ): Typed {
+  const label = `${context.label} > element "${node.name ?? ""}"`;
   if (node.typeDefinition?.kind === "complexType") {
-    const label = `${context.label} > element "${node.name ?? ""}"`;
     return { type: state.resolve.anonymous(node.typeDefinition, hint, { ...context, label }) };
   }
   if (node.typeDefinition?.kind === "simpleType") {
-    const info = simpleInfoOfNode(state, node.typeDefinition, context);
+    const info = simpleInfoOfNode(state, node.typeDefinition, { ...context, label });
     return { type: expressionOf(info), simple: { info, named: false } };
   }
   if (node.type !== undefined) {

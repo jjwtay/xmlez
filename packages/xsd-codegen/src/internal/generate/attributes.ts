@@ -22,9 +22,11 @@ function attributeType(
   type: string | undefined,
   simpleType: SimpleType | undefined,
   context: Context,
+  name: string,
 ): Typed {
   if (simpleType !== undefined) {
-    const info = simpleInfoOfNode(state, simpleType, context);
+    const label = `${context.label} > attribute "${name}"`;
+    const info = simpleInfoOfNode(state, simpleType, { ...context, label });
     return { type: expressionOf(info), simple: { info, named: false } };
   }
   if (type === undefined) {
@@ -86,10 +88,9 @@ export function readAttributes(
       const global = key === undefined ? undefined : state.set.attributes.get(key);
       ({ namespace, local } = splitClarkName(key ?? declaration.ref));
       if (global !== undefined) {
-        typed = attributeType(state, global.node.type, global.node.simpleType, {
-          ...context,
-          document: global.document,
-        });
+        const globalContext = { ...context, document: global.document };
+        const { type, simpleType } = global.node;
+        typed = attributeType(state, type, simpleType, globalContext, local);
         doc ??= documentationOf(global.node.annotation);
         if (declaration.default === undefined && declaration.fixed === undefined) {
           values = global.node;
@@ -102,7 +103,7 @@ export function readAttributes(
       local = declaration.name ?? "";
       const form = declaration.form ?? context.document.schema.attributeFormDefault;
       namespace = form === "qualified" ? context.document.targetNamespace : undefined;
-      typed = attributeType(state, declaration.type, declaration.simpleType, context);
+      typed = attributeType(state, declaration.type, declaration.simpleType, context, local);
     }
     // xml:* attributes keep their fixed prefix; others are matched by namespace.
     const xmlName = namespace === XML_NAMESPACE ? `xml:${local}` : local;

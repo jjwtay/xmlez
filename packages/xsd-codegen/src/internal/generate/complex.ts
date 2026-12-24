@@ -7,12 +7,12 @@ import {
   XSD_NAMESPACE,
   formatAttributes,
 } from "@xmlez/xsd";
-import { expressionOf, restrict } from "../simple.js";
+import { expressionOf } from "../simple.js";
 import type { Context, ObjectDecl, Prop, Source } from "./decl.js";
 import { addProp, attributeKey, mostCommon, sameAttribute, textProp } from "./props.js";
 import { warnSharedKinds } from "./kinds.js";
 import { headOf } from "./substitution.js";
-import { simpleInfoOfNode, simpleInfoOfRef } from "./simple-info.js";
+import { restrictedInfo, simpleInfoOfNode, simpleInfoOfRef } from "./simple-info.js";
 import { ensureAnyType, typeReference } from "./type-refs.js";
 import { readAttributes, inheritedAttributes } from "./attributes.js";
 import { allMembers, readParticle } from "./particles.js";
@@ -40,7 +40,12 @@ function complexBody(state: GeneratorState, node: ComplexType, context: Context)
     } else {
       const info =
         derivation.kind === "restriction"
-          ? restrict(simpleInfoOfRef(state, derivation.base, context), derivation.facets)
+          ? restrictedInfo(
+              state,
+              simpleInfoOfRef(state, derivation.base, context),
+              derivation,
+              context,
+            )
           : undefined;
       props.push({
         ...textProp(

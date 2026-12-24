@@ -1,13 +1,35 @@
 /** What a simple type means in TypeScript: its category, literals and facets. */
 
-import { type SimpleType, XSD_NAMESPACE, splitClarkName } from "@xmlez/xsd";
-import { type SimpleInfo, builtInInfo, hasIntegers, restrict } from "../simple.js";
+import { type Facet, type SimpleType, XSD_NAMESPACE, splitClarkName } from "@xmlez/xsd";
+import { restrict, uncheckedValue } from "../restrict.js";
+import { type SimpleInfo, builtInInfo, hasIntegers } from "../simple.js";
 import type { Context } from "./decl.js";
 import type { GeneratorState } from "./state.js";
 
 /** Whether a simple type is an enumeration of strings. */
 function isEnum(info: SimpleInfo): boolean {
   return info.category === "string" && (info.literals?.length ?? 0) > 0;
+}
+
+/**
+ * What a restriction makes of `base`. Warns, once for each restriction, when
+ * the type does not have the values that it lists.
+ */
+export function restrictedInfo(
+  state: GeneratorState,
+  base: SimpleInfo,
+  derivation: { readonly facets?: readonly Facet[] },
+  context: Context,
+): SimpleInfo {
+  const value = uncheckedValue(base, derivation.facets);
+  if (value !== undefined && state.quiet === 0 && !state.warnedUnchecked.has(derivation)) {
+    state.warnedUnchecked.add(derivation);
+    state.warn(
+      context,
+      `its values are not checked, since "${value}" can be written in other ways`,
+    );
+  }
+  return restrict(base, derivation.facets);
 }
 
 export function simpleInfoOfKey(state: GeneratorState, key: string, context: Context): SimpleInfo {
@@ -20,10 +42,15 @@ export function simpleInfoOfKey(state: GeneratorState, key: string, context: Con
     return { category: "string" };
   }
   state.simpleInfos.set(key, { category: "string" });
+  // The type is read once, so its warnings are given even where others are not.
+  const { quiet } = state;
+  state.quiet = 0;
   const info = simpleInfoOfNode(state, component.node, {
     ...context,
     document: component.document,
+    label: `simpleType "${splitClarkName(key).local}"`,
   });
+  state.quiet = quiet;
   state.simpleInfos.set(key, info);
   return info;
 }
@@ -55,7 +82,7 @@ export function simpleInfoOfNode(
           : derivation.simpleType !== undefined
             ? simpleInfoOfNode(state, derivation.simpleType, context)
             : { category: "string" as const };
-      return restrict(base, derivation.facets);
+      return restrictedInfo(state, base, derivation, context);
     }
     case "list": {
       const item =
@@ -75,7 +102,7 @@ export function simpleInfoOfNode(
       ];
       const literals = [...new Set(members.flatMap((member) => member.literals ?? []))];
       if (members.some((member) => member.list === true)) {
-        return { category: "string" };
+        return { category: "string", members };
       }
       if (members.length > 0 && members.every(isEnum)) {
         return { category: "string", literals };
@@ -89,12 +116,13 @@ export function simpleInfoOfNode(
           category: "number",
           ...(literals.length === 0 ? {} : { literals }),
           ...(numbers.every(hasIntegers) ? { integers: true } : {}),
+          members,
         };
       }
       if (members.length > 0 && members.every((member) => member.category === "boolean")) {
         return { category: "boolean" };
       }
-      return { category: "string" };
+      return { category: "string", members };
     }
   }
 }

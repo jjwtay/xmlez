@@ -16,7 +16,17 @@ export interface SimpleInfo {
   readonly lengthScale?: number;
   /** Every number is an integer, where `constraints` do not say so: a union of integer types. */
   readonly integers?: boolean;
+  /** Its numbers have no exponent, and are not infinite: `xs:decimal`. */
+  readonly decimal?: boolean;
   readonly constraints?: Constraints;
+  /** It takes every text, such as `xs:string`, unless it is `narrowed`. */
+  readonly anyText?: boolean;
+  /** A facet can reject some of its texts. */
+  readonly narrowed?: boolean;
+  /** The members of a union, in order. */
+  readonly members?: readonly SimpleInfo[];
+  /** The values that an enumeration of a union lists, when the type does not have them. */
+  readonly listed?: readonly string[];
 }
 
 /** Facets that JSON Schema can check. Lengths count characters, or items of a list. */
@@ -30,11 +40,6 @@ export interface Constraints {
   readonly maxLength?: number;
   /** XSD patterns, by derivation step: every step must match, any pattern of a step. */
   readonly patterns?: readonly (readonly string[])[];
-}
-
-interface FacetLike {
-  readonly kind: string;
-  readonly value?: unknown;
 }
 
 /** Built-in types that are lists of names. */
@@ -59,6 +64,14 @@ const INTEGER_TYPES: ReadonlyMap<string, Constraints> = new Map<string, Constrai
   ["positiveInteger", { minimum: 1 }],
 ]);
 
+/** Built-in types that take every text. */
+const ANY_TEXT_TYPES: ReadonlySet<string> = new Set([
+  "string",
+  "normalizedString",
+  "token",
+  "anySimpleType",
+]);
+
 /** Built-in types whose length facets do not count characters of the text. */
 const UNCOUNTED_TYPES: ReadonlySet<string> = new Set(["base64Binary", "QName", "NOTATION"]);
 
@@ -68,7 +81,7 @@ export function builtInInfo(local: string): SimpleInfo {
     return { category: "number", constraints: { integer: true, ...bounds } };
   }
   if (DECIMAL_TYPES.has(local)) {
-    return { category: "number" };
+    return { category: "number", ...(local === "decimal" ? { decimal: true } : {}) };
   }
   if (LIST_TYPES.has(local)) {
     return { category: "string", list: true };
@@ -78,6 +91,9 @@ export function builtInInfo(local: string): SimpleInfo {
   }
   if (local === "hexBinary") {
     return { category: "string", lengthScale: 2 };
+  }
+  if (ANY_TEXT_TYPES.has(local)) {
+    return { category: "string", anyText: true };
   }
   return UNCOUNTED_TYPES.has(local)
     ? { category: "string", lengthScale: 0 }
@@ -103,123 +119,4 @@ export function hasIntegers(info: SimpleInfo): boolean {
   return (
     info.category === "number" && (info.integers === true || info.constraints?.integer === true)
   );
-}
-
-/** A facet's value as a number JSON can hold exactly enough, if it is one. */
-function numberOf(value: unknown): number | undefined {
-  const number = typeof value === "number" ? value : Number(String(value).trim());
-  if (String(value).trim() === "" || !Number.isFinite(number)) {
-    return undefined;
-  }
-  return Number.isInteger(number) && !Number.isSafeInteger(number) ? undefined : number;
-}
-
-/** The length facets of one restriction step, counted in characters (or items) with `scale`. */
-function lengthConstraints(facets: readonly FacetLike[], scale: number): Constraints {
-  if (scale === 0) {
-    return {};
-  }
-  const result: { minLength?: number; maxLength?: number } = {};
-  for (const facet of facets) {
-    const value = numberOf(facet.value);
-    if (value === undefined) {
-      continue;
-    }
-    if (facet.kind === "length" || facet.kind === "minLength") {
-      result.minLength = value * scale;
-    }
-    if (facet.kind === "length" || facet.kind === "maxLength") {
-      result.maxLength = value * scale;
-    }
-  }
-  return result;
-}
-
-const BOUND_FACETS: ReadonlyMap<
-  string,
-  "minimum" | "exclusiveMinimum" | "maximum" | "exclusiveMaximum"
-> = new Map([
-  ["minInclusive", "minimum"],
-  ["minExclusive", "exclusiveMinimum"],
-  ["maxInclusive", "maximum"],
-  ["maxExclusive", "exclusiveMaximum"],
-] as const);
-
-function boundConstraints(facets: readonly FacetLike[]): Constraints {
-  const result: {
-    -readonly [K in keyof Constraints]: Constraints[K];
-  } = {};
-  for (const facet of facets) {
-    const key = BOUND_FACETS.get(facet.kind);
-    const value = numberOf(facet.value);
-    if (key !== undefined && value !== undefined) {
-      result[key] = value;
-    }
-    if (facet.kind === "fractionDigits" && value === 0) {
-      result.integer = true;
-    }
-  }
-  return result;
-}
-
-function patternStep(facets: readonly FacetLike[]): readonly (readonly string[])[] {
-  const patterns = facets.flatMap((facet) =>
-    facet.kind === "pattern" && typeof facet.value === "string" ? [facet.value] : [],
-  );
-  return patterns.length === 0 ? [] : [patterns];
-}
-
-/** An integer, as XML Schema writes it. */
-const INTEGER = /^[+-]?\d+$/;
-
-/** A number, as XML Schema writes it. */
-const NUMBER = /^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?INF|NaN)$/;
-
-/** A restriction of `base` by `facets`: enumerations become literals, other facets constraints. */
-export function restrict(base: SimpleInfo, facets: readonly FacetLike[] | undefined): SimpleInfo {
-  const all = facets ?? [];
-  if (base.list === true) {
-    const constraints = { ...base.constraints, ...lengthConstraints(all, 1) };
-    return { ...base, constraints };
-  }
-  const values = all.flatMap((facet) =>
-    facet.kind === "enumeration" && typeof facet.value === "string" ? [facet.value] : [],
-  );
-  if (values.length > 0 && base.category === "string") {
-    return { category: "string", literals: values };
-  }
-  const inherited = base.constraints ?? {};
-  switch (base.category) {
-    case "number": {
-      const constraints = { ...inherited, ...boundConstraints(all) };
-      if (values.length === 0) {
-        return { ...base, constraints };
-      }
-      const literals = values.filter((value) => base.literals?.includes(value) === true);
-      const lexical = hasIntegers(base) ? INTEGER : NUMBER;
-      // A string of the base can be a number too: with "1", the value 01 is still one.
-      if (!values.some((value) => lexical.test(value.trim()))) {
-        return { category: "string", literals };
-      }
-      return {
-        category: "number",
-        ...(literals.length === 0 ? {} : { literals }),
-        ...(base.integers === true ? { integers: true } : {}),
-        constraints,
-      };
-    }
-    case "string": {
-      const patterns = [...(inherited.patterns ?? []), ...patternStep(all)];
-      return {
-        ...base,
-        constraints: {
-          ...inherited,
-          ...lengthConstraints(all, base.lengthScale ?? 1),
-          ...(patterns.length === 0 ? {} : { patterns }),
-        },
-      };
-    }
-    case "boolean":
-      return base;
-  }
 }
