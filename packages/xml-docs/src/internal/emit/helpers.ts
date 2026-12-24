@@ -32,10 +32,13 @@ export const HELPERS: readonly Helper[] = [
 ) => T;`,
   },
   {
+    // `name` is the Clark name, and `tag` the name as it is written. A type
+    // without a namespace is matched by the tag, so `is` compares both.
     name: "Child",
     code: `interface Child {
   readonly element: XmlElement;
   readonly scope: Scope;
+  readonly tag: string;
   readonly name: string;
 }`,
   },
@@ -244,6 +247,36 @@ export const HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // Members that can be undefined become optional, as in the types.
+    name: "Defined",
+    code: `type Defined<T> = {
+  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+} & { [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined> };`,
+  },
+  {
+    // Leaves out the members that are undefined, and keeps the order of the
+    // others. `for in` is faster than Object.keys here. An assignment would lose a member named `__proto__`: readers of
+    // types that have one do not use this.
+    name: "defined",
+    code: `function defined<const T extends object>(members: T): Defined<T>;
+function defined(members: Readonly<Record<string, unknown>>): object {
+  const result: Record<string, unknown> = {};
+  for (const name in members) {
+    const value = members[name];
+    if (value !== undefined && Object.prototype.hasOwnProperty.call(members, name)) {
+      result[name] = value;
+    }
+  }
+  return result;
+}`,
+  },
+  {
+    name: "filled",
+    code: `function filled<T extends { readonly length: number }>(values: T): T | undefined {
+  return values.length === 0 ? undefined : values;
+}`,
+  },
+  {
     name: "present",
     code: `function present<T>(values: readonly (T | undefined)[]): T[] {
   return values.flatMap((value) => (value === undefined ? [] : [value]));
@@ -276,6 +309,47 @@ export const HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    name: "clarkName",
+    code: `function clarkName(tag: string, scope: Scope, options: XmlReadOptions): string {
+  const colon = tag.indexOf(":");
+  const prefix = colon === -1 ? "" : tag.slice(0, colon);
+  return "{" + namespaceOf(scope, prefix, options) + "}" + tag.slice(colon + 1);
+}`,
+  },
+  {
+    // Whether a child has a name, which is a Clark name, or a tag as written
+    // when the element of the type has no namespace.
+    name: "is",
+    code: `function is(child: Child, name: string): boolean {
+  return child.name === name || child.tag === name;
+}`,
+  },
+  {
+    // The name that a child has in a table of readers. When its tag and its
+    // Clark name are both there, the first of them in the table wins.
+    name: "nameIn",
+    code: `function nameIn(child: Child, readers: Readonly<Record<string, unknown>>): string | undefined {
+  const isTag = ownValue(readers, child.tag) !== undefined;
+  if (ownValue(readers, child.name) === undefined) {
+    return isTag ? child.tag : undefined;
+  }
+  return isTag ? Object.keys(readers).find((name) => is(child, name)) : child.name;
+}`,
+  },
+  {
+    // The children that a table has a reader for, each with the name it has there.
+    name: "named",
+    code: `function named(
+  children: readonly Child[],
+  readers: Readonly<Record<string, unknown>>,
+): Child[] {
+  return children.flatMap((child) => {
+    const name = nameIn(child, readers);
+    return name === undefined ? [] : [name === child.name ? child : { ...child, name }];
+  });
+}`,
+  },
+  {
     name: "matches",
     code: `function matches(
   element: XmlElement,
@@ -284,12 +358,7 @@ export const HELPERS: readonly Helper[] = [
   options: XmlReadOptions,
 ): boolean {
   const tag = getTagName(element);
-  if (!name.startsWith("{")) {
-    return tag === name;
-  }
-  const colon = tag.indexOf(":");
-  const prefix = colon === -1 ? "" : tag.slice(0, colon);
-  return "{" + namespaceOf(scope, prefix, options) + "}" + tag.slice(colon + 1) === name;
+  return tag === name || clarkName(tag, scope, options) === name;
 }`,
   },
   {
@@ -307,21 +376,24 @@ export const HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // Made once by each reader, which passes them to everything that looks for
+    // an element. They are not kept longer, since a caller can change the tree.
     name: "childElements",
-    code: `function childElements(
-  element: XmlElement,
-  scope: Scope,
-  names: readonly string[],
-  options: XmlReadOptions,
-): Child[] {
-  return getChildren(element).flatMap((node): Child[] => {
-    if (isXmlText(node)) {
-      return [];
+    code: `function childElements(element: XmlElement, scope: Scope, options: XmlReadOptions): Child[] {
+  const children: Child[] = [];
+  for (const node of getChildren(element)) {
+    if (!isXmlText(node)) {
+      const childScope = scopeOf(node, scope);
+      const tag = getTagName(node);
+      children.push({
+        element: node,
+        scope: childScope,
+        tag,
+        name: clarkName(tag, childScope, options),
+      });
     }
-    const childScope = scopeOf(node, scope);
-    const name = names.find((candidate) => matches(node, childScope, candidate, options));
-    return name === undefined ? [] : [{ element: node, scope: childScope, name }];
-  });
+  }
+  return children;
 }`,
   },
   {
@@ -477,7 +549,7 @@ export const HELPERS: readonly Helper[] = [
       return read(element, path, scope, options);
     }
     if (options.onReport !== undefined) {
-      reportUnread(element, path, scope, [], [], false, options);
+      reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
     }
     return null;
   };
@@ -536,7 +608,7 @@ export const HELPERS: readonly Helper[] = [
     }
     if (options.onReport !== undefined) {
       reportEmpty(path, elementName(element, scope, options), options);
-      reportUnread(element, path, scope, [], [], true, options);
+      reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
     }
     return undefined;
   };
@@ -565,7 +637,7 @@ export const HELPERS: readonly Helper[] = [
       if (value === undefined) {
         reportEmpty(path, elementName(element, scope, options), options);
       }
-      reportUnread(element, path, scope, [], [], true, options);
+      reportUnread(element, childElements(element, scope, options), path, scope, [], [], true, options);
     }
     return value;
   };
@@ -574,20 +646,29 @@ export const HELPERS: readonly Helper[] = [
   {
     name: "one",
     code: `function one<T>(
-  element: XmlElement,
+  children: readonly Child[],
   path: string,
-  scope: Scope,
   name: string,
   read: Read<T>,
   options: XmlReadOptions,
   needed = false,
 ): T | undefined {
-  const found = childElements(element, scope, [name], options);
+  let first: Child | undefined;
+  let count = 0;
+  for (const child of children) {
+    if (is(child, name)) {
+      first ??= child;
+      count++;
+    }
+  }
+  if (first === undefined) {
+    return undefined;
+  }
   const tooMany = (): XmlDataError =>
-    new XmlDataError(path, "expected at most one <" + localName(name) + ">, found " + found.length);
+    new XmlDataError(path, "expected at most one <" + localName(name) + ">, found " + count);
   if (options.errors === "report") {
     return firstReadable(
-      found,
+      children.filter((child) => is(child, name)).map((child) => ({ ...child, name })),
       path,
       (child, at, inner) => read(child.element, at, child.scope, inner),
       tooMany,
@@ -595,41 +676,43 @@ export const HELPERS: readonly Helper[] = [
       options,
     );
   }
-  if (found.length > 1) {
+  if (count > 1) {
     throw tooMany();
   }
-  const [first] = found;
-  return first === undefined
-    ? undefined
-    : read(first.element, path + "/" + localName(name), first.scope, options);
+  return read(first.element, path + "/" + localName(name), first.scope, options);
 }`,
   },
   {
     name: "many",
     code: `function many<T>(
-  element: XmlElement,
+  children: readonly Child[],
   path: string,
-  scope: Scope,
   name: string,
   read: Read<T>,
   options: XmlReadOptions,
 ): T[] {
-  return childElements(element, scope, [name], options).flatMap((child, index) => {
-    const at = path + "/" + localName(name) + "[" + index + "]";
-    return kept((inner) => read(child.element, at, child.scope, inner), at, name, options);
-  });
+  const values: T[] = [];
+  let index = 0;
+  for (const child of children) {
+    if (is(child, name)) {
+      const at = path + "/" + localName(name) + "[" + index++ + "]";
+      values.push(
+        ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
+      );
+    }
+  }
+  return values;
 }`,
   },
   {
     name: "choice",
     code: `function choice<T>(
-  element: XmlElement,
+  children: readonly Child[],
   path: string,
-  scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
   options: XmlReadOptions,
 ): T[] {
-  return childElements(element, scope, Object.keys(readers), options).flatMap((child, index) => {
+  return named(children, readers).flatMap((child, index) => {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
     const at = path + "/" + localName(child.name) + "[" + index + "]";
     return kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options);
@@ -651,15 +734,14 @@ export const HELPERS: readonly Helper[] = [
     // the values of the others are not dropped for nothing.
     name: "oneOf",
     code: `function oneOf<T>(
-  element: XmlElement,
+  children: readonly Child[],
   path: string,
-  scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
   options: XmlReadOptions,
   needed = false,
 ): T | undefined {
   const names = Object.keys(readers);
-  const found = childElements(element, scope, names, options);
+  const found = named(children, readers);
   const preferred =
     found.length > 1
       ? found.filter((child) => options.preferElements?.includes(child.name) === true)
@@ -703,25 +785,25 @@ export const HELPERS: readonly Helper[] = [
     name: "mixed",
     code: `function mixed<T>(
   element: XmlElement,
+  children: readonly Child[],
   path: string,
-  scope: Scope,
   readers: Readonly<Record<string, Read<T>>>,
   options: XmlReadOptions,
 ): (string | T)[] {
-  const names = Object.keys(readers);
   let index = 0;
+  let next = 0;
   return getChildren(element).flatMap((node): readonly (string | T)[] => {
     if (isXmlText(node)) {
       return [node["#text"]];
     }
-    const childScope = scopeOf(node, scope);
-    const name = names.find((candidate) => matches(node, childScope, candidate, options));
+    const child = children[next++];
+    const name = child && nameIn(child, readers);
     const read = name === undefined ? undefined : readers[name];
-    if (name === undefined || read === undefined) {
+    if (child === undefined || name === undefined || read === undefined) {
       return [];
     }
     const at = path + "/" + localName(name) + "[" + index++ + "]";
-    return kept((inner) => read(node, at, childScope, inner), at, name, options);
+    return kept((inner) => read(node, at, child.scope, inner), at, name, options);
   });
 }`,
   },
@@ -781,18 +863,19 @@ export const HELPERS: readonly Helper[] = [
     name: "rawChildren",
     code: `function rawChildren(
   element: XmlElement,
+  children: readonly Child[],
   scope: Scope,
   consumed: readonly string[],
   includeText: boolean,
-  options: XmlReadOptions,
 ): XmlNode[] {
+  let next = 0;
   return getChildren(element).flatMap((node): XmlNode[] => {
     if (isXmlText(node)) {
       // Beside elements that other properties read, whitespace is formatting.
       return includeText && (consumed.length === 0 || node["#text"].trim() !== "") ? [node] : [];
     }
-    const childScope = scopeOf(node, scope);
-    return consumed.some((name) => matches(node, childScope, name, options))
+    const child = children[next++];
+    return child !== undefined && consumed.some((name) => is(child, name))
       ? []
       : [selfContained(node, scope)];
   });

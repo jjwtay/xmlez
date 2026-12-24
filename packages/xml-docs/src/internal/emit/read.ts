@@ -5,7 +5,7 @@ import { defaultOf } from "./defaults.js";
 import { declaredAttributes, mayBeAbsent, optionalElementReader } from "./empty.js";
 import { emitReaders } from "./members.js";
 import { uses } from "./usage.js";
-import { key, readName, writeName } from "./names.js";
+import { key, nameKey, nameOf, namesOf, readName, writeName } from "./names.js";
 import { blankAwareReader, elementReader, rejectsBlank, scalarReader } from "./scalars.js";
 import type { EmitContext } from "./context.js";
 
@@ -68,16 +68,23 @@ function nilAware(
 }
 
 /** A single value that has to be there, or else its `@default` when errors are reported. */
-function requiredField(field: FieldModel, single: string, place: string): string {
+function requiredField(
+  field: FieldModel,
+  single: string,
+  place: string,
+  context: EmitContext,
+): string {
   const path = place === "" ? "path" : `path + ${JSON.stringify(place)}`;
   const read = `required(${single}, ${path})`;
   const value = defaultOf(field);
   return value === undefined || (field.kind !== "attribute" && field.kind !== "element")
     ? read
-    : `orDefault((options) => ${read}, ${path}, ${JSON.stringify(readName(field.namespace, field.xmlName))}, ${value}, options)`;
+    : `orDefault((options) => ${read}, ${path}, ${nameOf(readName(field.namespace, field.xmlName), context)}, ${value}, options)`;
 }
 
 export function emitRead(type: TypeModel, context: EmitContext): string {
+  /** Reads the attributes that are kept. */
+  const kept: string[] = [];
   const lines: string[] = [];
   const entries: string[] = [];
   const consumed = type.fields.flatMap((field) => {
@@ -102,12 +109,18 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
 
   // Below an element that keeps its attributes, the declarations among them are kept.
   const keeper = type.fields.findIndex((field) => field.kind === "anyAttribute");
-  const scope = keeper === -1 ? "scope" : "keptScope";
+  const scope = keeper === -1 || consumed.length === 0 ? "scope" : "keptScope";
+
+  /** Whether `defined` leaves the absent properties out. It cannot copy one named `__proto__`. */
+  const leavesOut =
+    type.fields.some((field) => field.optional) &&
+    !type.fields.some((field) => field.property === "__proto__");
 
   type.fields.forEach((field, index) => {
     const variable = `v${index}`;
     let expression: string;
-    let present = `${variable} === undefined`;
+    // The value, or undefined when the property is left out.
+    let value = variable;
     // The readers of a single value are told when one is needed.
     const last = field.optional ? "options" : "options, true";
     switch (field.kind) {
@@ -122,29 +135,29 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           entries.push(`    ${key(field.property)}: ${JSON.stringify(field.value)},`);
           return;
         }
-        expression = `xsiTypeOf(element, scope, options) === ${JSON.stringify(readName(field.namespace, field.value))} ? ${JSON.stringify(field.value)} : undefined`;
+        expression = `xsiTypeOf(element, scope, options) === ${nameOf(readName(field.namespace, field.value), context)} ? ${JSON.stringify(field.value)} : undefined`;
         break;
       case "typed": {
         const members = memberReaders(field, field.members, context);
         const readers = field.members.map(
           (member) =>
-            `${JSON.stringify(readName(member.namespace, member.value))}: ${members.reader(member.typeName)}`,
+            `${nameKey(readName(member.namespace, member.value), context)}: ${members.reader(member.typeName)}`,
         );
         const fallback =
           field.fallback === undefined ? "undefined" : members.reader(field.fallback);
         const byType = `byXsiType<${members.union}>(${fallback}, { ${readers.join(", ")} })`;
         const reader = nilAware(field, byType, members.union, context);
-        const name = JSON.stringify(readName(field.namespace, field.xmlName));
+        const name = nameOf(readName(field.namespace, field.xmlName), context);
         if (field.repeated) {
-          expression = `many(element, path, ${scope}, ${name}, ${reader}, options)`;
+          expression = `many(children, path, ${name}, ${reader}, options)`;
           if (members.mayBeAbsent) {
             expression = `present(${expression})`;
           }
-          present = `${variable}.length === 0`;
+          value = `filled(${variable})`;
         } else {
-          expression = `one(element, path, ${scope}, ${name}, ${reader}, ${last})`;
+          expression = `one(children, path, ${name}, ${reader}, ${last})`;
           if (!field.optional) {
-            expression = requiredField(field, expression, `/${field.xmlName}`);
+            expression = requiredField(field, expression, `/${field.xmlName}`, context);
           }
         }
         break;
@@ -153,20 +166,21 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         expression =
           field.namespace === undefined
             ? `attribute(element, ${JSON.stringify(field.xmlName)}, path, ${blankAwareReader(field.type)}, ${last})`
-            : `qualifiedAttribute(element, scope, ${JSON.stringify(readName(field.namespace, field.xmlName))}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${blankAwareReader(field.type)}, ${last})`;
+            : `qualifiedAttribute(element, scope, ${nameOf(readName(field.namespace, field.xmlName), context)}, path + ${JSON.stringify(`/@${writeName(field.namespace, field.xmlName)}`)}, ${blankAwareReader(field.type)}, ${last})`;
         if (!field.optional) {
           expression = requiredField(
             field,
             expression,
             `/@${writeName(field.namespace, field.xmlName)}`,
+            context,
           );
         }
         break;
       case "anyAttribute":
         expression = qualifiedAttributes
-          ? `otherQualifiedAttributes(element, scope, ${JSON.stringify(attributes)}, options)`
-          : `otherAttributes(element, scope, ${JSON.stringify(attributes)})`;
-        present = `Object.keys(${variable}).length === 0`;
+          ? `otherQualifiedAttributes(element, scope, ${namesOf(attributes, context)}, options)`
+          : `otherAttributes(element, scope, ${namesOf(attributes, context)})`;
+        value = `Object.keys(${variable}).length === 0 ? undefined : ${variable}`;
         break;
       case "text":
         if (field.optional) {
@@ -178,11 +192,11 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         }
         break;
       case "any":
-        expression = `rawChildren(element, scope, ${JSON.stringify(consumed)}, ${String(!hasText)}, options)`;
-        present = `${variable}.length === 0`;
+        expression = `rawChildren(element, children, scope, ${namesOf(consumed, context)}, ${String(!hasText)})`;
+        value = `filled(${variable})`;
         break;
       case "element": {
-        const name = JSON.stringify(readName(field.namespace, field.xmlName));
+        const name = nameOf(readName(field.namespace, field.xmlName), context);
         const read =
           field.optional || field.repeated
             ? optionalElementReader(field.type, context)
@@ -191,23 +205,23 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         const own = field.type.kind === "object" ? context.typeRef(field.type.name) : "";
         const reader = nilAware(field, read, absent ? `${own} | undefined` : own, context);
         if (field.repeated) {
-          expression = `many(element, path, ${scope}, ${name}, ${reader}, options)`;
+          expression = `many(children, path, ${name}, ${reader}, options)`;
           if (mayBeAbsent(field.type, context)) {
             expression = `present(${expression})`;
           }
-          present = `${variable}.length === 0`;
+          value = `filled(${variable})`;
         } else {
-          expression = `one(element, path, ${scope}, ${name}, ${reader}, ${last})`;
+          expression = `one(children, path, ${name}, ${reader}, ${last})`;
           if (!field.optional) {
-            expression = requiredField(field, expression, `/${field.xmlName}`);
+            expression = requiredField(field, expression, `/${field.xmlName}`, context);
           }
         }
         break;
       }
       case "list": {
-        const items = `many(list, listPath, listScope, ${JSON.stringify(readName(field.namespace, field.itemName))}, ${optionalElementReader(field.type, context)}, options)`;
-        const reader = `listElement(${JSON.stringify(readName(field.namespace, field.itemName))}, (list, listPath, listScope) => ${mayBeAbsent(field.type, context) ? `present(${items})` : items})`;
-        expression = `one(element, path, ${scope}, ${JSON.stringify(readName(field.namespace, field.xmlName))}, ${reader}, options)`;
+        const items = `many(list, listPath, ${nameOf(readName(field.namespace, field.itemName), context)}, ${optionalElementReader(field.type, context)}, options)`;
+        const reader = `listElement(${nameOf(readName(field.namespace, field.itemName), context)}, (list, listPath, options) => ${mayBeAbsent(field.type, context) ? `present(${items})` : items})`;
+        expression = `one(children, path, ${nameOf(readName(field.namespace, field.xmlName), context)}, ${reader}, options)`;
         if (!field.optional) {
           expression = `${expression} ?? []`;
         }
@@ -215,48 +229,52 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
       }
       case "choice": {
         const members = memberReaders(field, field.members, context);
-        const readers = emitReaders(field.members, members.union, members.reader);
+        const readers = emitReaders(field.members, members.union, members.reader, context);
         if (field.text || field.repeated) {
           expression = field.text
-            ? `mixed<string | ${members.union}>(element, path, ${scope}, ${readers}, options)`
-            : `choice<${members.union}>(element, path, ${scope}, ${readers}, options)`;
+            ? `mixed<string | ${members.union}>(element, children, path, ${readers}, options)`
+            : `choice<${members.union}>(children, path, ${readers}, options)`;
           if (members.mayBeAbsent) {
             expression = `present(${expression})`;
           }
-          present = `${variable}.length === 0`;
+          value = `filled(${variable})`;
         } else {
-          expression = `oneOf<${members.union}>(element, path, ${scope}, ${readers}, ${last})`;
+          expression = `oneOf<${members.union}>(children, path, ${readers}, ${last})`;
           if (!field.optional) {
-            expression = requiredField(field, expression, "");
+            expression = requiredField(field, expression, "", context);
           }
         }
         break;
       }
     }
-    const line = `  const ${variable} = ${expression};`;
-    if (index === keeper) {
-      lines.unshift(line);
+    (index === keeper ? kept : lines).push(`  const ${variable} = ${expression};`);
+    if (!field.optional) {
+      entries.push(`    ${key(field.property)}: ${variable},`);
+    } else if (leavesOut) {
+      entries.push(`    ${key(field.property)}: ${value},`);
     } else {
-      lines.push(line);
+      entries.push(
+        `    ...(${value} === undefined ? {} : { ${key(field.property)}: ${variable} }),`,
+      );
     }
-    entries.push(
-      field.optional
-        ? `    ...(${present} ? {} : { ${key(field.property)}: ${variable} }),`
-        : `    ${key(field.property)}: ${variable},`,
-    );
   });
-  if (uses(lines.join("\n"), "keptScope")) {
-    lines.splice(1, 0, `  const keptScope = keeping(v${keeper}, scope);`);
-  }
   const any = type.fields.some((field) => field.kind === "any");
-  lines.unshift(
+  const children = `childElements(element, ${scope}, options)`;
+  const usesChildren = consumed.length > 0 || any;
+  const preamble = [
+    // First, since the attributes that are kept are in the scope of the children.
+    ...kept,
+    ...(scope === "scope" ? [] : [`  const keptScope = keeping(v${keeper}, scope);`]),
+    ...(usesChildren ? [`  const children = ${children};`] : []),
     "  if (options.onReport !== undefined) {",
-    `    reportUnread(element, path, scope, ${any ? '"any"' : JSON.stringify(consumed)}, ${keeper === -1 ? JSON.stringify(attributes) : '"any"'}, ${String(hasText || any)}, options);`,
+    `    reportUnread(element, ${usesChildren ? "children" : children}, path, scope, ${any ? '"any"' : namesOf(consumed, context)}, ${keeper === -1 ? namesOf(attributes, context) : '"any"'}, ${String(hasText || any)}, options);`,
     "  }",
-  );
-  const body = type.isClass
-    ? [...lines, `  return new ${context.typeRef(type.name)}({`, ...entries, "  });"].join("\n")
-    : [...lines, "  return {", ...entries, "  };"].join("\n");
+  ];
+  const object = leavesOut ? ["defined({", "  })"] : ["{", "  }"];
+  const [open, close] = type.isClass
+    ? [`new ${context.typeRef(type.name)}(${object[0]}`, `${object[1]})`]
+    : object;
+  const body = [...preamble, ...lines, `  return ${open}`, ...entries, `${close};`].join("\n");
   return [
     `function read${type.name}(\n${parameters(body)}): ${context.typeRef(type.name)} {`,
     body,

@@ -5,6 +5,8 @@ import type { TypeModel } from "../model.js";
 export interface EmitContext {
   readonly types: ReadonlyMap<string, TypeModel>;
   readonly typeRef: (typeName: string) => string;
+  /** The constants for the full names that readers compare, by name. */
+  readonly names: Map<string, string>;
   /** Whether there are namespaces, so that a caller can choose their prefixes. */
   readonly namespaced: boolean;
   /**
