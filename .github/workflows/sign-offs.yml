@@ -6,10 +6,13 @@ name: Sign-offs
 on:
   issue_comment:
     types: [created, edited, deleted]
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, labeled]
+  # After CI has started and finished on a pull request. Not `pull_request_target`, which GitHub
+  # refuses in public repositories by default.
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
   schedule:
-    - cron: "*/30 * * * *" # notices that somebody does not answer, and that CI has passed
+    - cron: "*/30 * * * *" # notices that somebody does not answer, and a new label
   workflow_dispatch:
 
 permissions:
@@ -25,7 +28,9 @@ concurrency:
 
 jobs:
   review:
-    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    if: >-
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
