@@ -1,0 +1,41 @@
+# Turns the answers of kml-ts, gpx-ts, gml-ts and aixm-ts on a pull request into checks.
+name: Sign-offs
+
+# All of these run the workflow and the script of the default branch, never those of the pull
+# request, which therefore cannot change the rules. Do not check out its code here.
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
+  schedule:
+    - cron: "*/30 * * * *" # notices that somebody does not answer, and that CI has passed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+  issues: read
+  pull-requests: write # the comment for the user
+  statuses: write
+
+# Each run looks at every open pull request, so one that waits can be replaced by a later one.
+concurrency:
+  group: sign-offs
+
+jobs:
+  review:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/sign-offs.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

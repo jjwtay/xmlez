@@ -40,8 +40,8 @@ Dependencies point one way: the adapters depend on `@xmlez/adapter`; `@xmlez/xml
 │       ├── tsconfig.json
 │       └── tsconfig.build.json
 ├── .changeset/               # Pending release notes (changesets) and their configuration
-├── .github/workflows/        # ci.yml (runs `npm run check`) and docs.yml (deploys the site)
-├── scripts/                  # Repository scripts, such as the prepack/postpack manifest step
+├── .github/workflows/        # ci.yml (runs `npm run check`), docs.yml (deploys the site) and sign-offs.yml
+├── scripts/                  # Repository scripts, such as the prepack/postpack manifest step, and their tests
 ├── docs/                     # Documentation site (VitePress), deployed to GitHub Pages
 ├── package.json              # Root workspace configuration & shared devDependencies
 ├── tsconfig.base.json        # Shared TypeScript compiler settings
