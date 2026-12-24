@@ -23,13 +23,13 @@ with JSDoc tags.
 
 ## Compared with other approaches
 
-| Approach                                  | You get                                     | What is left to you                                                                 |
-| ----------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| An XML parser alone                       | A tree or a loosely shaped object           | Types, conversions, required values, namespaces, arrays of one, and writing it back |
-| A parser plus a schema validator like Zod | Checked, typed objects                      | A second description to keep in step with the XML, namespaces, order, building XML  |
-| Decorators on classes                     | Typed reading and writing                   | Classes only, decorator and metadata settings, no schema in or out                  |
-| Types generated from XSD by another tool  | Type declarations                           | The code that reads and writes XML into those types                                 |
-| **xmlez**                                 | Types, parser, builder, XSD and JSON Schema | Checking XSD facets at run time (see [below](#when-to-use-something-else))          |
+| Approach                                  | You get                                                  | What is left to you                                                                 |
+| ----------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| An XML parser alone                       | A tree or a loosely shaped object                        | Types, conversions, required values, namespaces, arrays of one, and writing it back |
+| A parser plus a schema validator like Zod | Checked, typed objects                                   | A second description to keep in step with the XML, namespaces, order, building XML  |
+| Decorators on classes                     | Typed reading and writing                                | Classes only, a mapping library at run time, usually no schema in or out            |
+| Another generator for XSD                 | Types, and with some also reading, validation or writing | Depends on the tool (see [below](#other-generators-for-xsd))                        |
+| **xmlez**                                 | Types, parser, builder, XSD and JSON Schema              | Checking XSD facets at run time (see [below](#when-to-use-something-else))          |
 
 ### An XML parser alone
 
@@ -67,24 +67,61 @@ description at run time. xmlez reads JSDoc tags at build time instead, so:
 
 - interfaces and type aliases work, not only classes (classes
   [work too](/packages/xml-docs#classes));
-- there is no reflection, no decorator or metadata compiler setting, and no
-  mapping library at run time: the generated module is plain TypeScript that
+- there is no reflection, no compiler setting or build step for decorators, and
+  no mapping library at run time: the generated module is plain TypeScript that
   imports only `@xmlez/adapter`;
 - mistakes in the description are reported when generating, with file and
   line, instead of when a document is read.
 
-### Types generated from XSD
+### Other generators for XSD
 
-Several tools write TypeScript declarations for an XML Schema. Declarations
+Some tools only write TypeScript declarations for an XML Schema. Declarations
 alone do not read XML: something still has to turn a document into those
-shapes. xsd-codegen writes declarations that carry the mapping in their
-tags, so `xml-docs` generates the parser and builder for them, and
-[`generateXsd`](/guide/typescript-to-xsd) can write the schema back. This is
-tested as a round trip on published schemas: KML, GPX, Maven POM, Sitemaps
-and XML Signature.
+shapes. Others read XML too, and some of them write it:
+
+| Library                                                                | From the schema you get                 | Reads | Writes | Checks facets when reading |
+| ---------------------------------------------------------------------- | --------------------------------------- | ----- | ------ | -------------------------- |
+| [xsd-to-zod](https://github.com/PaulDebus/xsd-to-zod)                  | Zod schemas and types                   | Yes   | Yes    | Yes                        |
+| [xml-poto](https://github.com/CeriosTesting/xml-poto)                  | Classes with decorators                 | Yes   | Yes    | Yes                        |
+| [xenever](https://jacobley.github.io/leyman/packages/xenever/)         | A schema in TypeScript, and types       | Yes   | No     | Yes                        |
+| [ts-xsd](https://github.com/abapify/adt-cli/tree/main/packages/ts-xsd) | Types, and the schema as an object      | Yes   | Yes    | No                         |
+| **xmlez**                                                              | Annotated types, a parser and a builder | Yes   | Yes    | Enumerations only          |
+
+This is from December 2026, with xsd-to-zod 1.0.1, xml-poto 2.7.0, xenever
+0.8.1, ts-xsd 0.4.94 and xmlez 0.14.0, and small schemas and documents of our
+own. They all develop quickly, so check their documentation as well.
+
+**What xmlez does differently:**
+
+- **The types are the source.** They are ordinary interfaces, which you can
+  edit or write without any schema, and
+  [`generateXsd`](/guide/typescript-to-xsd) writes a schema from them. This is
+  tested as a round trip on published schemas: KML, GPX, Maven POM, Sitemaps
+  and XML Signature.
+- **There is no library that interprets a schema at run time.** The parser and
+  the builder are plain functions for your types, and import only
+  `@xmlez/adapter`. You choose the XML parser, and in a browser that can be the
+  `DOMParser` that is already there, which keeps bundles small.
+- **Mixed content keeps its order** when it is read and written, as an array of
+  text and elements. Of the others, xenever keeps the order when it reads.
+
+**What others do better:**
+
+- **Validation.** xenever also reports elements in the wrong order, and
+  xsd-to-zod, xml-poto and xenever check patterns and ranges. xsd-to-zod can
+  also validate a document with libxml2.
+- **Order in repeated sequences.** For a sequence that repeats as a whole, or an
+  element with more than one place in a sequence, xsd-codegen warns that the
+  order is not kept. xsd-to-zod keeps it.
+- **Long integers and decimals.** xsd-to-zod and xenever can read them exactly
+  with what they generate from a schema. Types from xsd-codegen use `number`: an
+  integer that it cannot hold exactly is an error, and a decimal is rounded. In
+  types that you write yourself, [`bigint`](/packages/xml-docs#integers) and
+  [`@xmlDecimal`](/packages/xml-docs#decimals) read them exactly.
 
 In languages with mature data binding, such as JAXB for Java or xsdata for
-Python, this is the familiar workflow. xmlez is that workflow for TypeScript.
+Python, starting from a schema is the familiar workflow, and xmlez brings it to
+TypeScript.
 
 ## When to use something else
 
@@ -92,7 +129,9 @@ Python, this is the familiar workflow. xmlez is that workflow for TypeScript.
   what TypeScript types can say: required values, numbers, booleans and
   enumerations. Patterns, ranges and lengths become JSON Schema tags, which
   a JSON Schema validator can check after parsing, but identity constraints
-  and assertions are not checked at all. Use a validating XML processor.
+  and assertions are not checked at all. Use a validating XML processor, or one
+  of the [generators above](#other-generators-for-xsd) when checking facets is
+  enough.
 - **You edit documents and must keep them as they were.** Comments,
   processing instructions, CDATA markers and formatting are not kept. Use a
   DOM.
