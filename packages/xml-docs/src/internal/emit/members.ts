@@ -1,7 +1,8 @@
 /** Members of a union that stand for the same element: which of them reads and writes it. */
 
 import type { ChoiceMember } from "../model.js";
-import { access, readName, writeName } from "./names.js";
+import type { EmitContext } from "./context.js";
+import { access, nameKey, readName, writeName } from "./names.js";
 
 /** The members for one element. */
 interface ElementMembers {
@@ -27,6 +28,7 @@ function readerOf(
   { nil, values }: ElementMembers,
   union: string,
   reader: (typeName: string) => string,
+  context: EmitContext,
 ): string {
   const [first] = values;
   let read = "(_element, path) => onlyNil(path)";
@@ -37,7 +39,7 @@ function readerOf(
     const readers = values.flatMap(({ typeName, xsiType }) =>
       xsiType === undefined
         ? []
-        : [`${JSON.stringify(readName(xsiType.namespace, xsiType.value))}: ${reader(typeName)}`],
+        : [`${nameKey(readName(xsiType.namespace, xsiType.value), context)}: ${reader(typeName)}`],
     );
     read = `byXsiType<${union}>(${fallback === undefined ? "undefined" : reader(fallback.typeName)}, { ${readers.join(", ")} })`;
   }
@@ -49,13 +51,14 @@ export function emitReaders(
   members: readonly ChoiceMember[],
   union: string,
   reader: (typeName: string) => string,
+  context: EmitContext,
 ): string {
   const entries = byElement(members).flatMap((same) => {
     const member = same.nil ?? same.values[0];
     return member === undefined
       ? []
       : [
-          `${JSON.stringify(readName(member.namespace, member.xmlName))}: ${readerOf(same, union, reader)}`,
+          `${nameKey(readName(member.namespace, member.xmlName), context)}: ${readerOf(same, union, reader, context)}`,
         ];
   });
   return `{ ${entries.join(", ")} }`;

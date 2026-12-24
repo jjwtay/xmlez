@@ -2,7 +2,7 @@
 
 import type { TypeModel, ValueType } from "../model.js";
 import type { EmitContext } from "./context.js";
-import { readName } from "./names.js";
+import { namesOf, readName } from "./names.js";
 import { elementReader, rejectsBlank } from "./scalars.js";
 
 /** The names of the attributes a type declares, as the generated code compares them. */
@@ -40,6 +40,6 @@ export function optionalElementReader(type: ValueType, context: EmitContext): st
   }
   const attributes = model.fields.some((field) => field.kind === "anyAttribute")
     ? '"any"'
-    : JSON.stringify(declaredAttributes(model));
+    : namesOf(declaredAttributes(model), context);
   return `unlessEmpty(${reader}, ${attributes})`;
 }

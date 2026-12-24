@@ -1,7 +1,7 @@
 /** Emits a root type's `parse` and `build` functions. */
 
 import type { TypeModel } from "../model.js";
-import { readName, writeName } from "./names.js";
+import { nameOf, readName, writeName } from "./names.js";
 import type { EmitContext } from "./context.js";
 
 export function emitRoot(type: TypeModel, rootName: string, context: EmitContext): string {
@@ -17,7 +17,7 @@ export function emitRoot(type: TypeModel, rootName: string, context: EmitContext
     "  adapter: XmlAdapter,",
     "  options: XmlReadOptions = {},",
     `): ${typeRef} {`,
-    `  return rootOf(xml, adapter, ${JSON.stringify(readName(type.namespace, rootName))}, read${type.name}, options);`,
+    `  return rootOf(xml, adapter, ${nameOf(readName(type.namespace, rootName), context)}, read${type.name}, options);`,
     "}",
     "",
     `/** Builds a \`<${writeName(type.namespace, rootName)}>\` document. */`,

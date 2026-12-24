@@ -36,7 +36,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
     name: "reportElements",
     code: `function reportElements(
   reason: XmlReadReportReason,
-  found: readonly Omit<Child, "element">[],
+  found: readonly Pick<Child, "name" | "scope">[],
   path: string,
   message: string,
   options: XmlReadOptions,
@@ -98,6 +98,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
     name: "reportUnread",
     code: `function reportUnread(
   element: XmlElement,
+  children: readonly Child[],
   path: string,
   scope: Scope,
   elements: readonly string[] | "any",
@@ -114,27 +115,28 @@ export const REPORT_HELPERS: readonly Helper[] = [
   if (elements === "any") {
     return;
   }
-  const unknown = getChildren(element).flatMap((node) => {
-    if (isXmlText(node)) {
-      return [];
-    }
-    const childScope = scopeOf(node, scope);
-    return elements.some((name) => matches(node, childScope, name, options))
-      ? []
-      : [{ name: elementName(node, childScope, options), scope: childScope }];
-  });
+  const unknown = children
+    .filter((child) => !elements.some((name) => is(child, name)))
+    .map((child) => ({
+      name: elementName(child.element, child.scope, options),
+      scope: child.scope,
+    }));
   reportElements("unknownElement", unknown, path, "unknown element", options);
 }`,
   },
   {
     // The element around the items of an @xmlList, which has no type of its own.
     name: "listElement",
-    code: `function listElement<T>(item: string, read: Read<T>): Read<T> {
+    code: `function listElement<T>(
+  item: string,
+  read: (children: readonly Child[], path: string, options: XmlReadOptions) => T,
+): Read<T> {
   return (element, path, scope, options) => {
+    const children = childElements(element, scope, options);
     if (options.onReport !== undefined) {
-      reportUnread(element, path, scope, [item], [], false, options);
+      reportUnread(element, children, path, scope, [item], [], false, options);
     }
-    return read(element, path, scope, options);
+    return read(children, path, options);
   };
 }`,
   },

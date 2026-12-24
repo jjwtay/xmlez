@@ -13,6 +13,13 @@ function emitNamespaces(namespaces: Readonly<Record<string, string>>): string {
   return `const NAMESPACES: Scope = ${JSON.stringify(namespaces)};`;
 }
 
+/** The full names that the readers compare. A bundler leaves out the ones it does not need. */
+function emitNames(names: ReadonlyMap<string, string>): string {
+  return [...names]
+    .map(([name, constant]) => `const ${constant} = ${JSON.stringify(name)};`)
+    .join("\n");
+}
+
 /** Emits a TypeScript module with `parse<Root>`/`build<Root>` functions for each root. */
 export function emit(model: DocumentModel, options: EmitOptions): string {
   const extension = options.importExtension ?? ".js";
@@ -40,19 +47,24 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
       const type = byName.get(typeName);
       return type === undefined ? typeName : `${importNames.get(type.fileName) ?? ""}.${typeName}`;
     },
+    names: new Map(),
     namespaced,
     marks:
       namespaced &&
       fields.some((field) => ["anyAttribute", "any", "typeName"].includes(field.kind)),
   };
 
-  const body = [
-    ...(namespaced || keeps ? [emitNamespaces(namespaces)] : []),
+  const functions = [
     ...types.flatMap((type) => [emitRead(type, context), emitWrite(type, context)]),
     ...types.flatMap((type) => {
       const rootName = model.roots.get(type.name);
       return rootName === undefined ? [] : [emitRoot(type, rootName, context)];
     }),
+  ];
+  const body = [
+    ...(namespaced || keeps ? [emitNamespaces(namespaces)] : []),
+    ...(context.names.size > 0 ? [emitNames(context.names)] : []),
+    ...functions,
   ].join("\n\n");
 
   // Include helpers referenced by the body or by other included helpers.
