@@ -78,7 +78,7 @@ The four projects and xmlez post from the same GitHub account, so an answer has 
 
 ## Pull Request Workflow: Sign-Off on the Result
 
-A change to a published package under `packages/*` reaches `main` through a pull request that all four projects have signed off on. Changes to only documentation, tests, scripts or workflows, and the commit that sets the versions of a release, do not need their sign-off.
+A change to a published package under `packages/*` reaches `main` through a pull request that all four projects have signed off on. Changes that cannot affect a published package, such as documentation, tests and workflows, do not need their sign-off: `sign-offs.yml` passes the checks then, by the list in `scripts/sign-offs/files.ts`, unless the label `needs-sign-offs` asks for them. The commit that sets the versions of a release does not need it either.
 
 1. **Open:** Bring the branch up to date with `main`, run `npm run check`, and open a pull request from a branch of this repository. The projects do not run code from forks. Its text has to let each project check the result without asking:
    - the issues that it implements, and the version of each text that was agreed on;
