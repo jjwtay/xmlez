@@ -90,6 +90,8 @@ A change to a published package under `packages/*` reaches `main` through a pull
 4. **Settle objections:** Wait until all four have answered, then fix everything in one push, and say in a comment what changed. When CI has passed, start all four reviews again. When an objection asks for something other than what was agreed, settle it in the issue first. After two rounds of fixes with an objection left, stop and leave it to the user.
 5. **Merge:** Only the user merges, after all four have signed off on the last commit. `sign-offs.yml` mentions the user in a comment then, and also when a review is stuck.
 
+`main` requires CI and the four `sign-off/*` checks. The user can bypass this, and so can anything that works with the account of the user. Bypass it only to push the commit that sets the versions of a release, after the user has approved that commit. When a check does not pass, fix the cause or ask the user.
+
 Never write an answer for a project, set a `sign-off/*` check by hand, or change `sign-offs.yml` or its scripts to get a pull request through.
 
 ## Strict Test-Driven Development (TDD) Workflow
