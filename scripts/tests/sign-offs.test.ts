@@ -124,6 +124,7 @@ describe("the checks", () => {
       "sign-off/gpx-ts": "pending",
       "sign-off/gml-ts": "pending",
       "sign-off/aixm-ts": "pending",
+      "sign-off/wms-ts": "pending",
     });
     expect(notices(fake)).toEqual([]);
   });
@@ -201,7 +202,7 @@ describe("the checks", () => {
   });
 });
 
-/** The state that all four checks get when nobody was asked. */
+/** The state that all of the checks get when nobody was asked. */
 const stateFor = async (options: Options): Promise<unknown> => {
   const fake = fakeOf({ isAsked: false, ...options });
   await reviewAll(fake.request, NOW);
@@ -354,7 +355,7 @@ describe("the notice for the user", () => {
     const fake = fakeOf({ askedAt: LONG_AGO, ciAt: LONG_AGO });
     say(fake, answer("kml-ts"));
     await reviewAll(fake.request, NOW);
-    expect(notices(fake)[0]).toMatch(/stuck.*gpx-ts, gml-ts, aixm-ts/s);
+    expect(notices(fake)[0]).toMatch(/stuck.*gpx-ts, gml-ts, aixm-ts, wms-ts/s);
   });
 
   it.each([

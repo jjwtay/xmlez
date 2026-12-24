@@ -1,4 +1,4 @@
-# Turns the answers of kml-ts, gpx-ts, gml-ts and aixm-ts on a pull request into checks.
+# Turns the answers of kml-ts, gpx-ts, gml-ts, aixm-ts and wms-ts on a pull request into checks.
 name: Sign-offs
 
 # All of these run the workflow and the script of the default branch, never those of the pull
