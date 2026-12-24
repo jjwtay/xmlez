@@ -7,6 +7,22 @@ import { uses } from "./usage.js";
 import { elementWriter, scalarText } from "./scalars.js";
 import type { EmitContext } from "./context.js";
 
+/** How to tell that a value is the nil element, and how to write it; `undefined` when it cannot be. */
+function nilWrite(
+  field: FieldModel & { kind: "element" | "typed" },
+  item: string,
+  name: string,
+): { readonly test: string; readonly write: string } | undefined {
+  if (field.nil !== undefined) {
+    const { property, typeName } = field.nil;
+    return {
+      test: `${JSON.stringify(property)} in ${item}`,
+      write: `write${typeName}(${item}, ${name})`,
+    };
+  }
+  return field.nillable ? { test: `${item} === null`, write: `nilElement(${name})` } : undefined;
+}
+
 function emitTypedWrite(field: FieldModel & { kind: "typed" }): string {
   const name = JSON.stringify(writeName(field.namespace, field.xmlName));
   const cases = field.members.flatMap((member) => [
@@ -16,10 +32,11 @@ function emitTypedWrite(field: FieldModel & { kind: "typed" }): string {
     "        break;",
   ]);
   const choose = [`    switch (${access("item", field.discriminant)}) {`, ...cases, "    }"];
-  return field.nillable
+  const nil = nilWrite(field, "item", name);
+  return nil !== undefined
     ? [
-        "    if (item === null) {",
-        `      children.push(nilElement(${name}));`,
+        `    if (${nil.test}) {`,
+        `      children.push(${nil.write});`,
         "    } else {",
         ...choose.map((line) => `  ${line}`),
         "    }",
@@ -50,10 +67,11 @@ function emitFieldWrite(field: FieldModel, value: string, marks: boolean): strin
       return `children.push(...${marks ? `rawNodes(${value})` : value});`;
     case "element": {
       const name = writeName(field.namespace, field.xmlName);
-      const write = (item: string): string =>
-        field.nillable
-          ? `${item} === null ? nilElement(${JSON.stringify(name)}) : ${elementWriter(field.type, item, name)}`
-          : elementWriter(field.type, item, name);
+      const write = (item: string): string => {
+        const nil = nilWrite(field, item, JSON.stringify(name));
+        const present = elementWriter(field.type, item, name);
+        return nil === undefined ? present : `${nil.test} ? ${nil.write} : ${present}`;
+      };
       return field.repeated
         ? `for (const item of ${value}) {\n    children.push(${write("item")});\n  }`
         : `children.push(${write(value)});`;

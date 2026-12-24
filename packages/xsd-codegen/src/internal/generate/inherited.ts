@@ -6,6 +6,7 @@ import { warnSharedKinds } from "./kinds.js";
 import { warnContentOrder } from "./order-warnings.js";
 import { withNilType } from "./member-types.js";
 import { addProp, mergedProp, sameAttribute, sameElement } from "./props.js";
+import { keepNilAttributes } from "./nil-attributes.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
 
@@ -188,5 +189,8 @@ export function settleInherited(state: GeneratorState): void {
   };
   for (const decl of decls) {
     settle(decl);
+  }
+  if (state.keepNilAttributes) {
+    keepNilAttributes(state, settled);
   }
 }

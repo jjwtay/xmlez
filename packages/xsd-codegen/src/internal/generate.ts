@@ -69,6 +69,7 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
       options.jsonSchema ?? true,
       new Map(Object.entries(options.kindPrefixes ?? {})),
       new Map(Object.entries(options.kindNames ?? {})),
+      options.nilAttributes === "keep",
       (self) => ({
         type: (key) => ensureType(self, key),
         element: (key) => ensureElement(self, key),

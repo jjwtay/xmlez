@@ -52,6 +52,21 @@ function memberReaders(
   };
 }
 
+/** A reader that also reads the nil element: as `null`, or as the type for it. */
+function nilAware(
+  field: FieldModel & { kind: "element" | "typed" },
+  read: string,
+  union: string,
+  context: EmitContext,
+): string {
+  if (field.nil !== undefined) {
+    const { typeName } = field.nil;
+    const reader = elementReader({ kind: "object", name: typeName });
+    return `nilOr<${union} | ${context.typeRef(typeName)}>(${reader}, ${read})`;
+  }
+  return field.nillable ? `nillable(${read})` : read;
+}
+
 /** A single value that has to be there, or else its `@default` when errors are reported. */
 function requiredField(field: FieldModel, single: string, place: string): string {
   const path = place === "" ? "path" : `path + ${JSON.stringify(place)}`;
@@ -118,7 +133,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         const fallback =
           field.fallback === undefined ? "undefined" : members.reader(field.fallback);
         const byType = `byXsiType<${members.union}>(${fallback}, { ${readers.join(", ")} })`;
-        const reader = field.nillable ? `nillable(${byType})` : byType;
+        const reader = nilAware(field, byType, members.union, context);
         const name = JSON.stringify(readName(field.namespace, field.xmlName));
         if (field.repeated) {
           expression = `many(element, path, ${scope}, ${name}, ${reader}, options)`;
@@ -172,7 +187,9 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
           field.optional || field.repeated
             ? optionalElementReader(field.type, context)
             : elementReader(field.type);
-        const reader = field.nillable ? `nillable(${read})` : read;
+        const absent = (field.optional || field.repeated) && mayBeAbsent(field.type, context);
+        const own = field.type.kind === "object" ? context.typeRef(field.type.name) : "";
+        const reader = nilAware(field, read, absent ? `${own} | undefined` : own, context);
         if (field.repeated) {
           expression = `many(element, path, ${scope}, ${name}, ${reader}, options)`;
           if (mayBeAbsent(field.type, context)) {

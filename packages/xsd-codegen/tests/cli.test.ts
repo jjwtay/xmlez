@@ -123,6 +123,27 @@ describe("xsd-codegen", () => {
     );
   });
 
+  it("keeps the attributes of nil elements with --nil-attributes keep", async () => {
+    const project = await createTestProject({
+      "nil.xsd": `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+  <xs:element name="r"><xs:complexType><xs:sequence>
+    <xs:element name="d" type="D" nillable="true"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:complexType name="D"><xs:attribute name="why" type="xs:string"/></xs:complexType>
+</xs:schema>`,
+    });
+    const generated = async (...more: string[]) => {
+      expect(await run(project, ["nil.xsd", "-o", "nil.ts", ...more])).toMatchObject({ code: 0 });
+      return readFile(project.file("nil.ts"), "utf8");
+    };
+    expect(await generated("--nil-attributes", "keep")).toContain("d: D | DNil;");
+    expect(await generated("--nil-attributes", "drop")).toContain("d: D | null;");
+    expect(await generated()).toContain("d: D | null;");
+    const wrong = await run(project, ["nil.xsd", "-o", "nil.ts", "--nil-attributes", "all"]);
+    expect(wrong.code).toBe(2);
+    expect(wrong.stderr).toContain("--nil-attributes must be drop or keep, got 'all'");
+  });
+
   it("prints warnings and still succeeds, unless --strict", async () => {
     const project = await noteProject();
     const warning =

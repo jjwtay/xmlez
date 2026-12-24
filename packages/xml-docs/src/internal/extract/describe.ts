@@ -122,7 +122,7 @@ export function describe(state: Extraction, name: string, symbol: TsSymbol, node
     fields.push(field);
   }
   if (singletons.has("@xmlNil") && !singletons.has("@xmlKind")) {
-    state.report(node, "@xmlNil requires an @xmlKind property in the same type");
+    state.nilWithoutKind.set(name, node);
   }
   return {
     name,

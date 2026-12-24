@@ -41,7 +41,7 @@ function kindOf(state: Extraction, type: Type): Kind | undefined {
 }
 
 /** The name of the `@xmlNil` property of an object type, if it has one. */
-function nilOf(state: Extraction, type: Type): string | undefined {
+export function nilOf(state: Extraction, type: Type): string | undefined {
   return state.checker
     .getPropertiesOfType(type)
     .find((property) =>

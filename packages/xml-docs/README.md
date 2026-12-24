@@ -387,7 +387,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlNamespace uri prefix` | type / property                   | Puts element names (or, on an attribute, its name) in namespace `uri`: matched by URI whatever prefix the document uses, and written with `prefix`. See [Namespaces](#namespaces).                                                                                                                                  |
 | `@xmlKind [name]`          | property                          | A string literal that tells union members apart (see below). It names the member's element too, unless the tag gives the `name`.                                                                                                                                                                                    |
 | `@xmlType [uri prefix]`    | property                          | A string literal naming the type for `xsi:type`, used to tell union members apart (see below). Without a namespace, the declaring type's.                                                                                                                                                                           |
-| `@xmlNil`                  | property                          | Marks a union member that stands for an element with `xsi:nil="true"`: the property has the type `true` (see [Several members for one element](#several-members-for-one-element)).                                                                                                                                  |
+| `@xmlNil`                  | property                          | Marks a union member that stands for an element with `xsi:nil="true"`: the property has the type `true` (see [Several members for one element](#several-members-for-one-element) and [Attributes of nil elements](#attributes-of-nil-elements)).                                                                    |
 | `@xmlAny`                  | `XmlNode[]` property              | Child nodes (elements and text) that no other property reads, kept as adapter nodes. Beside elements that other properties read, whitespace-only text is formatting and is left out. An element gets the namespace declarations its names need (see [Raw content and declarations](#raw-content-and-declarations)). |
 | `@xmlAnyAttribute`         | `Record<string, string>` property | Attributes that no other property reads, including namespace declarations. Written after the declared ones.                                                                                                                                                                                                         |
 
@@ -653,8 +653,9 @@ export interface Order {
 }
 ```
 
-`xsi:nil` is matched by namespace, and `true` and `1` both mean nil. A nil
-element's other attributes are not kept. On an array, write the `null` in the
+`xsi:nil` is matched by namespace, and `true` and `1` both mean nil. With
+`null`, a nil element's other attributes are not kept (see
+[Attributes of nil elements](#attributes-of-nil-elements)). On an array, write the `null` in the
 item type: every element of a repeated element is nil on its own. `null` works
 for elements of any value type, including `@xmlTokens` lists and unions chosen
 by `xsi:type`; attributes, text, `@xmlList` wrappers and `@xmlKind` unions have
@@ -664,6 +665,38 @@ stands for a nil element. Where the
 type does not allow `null`, `xsi:nil` is ignored and the element is read as
 usual. This needs `strictNullChecks` (part of `strict`), without which
 TypeScript drops `null` from types.
+
+#### Attributes of nil elements
+
+To keep the attributes of a nil element, give it a type of its own in place of
+`null`, with an `@xmlNil` property of type `true`. It needs no `@xmlKind` in a
+union with the type of the element, or with several types that `@xmlType` tells
+apart:
+
+```ts
+export interface Depth {
+  /** @xmlAttribute */
+  uom?: string;
+  /** @xmlText */
+  value: number;
+}
+
+export interface DepthNil {
+  /** @xmlNil */
+  nil: true;
+  /** @xmlAttribute */
+  nilReason?: string;
+}
+
+/** @xmlRoot well */
+export interface Well {
+  depth: Depth | DepthNil; // <depth uom="M">5</depth> or <depth xsi:nil="true" nilReason="unknown"/>
+}
+```
+
+Tell them apart with `"nil" in well.depth`. Such a union cannot have `null` too,
+has one nil member, and only that member can have its `@xmlNil` property. The
+`xsi:type` of a nil element is not read, so it is not written back.
 
 ### List values
 

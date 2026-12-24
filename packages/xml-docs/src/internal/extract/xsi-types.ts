@@ -2,7 +2,7 @@
 
 import type { Node } from "typescript/ast";
 import { SymbolFlags, type Type } from "typescript/sync";
-import type { ChoiceMemberType, Namespace, TypedField, TypedMember } from "../model.js";
+import type { ChoiceMemberType, Namespace, NilMember, TypedField, TypedMember } from "../model.js";
 import { tagText } from "./tag-names.js";
 import { isStringLiteral, isUnion } from "./scalars.js";
 import type { FieldCommon } from "./field-common.js";
@@ -52,6 +52,7 @@ export function typedOf(
   xmlName: string,
   namespace: Namespace | undefined,
   node: Node,
+  nil?: NilMember,
 ): TypedField | undefined {
   const resolved: TypedMember[] = [];
   let discriminant: string | undefined;
@@ -100,6 +101,7 @@ export function typedOf(
         namespace,
         repeated,
         nillable,
+        nil,
         discriminant,
         fallback,
         members: resolved,

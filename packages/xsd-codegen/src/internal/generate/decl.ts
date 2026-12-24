@@ -50,6 +50,8 @@ export interface Prop {
   readonly text?: boolean;
   /** An element that can be nil (`xsi:nil`): its value, or each item of an array, can be `null`. */
   nillable?: boolean;
+  /** The type for the element with `xsi:nil`, in place of `null`. */
+  nilType?: string | undefined;
   /** An element whose text is a space-separated list. */
   tokens?: boolean;
   readonly doc?: string | undefined;

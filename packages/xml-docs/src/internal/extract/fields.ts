@@ -14,10 +14,11 @@ import { literalsInSourceOrder } from "./literals.js";
 import { arrayElementOf, isStringRecord, isXmlNodeArray } from "./arrays.js";
 import { valueTypeOf } from "./value-types.js";
 import { inSourceOrder } from "./union-order.js";
-import { choiceOf, haveKinds } from "./choices.js";
+import { choiceOf, haveKinds, nilOf } from "./choices.js";
 import { typeNameOf, typedOf } from "./xsi-types.js";
 import { aliasOfProperty } from "./aliases.js";
 import { NIL_REQUIREMENT, allowsNull, withoutNull } from "./nil.js";
+import { nilMemberOf, splitNil } from "./nil-members.js";
 import type { Extraction } from "./state.js";
 
 const SCALAR_REQUIREMENT = "requires a string, number, boolean or string literal union value";
@@ -220,12 +221,21 @@ export function fieldOf(
       ? undefined
       : { ...base, kind: "list", xmlName, itemName, namespace, type: valueType };
   }
-  const single = element === undefined ? type : withoutNull(state, element);
-  const union = isUnion(single) ? single.getTypes() : [];
+  const declaredSingle = element === undefined ? type : withoutNull(state, element);
+  const declaredUnion = isUnion(declaredSingle) ? declaredSingle.getTypes() : [];
+  const split = splitNil(state, declaredUnion);
+  const union = split?.values ?? declaredUnion;
+  const [only] = union;
+  const single =
+    split !== undefined && union.length === 1 && only !== undefined ? only : declaredSingle;
+  const nil = split === undefined ? undefined : nilMemberOf(state, split, nillable, node);
+  if (split !== undefined && nil === undefined) {
+    return undefined;
+  }
   const objects = union.filter(isObject);
   // The kind wins when the members have both: it says which element each of them is.
   if (
-    objects.length > 0 &&
+    objects.length > (split === undefined ? 0 : 1) &&
     objects.length === union.length &&
     objects.every((member) => typeNameOf(state, member) !== undefined) &&
     !haveKinds(state, objects)
@@ -240,11 +250,13 @@ export function fieldOf(
           xmlName,
           namespace,
           node,
+          nil,
         )
       : undefined;
   }
   const strings = union.filter((member) => (member.flags & TypeFlags.String) !== 0);
   if (
+    split === undefined &&
     objects.length > 0 &&
     strings.length <= 1 &&
     objects.length + strings.length === union.length
@@ -278,6 +290,9 @@ export function fieldOf(
     return undefined;
   }
   const valueType = valueTypeOf(state, single, node);
+  if (valueType?.kind === "object" && nilOf(state, single) !== undefined) {
+    state.nilAlone.push({ name: valueType.name, node });
+  }
   return valueType === undefined
     ? undefined
     : {
@@ -288,5 +303,6 @@ export function fieldOf(
         type: valueType,
         repeated: element !== undefined,
         nillable,
+        nil,
       };
 }

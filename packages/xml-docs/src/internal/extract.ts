@@ -12,6 +12,7 @@ import { xmlTags } from "./extract/jsdoc.js";
 import { reportIgnoredTags } from "./extract/ignored-tags.js";
 import { exportedNames } from "./extract/declarations.js";
 import { describe } from "./extract/describe.js";
+import { reportNilAlone } from "./extract/nil-members.js";
 import { collect } from "./extract/collect.js";
 import { Extraction } from "./extract/state.js";
 
@@ -84,6 +85,8 @@ function run(state: Extraction): ExtractResult {
       state.types.set(entry.name, describe(state, entry.name, entry.symbol, entry.node));
     }
   }
+
+  reportNilAlone(state);
 
   // A prefix is declared once on the root, so it must mean the same namespace everywhere.
   const prefixes = new Map<string, string>();
