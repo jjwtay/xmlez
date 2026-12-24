@@ -1,5 +1,33 @@
 # @xmlez/xsd
 
+## 0.15.0
+
+### Minor Changes
+
+- dad46ed: The attributes of an element with `xsi:nil="true"`, such as a `nilReason`, can be kept.
+
+  - **xsd-codegen:** the option `nilAttributes: "drop" | "keep"`, and `--nil-attributes` on the command line. With `"keep"`, a nillable element whose type has attributes is `Depth | DepthNil` in place of `Depth | null`, and the `@xmlNil` members of unions have the attributes too. The default is `"drop"`, which leaves the output as it is.
+  - **xml-docs:** a union of one type, or of several that `@xmlType` tells apart, can have an `@xmlNil` member without `@xmlKind`. The message for `@xmlNil` without `@xmlKind` names such a union as well.
+  - **xsd:** `generateXsd` writes `nillable="true"` for an element with such a union.
+
+  With `"keep"`, a nil element without a required attribute is an error, and code tests `"nil" in depth` in place of `depth === null`.
+
+### Patch Changes
+
+- 531bf2a: Generated parsers are faster and smaller. Generate the parsers again to get this. What they read and write, the errors and the reports stay the same, and so do the types.
+
+  - Each reader goes through the children of an element once, and not once for each property.
+  - Each full name (`{urn:x}name`) is written once in a module, as a constant.
+  - One helper leaves out the members that are absent.
+
+  The parser of `@xmlez/xsd` is generated again with this.
+
+- Updated dependencies [dad46ed]
+- Updated dependencies [1eafca9]
+- Updated dependencies [531bf2a]
+  - @xmlez/xml-docs@0.15.0
+  - @xmlez/adapter@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes
