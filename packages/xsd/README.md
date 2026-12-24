@@ -111,7 +111,9 @@ set.diagnostics; // [{ severity: "warning", location, message }, …]
 ```
 
 - Locations are resolved against the including document's location, as file
-  paths or URLs. Each document is loaded once.
+  paths or URLs. A document that is both imported and included can be loaded
+  twice, and is then in `documents` twice; its components are the ones of the
+  first time, without a warning about duplicates.
 - A chameleon include (a schema without a target namespace) takes the
   including schema's namespace.
 - Components in `redefine` and `override` replace the ones they redefine. One
