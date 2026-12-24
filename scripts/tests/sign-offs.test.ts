@@ -24,6 +24,10 @@ interface Options {
   readonly isDraft?: boolean;
   readonly ci?: "success" | "failure" | "running";
   readonly ciAt?: string;
+  /** The changed files: a change to a published package when left out. */
+  readonly files?: readonly { filename: string; previous_filename?: string }[];
+  /** The branch that it goes into. */
+  readonly base?: string;
 }
 
 /** One open pull request, held in memory. */
@@ -40,7 +44,16 @@ function fakeOf(options: Options = {}): Fake {
   };
   const labels = isAsked ? [{ name: "needs-sign-offs" }] : [];
   const routes: Record<string, () => unknown> = {
-    "pulls?state=open": () => [{ number: 7, draft: isDraft, labels, head: { sha: HEAD } }],
+    "pulls?state=open": () => [
+      {
+        number: 7,
+        draft: isDraft,
+        labels,
+        head: { sha: HEAD },
+        base: { ref: options.base ?? "main", repo: { default_branch: "main" } },
+      },
+    ],
+    "pulls/7/files": () => options.files ?? [{ filename: "packages/xsd/src/index.ts" }],
     "issues/7/comments": () => comments,
     "issues/7/events": () =>
       isAsked
@@ -185,6 +198,100 @@ describe("the checks", () => {
     const { writes } = fake;
     await reviewAll(fake.request, NOW);
     expect(fake.writes).toBe(writes);
+  });
+});
+
+/** The state that all four checks get when nobody was asked. */
+const stateFor = async (options: Options): Promise<unknown> => {
+  const fake = fakeOf({ isAsked: false, ...options });
+  await reviewAll(fake.request, NOW);
+  expect(notices(fake)).toEqual([]);
+  const found = new Set(Object.values(states(fake)));
+  expect(fake.statuses.size).toBe(PROJECTS.length);
+  expect(found.size).toBe(1);
+  return [...found][0];
+};
+
+describe("a pull request that nobody was asked about", () => {
+  it.each([
+    "AGENTS.md",
+    "README.md",
+    "docs/guide/start.md",
+    ".github/workflows/ci.yml",
+    ".changeset/some-change.md",
+    ".agents/skills/issues/SKILL.md",
+    ".claude/skills/issues",
+    "vitest.config.ts",
+    "scripts/sign-offs.ts",
+    "scripts/sign-offs/review.ts",
+    "scripts/tests/sign-offs.test.ts",
+    "packages/xsd/README.md",
+    "packages/xsd/tests/resolve.test.ts",
+    "packages/xsd-codegen/tests/fixtures/schemas/a.xsd",
+  ])("needs no sign-offs for %s", async (filename) => {
+    expect(await stateFor({ files: [{ filename }] })).toBe("success");
+  });
+
+  it.each([
+    "packages/xsd/src/index.ts",
+    "packages/xsd/src/tests/index.ts",
+    "packages/xsd/package.json",
+    "packages/xsd/tsconfig.build.json",
+    "packages/new/index.js",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "tsconfig.base.json",
+    "scripts/source-condition.ts",
+    "something-new.json",
+  ])("needs them for %s", async (filename) => {
+    expect(await stateFor({ files: [{ filename: "README.md" }, { filename }] })).toBe("pending");
+  });
+
+  it("needs them when a file is moved out of a package", async () => {
+    const moved = { filename: "docs/old.ts", previous_filename: "packages/xsd/src/old.ts" };
+    expect(await stateFor({ files: [moved] })).toBe("pending");
+  });
+
+  it("needs them for a file beyond the first page", async () => {
+    const docs = Array.from({ length: 100 }, (_, index) => ({ filename: `docs/${index}.md` }));
+    const files = [...docs, { filename: "packages/xsd/src/index.ts" }];
+    expect(await stateFor({ files })).toBe("pending");
+  });
+
+  it("needs them when GitHub does not list all of its files, or none", async () => {
+    const docs = Array.from({ length: 3000 }, (_, index) => ({ filename: `docs/${index}.md` }));
+    expect(await stateFor({ files: docs })).toBe("pending");
+    expect(await stateFor({ files: [] })).toBe("pending");
+  });
+
+  it("needs them when it does not go into the main branch", async () => {
+    // Another pull request can have the same commit, and more changes.
+    expect(await stateFor({ files: [{ filename: "README.md" }], base: "other" })).toBe("pending");
+  });
+
+  it("says why it needs none", async () => {
+    const fake = fakeOf({ isAsked: false, files: [{ filename: "README.md" }] });
+    await reviewAll(fake.request, NOW);
+    expect(fake.statuses.get("sign-off/kml-ts")?.description).toBe(
+      "Not needed: no published package changes",
+    );
+  });
+
+  it("still shows an answer that a project gave", async () => {
+    const fake = fakeOf({ isAsked: false, files: [{ filename: "README.md" }] });
+    say(fake, answer("kml-ts", "Object"));
+    await reviewAll(fake.request, NOW);
+    expect(states(fake)).toMatchObject({
+      "sign-off/kml-ts": "failure",
+      "sign-off/gpx-ts": "success",
+    });
+  });
+
+  it("waits for everybody once they are asked", async () => {
+    const fake = fakeOf({ files: [{ filename: "README.md" }] });
+    await reviewAll(fake.request, NOW);
+    expect(new Set(Object.values(states(fake)))).toEqual(new Set(["pending"]));
   });
 });
 

@@ -8,6 +8,7 @@ import {
   type Project,
   type Verdict,
 } from "./answers.ts";
+import { type ChangedFile, needsSignOffs } from "./files.ts";
 import { readAll, type Request } from "./github.ts";
 import { noticeOf } from "./notice.ts";
 
@@ -22,6 +23,7 @@ interface PullRequest {
   readonly draft: boolean;
   readonly labels: readonly { readonly name: string }[];
   readonly head: { readonly sha: string };
+  readonly base: { readonly ref: string; readonly repo: { readonly default_branch: string } };
 }
 
 interface IssueComment {
@@ -55,16 +57,18 @@ const STATES: Readonly<Record<Verdict, { state: string; description: string }>> 
   "Could not check": { state: "error", description: "Could not check this commit" },
 };
 const WAITING = { state: "pending", description: "No answer on this commit yet" };
+const NOT_NEEDED = { state: "success", description: "Not needed: no published package changes" };
 
 async function setStatus(
   request: Request,
   head: string,
   project: Project,
   answer: Answer | undefined,
+  withoutAnswer: typeof WAITING,
   present: readonly Status[],
 ): Promise<void> {
   const context = `sign-off/${project}`;
-  const { state, description } = answer === undefined ? WAITING : STATES[answer.verdict];
+  const { state, description } = answer === undefined ? withoutAnswer : STATES[answer.verdict];
   const now = present.find((status) => status.context === context);
   if (now?.state === state && now.description === description) {
     return;
@@ -93,6 +97,19 @@ async function askedAt(request: Request, number: number): Promise<string | undef
     ?.created_at;
 }
 
+/**
+ * Whether the projects have to answer. Not when no published package changes, unless they were
+ * asked. A status belongs to a commit, which another pull request can have too, with more
+ * changes: so this is only for those that go into the default branch.
+ */
+async function isAnswerNeeded(request: Request, pull: PullRequest): Promise<boolean> {
+  const { number, labels, base } = pull;
+  if (labels.some(({ name }) => name === LABEL) || base.ref !== base.repo.default_branch) {
+    return true;
+  }
+  return needsSignOffs(await readAll<ChangedFile>(request, `pulls/${number}/files`));
+}
+
 async function review(request: Request, pull: PullRequest, now: Date): Promise<void> {
   const { number, draft, labels } = pull;
   const head = pull.head.sha;
@@ -104,8 +121,10 @@ async function review(request: Request, pull: PullRequest, now: Date): Promise<v
   const { statuses } = (await request("GET", `commits/${head}/status?per_page=100`)) as {
     statuses: readonly Status[];
   };
+  const withoutAnswer = (await isAnswerNeeded(request, pull)) ? WAITING : NOT_NEEDED;
   for (const project of PROJECTS) {
-    await setStatus(request, head, project, lastAnswerOf(answers, project, head), statuses);
+    const answer = lastAnswerOf(answers, project, head);
+    await setStatus(request, head, project, answer, withoutAnswer, statuses);
   }
 
   if (draft || !labels.some(({ name }) => name === LABEL)) {
