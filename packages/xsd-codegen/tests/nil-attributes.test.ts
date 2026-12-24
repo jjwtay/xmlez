@@ -100,6 +100,15 @@ describe("nilAttributes: keep", () => {
     expect(words(write(xml))).toEqual(words(xml));
   });
 
+  it("writes xsi:nil once for a type with xs:anyAttribute, with any prefix", async () => {
+    const roundTrip = await parserOf(ALL);
+    const namespace = "http://www.w3.org/2001/XMLSchema-instance";
+    const xml = roundTrip(
+      `<r xmlns:i="${namespace}"><typed id="t">1</typed><open i:nil="true" u="1"/></r>`,
+    );
+    expect(xml).toContain('<open xsi:nil="true" u="1"/>');
+  });
+
   it("round-trips members of a repeated choice", async () => {
     const write = await parserOf(CHOICE);
     const xml = `<r ${XSI}><a xsi:nil="true" id="1" nilReason="x"/><b xsi:nil="true"/><a id="2">1</a></r>`;
