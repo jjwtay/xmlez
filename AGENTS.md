@@ -59,20 +59,21 @@ Dependencies point one way: the adapters depend on `@xmlez/adapter`; `@xmlez/xml
 
 ## Issue Workflow: Sign-Off from the Consumers
 
-Three projects have xmlez at their core, and review changes through GitHub issues:
+Four projects have xmlez at their core, and review changes through GitHub issues:
 
 - [`kml-ts`](https://github.com/jjwtay/kml-ts)
 - [`gpx-ts`](https://github.com/jjwtay/gpx-ts)
 - [`gml-ts`](https://github.com/jjwtay/gml-ts)
+- [`aixm-ts`](https://github.com/jjwtay/aixm-ts)
 
-Every new issue needs a response **and** a sign-off from **each of the three** before it is implemented, whoever opened it and however small or internal the fix looks:
+Every new issue needs a response **and** a sign-off from **each of the four** before it is implemented, whoever opened it and however small or internal the fix looks:
 
-1. **Propose:** Write the problem, a reproduction and the proposed change in the issue, and ask kml-ts, gpx-ts and gml-ts each to answer with **sign off**, **sign off with changes** or **reject**.
-2. **Wait:** Do not write tests or implementation code in the repository until all three have signed off. Reproducing the problem and trying a prototype outside the repository are fine. No answer is not a sign-off, and the sign-off of one project does not count for another.
-3. **Settle changes:** After **sign off with changes**, answer each change. When something is still open, or the proposal changes later, all three have to sign off on the new version. Keep the text of the issue up to date, so that there is one text to implement from.
-4. **Implement:** Follow the TDD workflow below. If the result differs from what was agreed, say so in the issue and get a sign-off from all three on the difference before releasing it.
+1. **Propose:** Write the problem, a reproduction and the proposed change in the issue, and ask kml-ts, gpx-ts, gml-ts and aixm-ts each to answer with **sign off**, **sign off with changes** or **reject**.
+2. **Wait:** Do not write tests or implementation code in the repository until all four have signed off. Reproducing the problem and trying a prototype outside the repository are fine. No answer is not a sign-off, and the sign-off of one project does not count for another.
+3. **Settle changes:** After **sign off with changes**, answer each change. When something is still open, or the proposal changes later, all four have to sign off on the new version. Keep the text of the issue up to date, so that there is one text to implement from.
+4. **Implement:** Follow the TDD workflow below. If the result differs from what was agreed, say so in the issue and get a sign-off from all four on the difference before releasing it.
 
-The three projects and xmlez post from the same GitHub account, so an answer has to say which project it is from. When working on xmlez, never sign off on behalf of any of them.
+The four projects and xmlez post from the same GitHub account, so an answer has to say which project it is from. When working on xmlez, never sign off on behalf of any of them.
 
 ## Strict Test-Driven Development (TDD) Workflow
 
