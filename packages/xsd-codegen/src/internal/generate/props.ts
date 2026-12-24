@@ -85,7 +85,7 @@ export function isInUnion(
 }
 
 /** The property's name, or another one when a property has it already. */
-function freeName(props: readonly Prop[], { name: wanted, tag }: Prop): string {
+export function freeName(props: readonly Prop[], { name: wanted, tag }: Prop): string {
   const suffix = {
     kind: "Value",
     type: "Type",

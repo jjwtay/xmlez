@@ -287,6 +287,7 @@ the output is unchanged.
 | `choice`                                                    | optional properties for each branch                                                                                                    |
 | repeated `choice` of elements                               | an ordered `items` array of the branches, e.g. `(Para \| Figure)[]`                                                                    |
 | mixed content                                               | an ordered `content` array of text and elements, `(string \| Bold)[]`                                                                  |
+| mixed content without elements                              | [a property for the text](#text-of-mixed-types), `value`                                                                               |
 | local element in an ordered array                           | a wrapper type with `kind`, e.g. `DocPara extends Para`                                                                                |
 | `group` and `attributeGroup` references                     | their contents, inline                                                                                                                 |
 | reference to a substitution group head                      | a union of the group's non-abstract members, e.g. `(Circle \| Square)[]`                                                               |
@@ -351,6 +352,42 @@ export interface LongEntry {
 What only has the same name in both gets another one in the extension, such as
 `xElement` for an element `x` beside an attribute `x`, or beside an element `x`
 of another namespace.
+
+### Text of mixed types
+
+A mixed type without elements has its text in `value`. When the type has an
+attribute with that name, the attribute keeps it, and the text is `valueText`:
+
+```ts
+/** @xmlRoot option */
+export interface Option {
+  /** @xmlKind */
+  readonly kind: "option";
+  /** @xmlAttribute */
+  readonly value?: string;
+  /** @xmlText */
+  readonly valueText?: string;
+}
+```
+
+A type that extends another one has no text property when it inherits a property
+that reads the text.
+
+**The property can depend on the types that extend a type**, so adding a schema
+to a set can remove `value` from a type, or rename it to `valueText`:
+
+- With an `xs:any` in an extension, the text belongs in its place among the nodes
+  in `content`, so the base type has no property for it. This is for base types
+  with a content model, such as an empty `xs:sequence`, and for abstract ones
+  without one, unless a type that extends them has only elements, and no other
+  place for its text. When the base type can be used by itself, a warning says so:
+
+  ```text
+  complexType "Inline": its text is not modelled, since a type that extends it has content of its own
+  ```
+
+- With a property named `value` in an extension, the text of a base type with a
+  content model is `valueText`, so that `value` stays what it is.
 
 ### Elements in more than one union
 
@@ -532,6 +569,8 @@ generation continues:
   since xml-docs does not read arrays of arrays;
 - mixed content in a type that extends another: the text between child
   elements is not modelled;
+- a mixed type without elements that another type extends with an `xs:any`:
+  [its text is not modelled](#text-of-mixed-types);
 - repeated choices with a sequence or `any` among their branches, or with an
   element that is on its own before them: the relative order of the elements is
   not kept;

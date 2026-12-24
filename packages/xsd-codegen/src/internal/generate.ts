@@ -5,6 +5,7 @@ import { elementContent } from "./generate/complex.js";
 import { ensureAnonymous, ensureElement, ensureType } from "./generate/declarations.js";
 import { addAttributeGroups, addHolders } from "./generate/holders.js";
 import { settleInherited } from "./generate/inherited.js";
+import { settleMixedText } from "./generate/mixed-text.js";
 import { separateOriginals } from "./generate/originals.js";
 import { print } from "./generate/print.js";
 import { GeneratorState, UNNAMED } from "./generate/state.js";
@@ -39,6 +40,7 @@ function run(state: GeneratorState): string {
     addAttributeGroups(state);
     addHolders(state);
   }
+  settleMixedText(state);
   settleInherited(state);
   return print(state);
 }

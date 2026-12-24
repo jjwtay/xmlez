@@ -17,8 +17,7 @@ same thing as the original.
 The files are unchanged, apart from their names. `ubl/ubl.xsd` was written for
 the tests: it imports the three kinds of documents that they read.
 
-- `xhtml/` has no test yet: its types are rejected by xml-docs until
-  [issue 37](https://github.com/jjwtay/xmlez/issues/37) is fixed.
+- `xhtml/` has no documents: its test has a page of its own.
 - `musicxml/invalid/` holds documents that do not follow the schema. The parser
   must reject them, and say where.
 - A test lists the elements whose children are written back in another order,
