@@ -47,7 +47,7 @@ function complexBody(state: GeneratorState, node: ComplexType, context: Context)
               context,
             )
           : undefined;
-      props.push({
+      addProp(props, {
         ...textProp(
           info === undefined
             ? { type: type.name, simple: type.simple }
@@ -114,9 +114,6 @@ function complexBody(state: GeneratorState, node: ComplexType, context: Context)
       }
     }
   }
-  if (mixed && particle === undefined) {
-    props.push({ ...textProp({ type: "string" }), optional: true });
-  }
   if (orderedMixed) {
     const members = allMembers(state, particle, context, props, new Set());
     if (members.length > 0) {
@@ -135,6 +132,10 @@ function complexBody(state: GeneratorState, node: ComplexType, context: Context)
     }
   } else if (particle !== undefined) {
     readParticle(state, particle, { min: 1, max: 1 }, context, props, new Set());
+  }
+  // Whether it stays is known when all types are: see `settleMixedText`.
+  if (mixed && !props.some((prop) => prop.tag === "element" || prop.tag === "any")) {
+    addProp(props, { ...textProp({ type: "string" }), optional: true });
   }
   return { ...(base === undefined ? {} : { extends: base }), props, source };
 }
