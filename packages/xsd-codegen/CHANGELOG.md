@@ -1,5 +1,67 @@
 # @xmlez/xsd-codegen
 
+## 0.14.0
+
+### Minor Changes
+
+- 45305b0: The text of mixed types has one property, with a name of its own. Schemas such as XHTML 1.0 Strict got types that xml-docs rejects:
+
+  - A mixed type that extends a mixed type and adds only attributes no longer gets a second text property.
+  - Text beside an attribute named `value` is `valueText`. The attribute keeps `value`.
+
+  A mixed type with a content model without elements, such as an empty `xs:sequence`, now has its text in `value`, or in `valueText` when a type that extends it has a property named `value` (`valueText2` when one has a `valueText` too). The text was lost.
+
+  **Code can stop compiling**, since two kinds of types lose `value`. The text was taken out of its place there, and `x<y/>z` was written back as `xz<y/>`. It is now in `content`, in its place:
+
+  - a mixed type that extends a mixed type with an `xs:any`, and adds only attributes;
+  - an abstract mixed type without a content model that other types extend with an `xs:any`, such as `AbstractMetaDataType` of GML 3.1.1.
+
+  Whether a type has a text property, and its name, can depend on the types that extend it: adding a schema to a set can remove `value` from a type, or rename it to `valueText` or `valueText2`.
+
+- a71a83e: `xs:redefine` keeps what the original component has. A redefinition refers to the original by its own name, and that was read as the redefinition itself: attributes, elements and enumerations were lost, and an extension gave `interface T extends T`, which does not compile. The original of a complex type is now a type of its own:
+
+  ```ts
+  export interface T extends TOriginal {
+    /** @xmlAttribute */
+    readonly added?: string;
+  }
+  ```
+
+  In `@xmlez/xsd`, a component from `xs:redefine` has the one it replaces in the new property `redefines`. `loadSchemaSet` gives a warning when there is no original, and when two redefinitions of the same component do not build on each other.
+
+- 9bfc2d8: An enumeration that restricts a union such as `xs:integer xs:string` no longer rejects valid values. With `1` and `x` listed, `01` is valid too, since it is the same number, but the parser rejected it. The type is now `string` when a listed value is read as a number or a boolean:
+
+  ```ts
+  export type S = string; // was: "1" | "x"
+  ```
+
+  **Code can stop compiling**, such as a `switch` over the values of such a type. The values are no longer checked, which a new warning says:
+
+  ```text
+  simpleType "S": its values are not checked, since "1" can be written in other ways
+  ```
+
+  The type stays a union of strings when no number or boolean is listed, and when a member such as `xs:string` comes first. With `roundTrip`, `generateXsd` writes a type that became `string` without its enumeration.
+
+- 26bb497: An enumeration that restricts a union of numbers and strings keeps the strings it lists. It became `number`, and the parser rejected its strings:
+
+  ```ts
+  export type SmallSize = number | "x"; // was: number
+  ```
+
+  It is only strings, such as `"x"`, when no number is listed.
+
+  **A value can change from a number to a string**, which a type-check does not always show: when the union itself has a string such as `"1"`, and the enumeration lists it, the type is `number | "1"`, and the value `1` of a document is read as `"1"`. Code such as `size === 1` still compiles then, and is no longer true. Values of the union itself are read like this already.
+
+### Patch Changes
+
+- bd8f59f: A schema document that is both imported and included no longer gives a false `Duplicate …` warning for each of its components. When such a document is redefined with `xs:redefine` or `xs:override`, the result no longer depends on the order of the imports. Real duplicates still give a warning.
+- Updated dependencies [bd8f59f]
+- Updated dependencies [a71a83e]
+  - @xmlez/xsd@0.14.0
+  - @xmlez/adapter@0.14.0
+  - @xmlez/adapter-fast-xml-parser@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes

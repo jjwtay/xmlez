@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/xsd-codegen",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Generate TypeScript interfaces, types or classes, annotated for @xmlez/xml-docs and ts-json-schema-generator, from XML Schema.",
   "keywords": [
     "codegen",
@@ -44,12 +44,12 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
-    "@xmlez/adapter": "0.13.0",
-    "@xmlez/adapter-fast-xml-parser": "0.13.0",
-    "@xmlez/xsd": "0.13.0"
+    "@xmlez/adapter": "0.14.0",
+    "@xmlez/adapter-fast-xml-parser": "0.14.0",
+    "@xmlez/xsd": "0.14.0"
   },
   "devDependencies": {
-    "@xmlez/xml-docs": "0.13.0"
+    "@xmlez/xml-docs": "0.14.0"
   },
   "engines": {
     "node": ">=20"

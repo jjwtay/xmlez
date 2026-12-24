@@ -1,5 +1,26 @@
 # @xmlez/xsd
 
+## 0.14.0
+
+### Minor Changes
+
+- a71a83e: `xs:redefine` keeps what the original component has. A redefinition refers to the original by its own name, and that was read as the redefinition itself: attributes, elements and enumerations were lost, and an extension gave `interface T extends T`, which does not compile. The original of a complex type is now a type of its own:
+
+  ```ts
+  export interface T extends TOriginal {
+    /** @xmlAttribute */
+    readonly added?: string;
+  }
+  ```
+
+  In `@xmlez/xsd`, a component from `xs:redefine` has the one it replaces in the new property `redefines`. `loadSchemaSet` gives a warning when there is no original, and when two redefinitions of the same component do not build on each other.
+
+### Patch Changes
+
+- bd8f59f: A schema document that is both imported and included no longer gives a false `Duplicate …` warning for each of its components. When such a document is redefined with `xs:redefine` or `xs:override`, the result no longer depends on the order of the imports. Real duplicates still give a warning.
+- @xmlez/adapter@0.14.0
+- @xmlez/xml-docs@0.14.0
+
 ## 0.13.0
 
 ### Patch Changes
