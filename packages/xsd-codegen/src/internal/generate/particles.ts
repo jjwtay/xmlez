@@ -207,7 +207,7 @@ function elementParticle(
       occurs,
       defaultValue: single.node.default,
       fixedValue: single.node.fixed,
-      doc: doc ?? documentationOf(single.node.annotation),
+      doc,
     });
     return;
   }
