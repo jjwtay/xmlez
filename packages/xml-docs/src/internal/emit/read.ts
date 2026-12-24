@@ -82,6 +82,9 @@ function requiredField(
     : `orDefault((options) => ${read}, ${path}, ${nameOf(readName(field.namespace, field.xmlName), context)}, ${value}, options)`;
 }
 
+/** What a nil type says with its property for `@xmlNil`, and its writer writes by itself. */
+const XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil";
+
 export function emitRead(type: TypeModel, context: EmitContext): string {
   /** Reads the attributes that are kept. */
   const kept: string[] = [];
@@ -103,6 +106,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
   const qualifiedAttributes = type.fields.some(
     (field) => field.kind === "attribute" && field.namespace !== undefined,
   );
+  const isNilType = type.fields.some((field) => field.kind === "nil");
   const hasText = type.fields.some(
     (field) => field.kind === "text" || (field.kind === "choice" && field.text),
   );
@@ -177,9 +181,13 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
         }
         break;
       case "anyAttribute":
-        expression = qualifiedAttributes
-          ? `otherQualifiedAttributes(element, scope, ${namesOf(attributes, context)}, options)`
-          : `otherAttributes(element, scope, ${namesOf(attributes, context)})`;
+        if (isNilType) {
+          expression = `otherQualifiedAttributes(element, scope, ${namesOf([...attributes, XSI_NIL], context)}, options)`;
+        } else {
+          expression = qualifiedAttributes
+            ? `otherQualifiedAttributes(element, scope, ${namesOf(attributes, context)}, options)`
+            : `otherAttributes(element, scope, ${namesOf(attributes, context)})`;
+        }
         value = `Object.keys(${variable}).length === 0 ? undefined : ${variable}`;
         break;
       case "text":

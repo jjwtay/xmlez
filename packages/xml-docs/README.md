@@ -698,6 +698,10 @@ Tell them apart with `"nil" in well.depth`. Such a union cannot have `null` too,
 has one nil member, and only that member can have its `@xmlNil` property. The
 `xsi:type` of a nil element is not read, so it is not written back.
 
+An `@xmlAnyAttribute` property of the nil type does keep it, with the other
+attributes that no property reads. It does not get `xsi:nil`, which the
+`@xmlNil` property stands for.
+
 ### List values
 
 XSD list types such as `"1 2.5 3"` read as arrays. Arrays of attributes and
