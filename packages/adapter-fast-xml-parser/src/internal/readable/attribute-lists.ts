@@ -17,12 +17,15 @@ const DEFAULT = `(?:#REQUIRED|#IMPLIED|(?:#FIXED${SPACE}+)?(?:"[^<"]*"|'[^<']*')
 const ATTRIBUTE = `${SPACE}+${NAME}${SPACE}+${TYPE}${SPACE}+${DEFAULT}`;
 const ATTRIBUTE_LIST = `<!ATTLIST${SPACE}+${NAME}(?:${ATTRIBUTE})*${SPACE}*>`;
 
+/** A comment or an instruction, or all that follows when it does not end. */
+const REMARK = String.raw`<!--(?:[\s\S]*?-->|[\s\S]*)|<\?(?:[\s\S]*?\?>|[\s\S]*)`;
+
 /**
  * Any other declaration, as a whole: an `<!ATTLIST>` inside of one is a mistake
  * that has to be reported. Without its `>`, and up to the end after a quote
  * that is not closed, so that many of them take no longer.
  */
-const DECLARATION = String.raw`<!(?!DOCTYPE)\w+(?:"[^"]*"|'[^']*'|[^>"'])*(?:["'][\s\S]*)?`;
+const DECLARATION = String.raw`<!(?!DOCTYPE)\w+(?:${REMARK}|"[^"]*"|'[^']*'|[^>"'])*(?:["'][\s\S]*)?`;
 
 const PATTERN = new RegExp(`(${ATTRIBUTE_LIST})|${SKIPPED}|${DECLARATION}`, "gu");
 

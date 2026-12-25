@@ -77,6 +77,12 @@ describe("a malformed declaration of attributes stays an error", () => {
     ["<!ATTLIST>", "<!ATTLIST a b CDATA <!ATTLIST a> 'x'>"],
     ["<!ENTITY>", '<!ENTITY e <!ATTLIST a b (x|y) "x"> "1">'],
     ["<!NOTATION>", '<!NOTATION n <!ATTLIST a b (x|y) "x"> SYSTEM "n">'],
+    ["<!ELEMENT>, after a comment with >", "<!ELEMENT a ANY <!-- > --> <!ATTLIST a>>"],
+    [
+      "<!ELEMENT>, after an instruction with >",
+      "<!ELEMENT a ANY <?p > ?> <!ATTLIST a b (x|y) 'x'>>",
+    ],
+    ["<!ATTLIST>, after a comment with >", "<!ATTLIST a <!-- > --> <!ATTLIST a>>"],
   ])("inside of %s", (_name, declaration) => {
     expect(errorOf(documentWith(declaration))).not.toBe("");
   });
@@ -139,6 +145,11 @@ const HOSTILE: Readonly<Record<string, (k: number) => string>> = {
   "many lists in a list": (k) =>
     documentWith(`<!ATTLIST a b CDATA ${"<!ATTLIST a ".repeat(1000 * k)}'x'>`),
   "many elements that do not end": (k) => documentWith("<!ELEMENT a ".repeat(1000 * k)),
+  "many elements with a comment that does not end": (k) =>
+    documentWith("<!ELEMENT a <!-- ".repeat(1000 * k)),
+  "many elements with an instruction that does not end": (k) =>
+    documentWith("<!ELEMENT a <?p ".repeat(1000 * k)),
+  "many elements with a comment": (k) => documentWith("<!ELEMENT a <!-- > --> ".repeat(1000 * k)),
   "many elements and quotes that do not end": (k) =>
     documentWith(`${"<!ELEMENT a ' ".repeat(1000 * k)}"`),
 };
