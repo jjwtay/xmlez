@@ -135,8 +135,10 @@ TypeScript.
 - **You edit documents and must keep them as they were.** Comments,
   processing instructions, CDATA markers and formatting are not kept. Use a
   DOM.
-- **Documents are too large to hold in memory.** xmlez parses a whole
-  document into a tree first. Use a streaming (SAX-style) parser.
+- **Documents are too large to hold in memory, and cannot be cut into parts.**
+  xmlez parses a whole document into a tree first. It can read a long list
+  [in parts](/guide/adapters#large-documents), but for one huge element, use a
+  streaming (SAX-style) parser.
 - **You query documents rather than bind them.** For XPath, XSLT or
   one-off extraction of a few values, a DOM with XPath is less work.
 - **You cannot use TypeScript 7.1 or later to generate.** The generators

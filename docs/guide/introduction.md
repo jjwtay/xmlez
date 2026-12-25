@@ -62,7 +62,8 @@ fast-xml-parser for Node.js, or the browser's own `DOMParser`.
   declaration and CDATA markers are not kept, so reading a document and
   writing it back keeps the data, not the exact text.
 - **Not a streaming parser.** Documents are parsed into a tree first, by the
-  adapter, then read into your types.
+  adapter, then read into your types. A document that is too large for that can
+  be [read in parts](/guide/adapters#large-documents).
 
 [Why xmlez](/guide/comparison) compares this with using an XML parser alone,
 a validator such as Zod, decorators, and other XSD tools.

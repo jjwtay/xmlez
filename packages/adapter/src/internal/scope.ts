@@ -8,7 +8,7 @@ export type Scope = ReadonlyMap<string, string>;
 
 export const DOCUMENT_SCOPE: Scope = new Map([["xml", "http://www.w3.org/XML/1998/namespace"]]);
 
-function isDeclaration(attribute: string): boolean {
+export function isDeclaration(attribute: string): boolean {
   return attribute === "xmlns" || attribute.startsWith("xmlns:");
 }
 
@@ -27,9 +27,15 @@ export function scopeOf(element: XmlElement, parent: Scope): Scope {
   ) {
     return parent;
   }
-  const own = declarationsOf(element).map(
-    ([name, uri]) => [name.slice("xmlns:".length), uri] as const,
-  );
+  return scopeWith(declarationsOf(element), parent);
+}
+
+/** The scope with more declarations, by the names of their attributes. */
+export function scopeWith(
+  declarations: readonly (readonly [string, string])[],
+  parent: Scope,
+): Scope {
+  const own = declarations.map(([name, uri]) => [name.slice("xmlns:".length), uri] as const);
   return own.length === 0 ? parent : new Map([...parent, ...own]);
 }
 
@@ -43,9 +49,13 @@ function prefixOf(name: string): string {
   return name.slice(0, Math.max(0, name.indexOf(":")));
 }
 
-export function elementName(element: XmlElement, scope: Scope): string {
-  const name = getTagName(element);
+/** The resolved name of an element that is written as `name`. */
+export function resolvedName(name: string, scope: Scope): string {
   return resolve(name, prefixOf(name), scope);
+}
+
+export function elementName(element: XmlElement, scope: Scope): string {
+  return resolvedName(getTagName(element), scope);
 }
 
 /** The attributes by resolved name, without the declarations. One without a prefix has no namespace. */

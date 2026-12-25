@@ -2,16 +2,23 @@
  * Public API entry point for @xmlez/adapter. Re-exports only.
  */
 export type {
+  SplitXmlOptions,
   XmlAdapter,
   XmlAttributes,
+  XmlChunk,
+  XmlContinued,
   XmlDocument,
   XmlElement,
+  XmlInput,
   XmlNames,
   XmlNode,
   XmlReadOptions,
   XmlReadReport,
   XmlReadReportReason,
   XmlReplacement,
+  XmlSlice,
+  XmlStart,
+  XmlStream,
   XmlText,
   XmlWriteOptions,
 } from "./types.js";
@@ -28,6 +35,7 @@ export {
 } from "./internal/nodes.js";
 export { escapeXmlAttribute, escapeXmlText, serializeXml } from "./internal/serialize.js";
 export { replaceElements } from "./internal/replace.js";
+export { splitXml } from "./internal/split.js";
 export { XmlDataError, XmlParseError } from "./internal/errors.js";
 export {
   conformanceCases,

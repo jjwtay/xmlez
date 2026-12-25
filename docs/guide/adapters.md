@@ -114,6 +114,25 @@ between CDATA and text are dropped, parsing a document and serializing it
 again keeps its elements, attributes and text but not those. Lossless round
 trips are not a goal.
 
+## Large documents
+
+An adapter takes a whole document. For one that is too large for the memory,
+`splitXml` cuts it into small documents while it is read, from the `body` of a
+`fetch` for example, and any adapter reads those:
+
+```ts
+const documents = splitXml(response.body ?? [], {
+  roleOf: ({ name }, parents) =>
+    parents.length === 0 ? "enter" : name === "{urn:c}member" ? "part" : "keep",
+});
+for await (const { xml } of documents) {
+  const { member } = parseCollection(xml, adapter);
+}
+```
+
+See [Large documents](/packages/adapter#large-documents) for the roles, the limit
+for sources that you do not trust, and how to join what was cut.
+
 ## Writing an adapter
 
 `conformanceCases` from `@xmlez/adapter` describes the required behavior as

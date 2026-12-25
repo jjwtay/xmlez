@@ -347,3 +347,117 @@ export interface XmlWriteOptions {
    */
   readonly prefixes?: Readonly<Record<string, string>>;
 }
+
+/** A piece of a document for {@link splitXml}: text, or bytes. It can end anywhere, also inside of a character. */
+export type XmlChunk = string | Uint8Array;
+
+/**
+ * What {@link splitXml} uses of a `ReadableStream`, such as the `body` of a
+ * `Response`. Every `ReadableStream` of text or bytes fits, also where the
+ * types of browsers are not there.
+ */
+export interface XmlStream {
+  /** Locks the stream, and gives what reads it. */
+  getReader(): {
+    read(): Promise<
+      | { readonly done: false; readonly value: XmlChunk }
+      | { readonly done: true; readonly value?: unknown }
+    >;
+    cancel(): Promise<void>;
+    releaseLock(): void;
+  };
+}
+
+/**
+ * Where {@link splitXml} reads from: a stream, or chunks in an iterable, such
+ * as an array or what `createReadStream` of Node.js returns. A single string
+ * is one chunk.
+ */
+export type XmlInput = XmlStream | AsyncIterable<XmlChunk> | Iterable<XmlChunk>;
+
+/** The start tag of an element, for `roleOf` of {@link SplitXmlOptions}. */
+export interface XmlStart {
+  /**
+   * `{namespace-uri}name`, as in {@link replaceElements}. As written when it has
+   * no namespace, or a prefix that is not declared.
+   */
+  readonly name: string;
+  /**
+   * The attributes by their names as written, with entities resolved. A value
+   * with an entity that cannot be resolved is as written.
+   */
+  readonly attributes: Readonly<Record<string, string>>;
+}
+
+/** Options of {@link splitXml}. */
+export interface SplitXmlOptions {
+  /**
+   * What to do with an element. It is not asked for what is inside of a part or
+   * a kept element.
+   *
+   * - `"enter"`: a container. Its children are looked at, and it can go on in
+   *   the next document.
+   * - `"part"`: stays whole, and comes once. A document can end after it.
+   * - `"keep"`: stays whole, and belongs to its container, such as a title.
+   *   Before the first part or container beside it, it is **repeated in every
+   *   document** in which its container goes on, and read again each time. So it
+   *   is for small things: make many or large elements, such as shared styles,
+   *   parts. After that, it comes once, in its place.
+   *
+   * It gets the namespace that is in the document: the read option
+   * `namespaceAliases` does not apply here.
+   *
+   * @param element - The start tag of the element.
+   * @param parents - The containers that it is in, from the root. The array
+   *   changes later: copy it to keep it.
+   */
+  readonly roleOf: (element: XmlStart, parents: readonly XmlStart[]) => "enter" | "part" | "keep";
+  /**
+   * How many characters of new content a document has before the next one begins.
+   *
+   * @defaultValue 65536
+   */
+  readonly batchSize?: number;
+  /**
+   * The most characters that one document can have, with what is repeated in it
+   * and the names in `before`. A longer one is an {@link XmlParseError}, which
+   * comes while it is read. Set it for sources that you do not trust: a single
+   * part or comment can be as long as the source.
+   *
+   * @defaultValue No limit
+   */
+  readonly maxDocumentSize?: number;
+}
+
+/** A container that goes on from the document before, in {@link XmlSlice}. */
+export interface XmlContinued {
+  /** The name of the container, as in {@link XmlStart}. */
+  readonly name: string;
+  /** How many kept elements at its start are repeated from an earlier document. */
+  readonly kept: number;
+  /**
+   * For each name, as in {@link XmlStart}, how many elements directly in it came
+   * before and are not in this document. For an element that is not repeated, its
+   * index among those with its name is this number and its index in the document.
+   * For an index that counts several names together, such as the members of a
+   * substitution group, add up their numbers.
+   */
+  readonly before: ReadonlyMap<string, number>;
+}
+
+/** One of the documents that {@link splitXml} makes. */
+export interface XmlSlice {
+  /** A complete document, for an adapter or a generated parse function. */
+  readonly xml: string;
+  /**
+   * One entry for each container, from the root, that goes on from the document
+   * before. Without it, a container that goes on looks like a second one.
+   */
+  readonly continued: readonly XmlContinued[];
+  /** The line where the new content begins in the source, from 1. */
+  readonly line: number;
+  /** The column where the new content begins in the source, from 1. */
+  readonly column: number;
+  /** Where the new content begins in `xml`. What is before it is repeated. */
+  readonly bodyIndex: number;
+}
