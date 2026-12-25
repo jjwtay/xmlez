@@ -23,8 +23,30 @@ describe("limits", () => {
   it("reads 100,000 characters from entities, and no more", () => {
     expect(saxAdapter.parse(references(1000))).toEqual([{ a: [{ "#text": "x".repeat(100_000) }] }]);
     expect(() => saxAdapter.parse(references(1001))).toThrow(
-      /^Entities are too long \(line 1, column 1\)$/,
+      /^Entities are too long \(line 1, column \d+\)$/,
     );
+  });
+
+  it("counts the text of all references together, in text and in attribute values", () => {
+    const xml = `<a>${'<b c="&e;">&e;</b>'.repeat(501)}</a>`;
+    const entity = `<!ENTITY e "${"x".repeat(100)}">`;
+    expect(() => saxAdapter.parse(subset(entity, xml))).toThrow(/^Entities are too long/);
+  });
+
+  it("does not count references in comments, CDATA and instructions, which are not read", () => {
+    const many = "&e;".repeat(1001);
+    const xml = subset(
+      `<!ENTITY e "${"x".repeat(100)}">`,
+      `<a><!--${many}--><![CDATA[${many}]]><?p ${many}?>&e;</a>`,
+    );
+    expect(saxAdapter.parse(xml)).toEqual([{ a: [{ "#text": many + "x".repeat(100) }] }]);
+  });
+
+  it("makes no text of entities that are only declared", () => {
+    const long = `<!ENTITY a "${"x".repeat(50_000)}">`;
+    // All of their texts together have 1,000,000,000 characters.
+    const users = Array.from({ length: 10_000 }, (_, i) => `<!ENTITY e${i} "&a;&a;">`).join("");
+    expect(saxAdapter.parse(subset(long + users))).toEqual([{ a: [] }]);
   });
 
   it("stops at entities that grow with each other", () => {
@@ -50,6 +72,17 @@ const HOSTILE: Readonly<Record<string, (k: number) => string>> = {
   "many starts of ENTITY": (k) => subset(`${"<!ENTITY ".repeat(2500 * k)}>`),
   "an external ENTITY that does not end": (k) =>
     subset(`<!ENTITY a SYSTEM${' "x"'.repeat(12_000 * k)}`),
+  "many external ENTITY that do not end": (k) => subset("<!ENTITY a SYSTEM ".repeat(1200 * k)),
+  "many external ENTITY with quotes that do not end": (k) =>
+    subset("<!ENTITY a PUBLIC \"x\" 'y' ".repeat(800 * k)),
+  "many ENTITY in a quoted value": (k) =>
+    subset(`<!ATTLIST a b CDATA "${"<!ENTITY a SYSTEM ".repeat(1200 * k)}">`),
+  "many quotes after ENTITY": (k) => subset("<!ENTITY a '\" ".repeat(1200 * k)),
+  "entities that use empty ones many times": (k) =>
+    subset(
+      `<!ENTITY c ""><!ENTITY b "${"&c;".repeat(100 * k)}"><!ENTITY a "${"&b;".repeat(100 * k)}">`,
+      "<a>&a;</a>",
+    ),
   "a chain of entities": (k) =>
     subset(
       Array.from({ length: 1200 * k }, (_, i) => `<!ENTITY e${i} "&e${i + 1};">`).join(""),

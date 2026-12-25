@@ -5,7 +5,7 @@ import { type SAXHandlers, SAXParser } from "sax";
 
 import { forbiddenCharacter } from "./parse/characters.js";
 import { doctypeStart } from "./parse/doctype.js";
-import { checkExpansion, declaredEntities, type Entities } from "./parse/entities.js";
+import { declaredEntities, defineEntities, type Entities } from "./parse/entities.js";
 import { failAt, failWith } from "./parse/errors.js";
 import { attributeKey } from "./parse/keys.js";
 import { checkStrictly, needsStrictCheck } from "./parse/strict.js";
@@ -97,11 +97,10 @@ export function parseXml(xml: string): XmlDocument {
       afterDoctype = parser.position;
       try {
         entities = declaredEntities(doctype);
-        checkExpansion(xml, entities);
       } catch (error) {
         failAt(xml, start, error instanceof Error ? error.message : String(error), error);
       }
-      for (const [name, value] of entities) parser.ENTITIES[name] = value;
+      defineEntities(parser.ENTITIES, entities);
     },
   };
   Object.assign(parser, handlers);
@@ -110,7 +109,9 @@ export function parseXml(xml: string): XmlDocument {
     parser.write(xml).close();
   } catch (error) {
     if (error instanceof XmlParseError) throw error;
-    failAt(xml, parser.position, error instanceof Error ? error.message : String(error), error);
+    // sax has read the character that ends what is wrong, as the ";" of a reference.
+    const index = Math.max(parser.position - 1, 0);
+    failAt(xml, index, error instanceof Error ? error.message : String(error), error);
   }
   const [root] = document;
   if (root === undefined) failAt(xml, xml.length, "Document has no root element");

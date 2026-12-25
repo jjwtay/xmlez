@@ -6,8 +6,8 @@ import { failAt } from "./errors.js";
 /** White space that sax skips. It is allowed in CDATA and comments. */
 const SPACE_IN_MARKUP = /<\/?[ \t\r\n]/;
 
-/** References that sax reads in any case, such as `&AMP;` and `&#X41;`. */
-const CAPITAL_IN_REFERENCE = /&(?:#X|[^\s;&<"'#]*[A-Z])/;
+/** References that sax reads in any case, such as `&AMP;`, `&É;` and `&#X41;`. */
+const CAPITAL_IN_REFERENCE = /&(?:#X|[^\s;&<"'#]*\p{Changes_When_Lowercased})/u;
 
 /** Comments, CDATA, instructions and tags, which have no text, and `]]>` anywhere else. */
 const TOKEN =

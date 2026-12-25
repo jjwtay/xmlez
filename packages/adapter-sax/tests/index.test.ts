@@ -228,9 +228,14 @@ describe("a DOCTYPE", () => {
   it.each([
     ["in capitals", '<!ENTITY co "x">', "&CO;"],
     ["with a capital", '<!ENTITY co "x">', "&Co;"],
+    ["with a capital outside of ASCII", '<!ENTITY é "x">', "&É;"],
+    ["in Greek capitals", '<!ENTITY ω "x">', "&Ω;"],
     ["empty", '<!ENTITY co "">', "&co;"],
     ["with elements", '<!ENTITY co "<b/>">', "&co;"],
     ["external", '<!ENTITY co SYSTEM "f">', "&co;"],
+    ["external and declared again", '<!ENTITY co SYSTEM "f"><!ENTITY co "x">', "&co;"],
+    ["that uses an external one", '<!ENTITY co "x&d;"><!ENTITY d SYSTEM "f">', "&co;"],
+    ["external, with one in small letters", '<!ENTITY CO SYSTEM "f"><!ENTITY co "x">', "&CO;"],
     ["that refers to itself", '<!ENTITY co "&d;"><!ENTITY d "&co;">', "&co;"],
   ])("rejects a reference to an entity %s, in text and in attributes", (_name, entity, ref) => {
     expect(() => saxAdapter.parse(`${subset(entity)}<a>${ref}</a>`)).toThrow(XmlParseError);
@@ -244,6 +249,18 @@ describe("a DOCTYPE", () => {
       expect(errorOf(xml).message).toBe(`Character not allowed: ${reference} (line 2, column 1)`);
     },
   );
+
+  it("reads entities with names of Object.prototype", () => {
+    const xml = subset('<!ENTITY __proto__ "x"><!ENTITY constructor "y">');
+    expect(textOf(`${xml}<a>&__proto__;&constructor;</a>`)).toEqual([{ "#text": "xy" }]);
+  });
+
+  it("takes no declaration from the value of an attribute or of another entity", () => {
+    const attribute = subset(`<!ATTLIST a b CDATA "<!ENTITY e 'x'>">`);
+    expect(errorOf(`${attribute}<a>&e;</a>`).message).toMatch(/^Unknown entity &e;/);
+    const entity = subset(`<!ENTITY d "<!ENTITY e 'x'>">`);
+    expect(errorOf(`${entity}<a>&e;</a>`).message).toMatch(/^Unknown entity &e;/);
+  });
 
   it("reads external and parameter entities that are declared, and ignores them", () => {
     const xml = subset('<!ENTITY e SYSTEM "f"><!ENTITY % p "x">%p;<!ENTITY ok "1">');
