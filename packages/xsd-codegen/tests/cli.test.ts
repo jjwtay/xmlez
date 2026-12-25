@@ -144,6 +144,22 @@ describe("xsd-codegen", () => {
     expect(wrong.stderr).toContain("--nil-attributes must be drop or keep, got 'all'");
   });
 
+  it("tags required references to abstract heads with --open-groups", async () => {
+    const project = await createTestProject({
+      "open.xsd": `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+  <xs:element name="r"><xs:complexType><xs:sequence><xs:element ref="Head"/></xs:sequence></xs:complexType></xs:element>
+  <xs:element name="Head" type="xs:string" abstract="true"/>
+  <xs:element name="a" type="xs:string" substitutionGroup="Head"/>
+</xs:schema>`,
+    });
+    const generated = async (...more: string[]) => {
+      expect(await run(project, ["open.xsd", "-o", "open.ts", ...more])).toMatchObject({ code: 0 });
+      return readFile(project.file("open.ts"), "utf8");
+    };
+    expect(await generated("--open-groups")).toContain("@xmlOpenGroup");
+    expect(await generated()).not.toContain("@xmlOpenGroup");
+  });
+
   it("prints warnings and still succeeds, unless --strict", async () => {
     const project = await noteProject();
     const warning =

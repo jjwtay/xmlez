@@ -157,6 +157,7 @@ describe("XmlReadOptions", () => {
       readonly preferElements?: readonly string[];
       readonly onReport?: (report: XmlReadReport) => void;
       readonly errors?: "throw" | "report";
+      readonly unknownMembers?: "error" | "leaveOut";
     }>();
     expectTypeOf<{}>().toExtend<XmlReadOptions>();
   });

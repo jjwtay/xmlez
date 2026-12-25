@@ -52,6 +52,8 @@ export interface Prop {
   nillable?: boolean;
   /** The type for the element with `xsi:nil`, in place of `null`. */
   nilType?: string | undefined;
+  /** A reference to an abstract head, whose group other schemas can add members to. */
+  readonly openGroup?: boolean;
   /** An element whose text is a space-separated list. */
   tokens?: boolean;
   readonly doc?: string | undefined;

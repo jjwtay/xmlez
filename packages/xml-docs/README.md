@@ -114,15 +114,16 @@ parseKml(xml, adapter, {
 });
 ```
 
-| Option             | Values                              | Meaning                                                                                                                                                                                             |
-| ------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).                       |
-| `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors.              |
-| `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                                          |
-| `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).                        |
-| `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                                   |
-| `onReport`         | a function (default none)           | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                                  |
-| `errors`           | `"throw"` (default), `"report"`     | What happens to content that does not match the types. `"throw"` rejects the document; `"report"` leaves the content out and tells `onReport`. See [Documents with errors](#documents-with-errors). |
+| Option             | Values                              | Meaning                                                                                                                                                                                                                                                                           |
+| ------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).                                                                                                     |
+| `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors.                                                                                            |
+| `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                                                                                                                        |
+| `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).                                                                                                      |
+| `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                                                                                                                 |
+| `onReport`         | a function (default none)           | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                                                                                                                |
+| `errors`           | `"throw"` (default), `"report"`     | What happens to content that does not match the types. `"throw"` rejects the document; `"report"` leaves the content out and tells `onReport`. See [Documents with errors](#documents-with-errors).                                                                               |
+| `unknownMembers`   | `"error"` (default), `"leaveOut"`   | What happens to an element whose required property with `@xmlOpenGroup` is missing because the document has a member that the types do not know. `"leaveOut"` leaves the element out, and it is lost when the document is written again. See [Unknown members](#unknown-members). |
 
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
@@ -331,6 +332,61 @@ The option needs `onReport`, so that nothing is lost unnoticed: without it, the
 parse function throws a `TypeError`. The reports from inside an element come when
 that element is kept, so most of them come late.
 
+### Unknown members
+
+Some schemas have places for the elements of others: a required reference to an
+abstract element, which every vendor can add a member to. The types know the
+members of the schemas they were made from, so a document with another one is
+rejected, although it is valid:
+
+```xml
+<feature xmlns="urn:feature">
+  <name>Runway</name>
+  <extension><v:vendorExtension xmlns:v="urn:vendor" /></extension>
+</feature>
+```
+
+```ts
+export interface Extension {
+  /** @xmlOpenGroup */
+  readonly abstractExtension: EventExtension | OtherExtension;
+}
+```
+
+The tag `@xmlOpenGroup` marks such a property;
+[`@xmlez/xsd-codegen`](../xsd-codegen#open-groups) writes it with `openGroups`.
+With `unknownMembers: "leaveOut"`, the element around the unknown member is left
+out, and [`onReport`](#reports) tells of each unknown element:
+
+```ts
+const feature = parseFeature(xml, adapter, {
+  unknownMembers: "leaveOut",
+  onReport: ({ path, message }) => console.warn(`${path}: ${message}`),
+});
+// { name: "Runway" }
+// /feature/extension[0]/vendorExtension: unknown element
+```
+
+**What is left out is lost when the document is written again**, with everything
+else in that element. Where the element around the member is required too, the
+one around that is left out, up to the nearest that is optional or in a list.
+
+It is still an error when:
+
+- the element is empty, such as `<extension/>`;
+- it has an unknown element in no namespace, or in a namespace that the
+  generated module has names in, also beside a foreign one: that is a misspelled
+  or misplaced element rather than an extension. Namespaces are compared after
+  [`namespaceAliases`](#namespace-aliases);
+- a known member is there and is not valid;
+- something else in the elements to leave out is not valid, such as an attribute;
+- nothing around the member is optional or in a list.
+
+The option changes nothing for a property without the tag, or in a type with
+`@xmlAny`, which keeps the unknown element. With
+[`errors: "report"`](#documents-with-errors) it changes nothing either: the
+element is left out as any other that cannot be read, with the reason `invalid`.
+
 ## Write options
 
 A build function writes the prefixes of the `@xmlNamespace` tags. Its optional
@@ -381,6 +437,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlTokens`               | array property                    | A child element whose text is a space-separated list: `<points>1 2 3</points>` for `points: number[]`.                                                                                                                                                                                                              |
 | `@xmlInteger`              | property                          | On a `number`, an array of them, or `number` with string literals: an integer that `number` would change is an error. See [Integers](#integers).                                                                                                                                                                    |
 | `@xmlDecimal`              | property                          | On a `string` or an array of them: the text has to be a decimal, and keeps its digits. The builder does not check the string. See [Decimals](#decimals).                                                                                                                                                            |
+| `@xmlOpenGroup`            | property                          | On a required property for one element, which other schemas can add members to: lets the read option `unknownMembers` leave out the type around an unknown one. Otherwise it changes nothing. See [Unknown members](#unknown-members).                                                                              |
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                                                                                                                                                  |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                                                                                                                                                         |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                                                                                                                                                                |

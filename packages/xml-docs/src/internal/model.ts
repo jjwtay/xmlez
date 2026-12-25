@@ -59,6 +59,8 @@ export interface TextField extends FieldBase {
 /** A child element, or repeated child elements when `repeated`. */
 export interface ElementField extends FieldBase {
   readonly kind: "element";
+  /** `@xmlOpenGroup`: other schemas can add members, for the `unknownMembers` read option. */
+  readonly openGroup?: true;
   readonly xmlName: string;
   /** The element's namespace. */
   readonly namespace: Namespace | undefined;
@@ -83,6 +85,8 @@ export interface ListField extends FieldBase {
 /** Child elements of several types in document order, discriminated by `@xmlKind`. */
 export interface ChoiceField extends FieldBase {
   readonly kind: "choice";
+  /** `@xmlOpenGroup`: other schemas can add members, for the `unknownMembers` read option. */
+  readonly openGroup?: true;
   readonly repeated: boolean;
   /** The `@xmlKind` property shared by all members. */
   readonly discriminant: string;
@@ -152,6 +156,8 @@ export interface TypedMember {
 /** An element whose type `xsi:type` chooses among the members. */
 export interface TypedField extends FieldBase {
   readonly kind: "typed";
+  /** `@xmlOpenGroup`: other schemas can add members, for the `unknownMembers` read option. */
+  readonly openGroup?: true;
   readonly xmlName: string;
   readonly namespace: Namespace | undefined;
   readonly repeated: boolean;

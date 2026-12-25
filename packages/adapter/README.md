@@ -112,6 +112,11 @@ parseBook(xml, adapter, options); // reads <signed>TRUE</signed> as true
 - `errors`: `"throw"` (the default) rejects a document that does not match the
   types. `"report"` leaves out what cannot be read, tells `onReport`, and reads
   on. See [Documents with errors](../xml-docs#documents-with-errors).
+- `unknownMembers`: `"error"` (the default) throws when a required member of a
+  substitution group is missing. `"leaveOut"` leaves out the element around it
+  when the document has a member of a foreign namespace there instead, for
+  properties with `@xmlOpenGroup`. What is left out is lost when the document is
+  written again. See [Unknown members](../xml-docs#unknown-members).
 
 ## Write options
 

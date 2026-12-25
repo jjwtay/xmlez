@@ -43,6 +43,8 @@ Options:
       --nil-attributes <drop|keep>
                          Whether an element with xsi:nil keeps its attributes,
                          in a type of its own in place of null (default: drop)
+      --open-groups      Tag required references to abstract elements, so that
+                         the parser can leave out members it does not know
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -141,6 +143,7 @@ function parse(args: readonly string[]) {
         "kind-prefix": { type: "string", multiple: true },
         "kind-name": { type: "string", multiple: true },
         "nil-attributes": { type: "string" },
+        "open-groups": { type: "boolean" },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -193,6 +196,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       kindPrefixes,
       kindNames,
       nilAttributes,
+      openGroups: values["open-groups"] === true,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)

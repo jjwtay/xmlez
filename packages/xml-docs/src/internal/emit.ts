@@ -5,6 +5,7 @@ import { ADAPTER_TYPES, ADAPTER_VALUES, references, uses } from "./emit/usage.js
 import type { EmitContext } from "./emit/context.js";
 import { emitRead } from "./emit/read.js";
 import { emitWrite } from "./emit/write.js";
+import { emitKnownNamespaces, openTypesOf } from "./emit/open-groups.js";
 import { emitRoot } from "./emit/root.js";
 import { moduleSpecifier, namespaceFor } from "./emit/modules.js";
 
@@ -52,6 +53,7 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
     marks:
       namespaced &&
       fields.some((field) => ["anyAttribute", "any", "typeName"].includes(field.kind)),
+    openTypes: openTypesOf(types),
   };
 
   const functions = [
@@ -63,6 +65,7 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
   ];
   const body = [
     ...(namespaced || keeps ? [emitNamespaces(namespaces)] : []),
+    ...(context.openTypes.size > 0 ? [emitKnownNamespaces(types)] : []),
     ...(context.names.size > 0 ? [emitNames(context.names)] : []),
     ...functions,
   ].join("\n\n");

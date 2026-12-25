@@ -225,6 +225,36 @@ export interface XmlReadOptions {
    * ```
    */
   readonly errors?: "throw" | "report";
+  /**
+   * What happens to an element with a required property for one member of a
+   * substitution group, marked with `@xmlOpenGroup`, when the document has a
+   * member there that the types do not know, such as an extension of another
+   * vendor. `"error"` throws for the missing member. `"leaveOut"` leaves out
+   * the element that has the property, which is the nearest one that is
+   * optional or in a list, and tells `onReport` of each unknown element.
+   *
+   * **What is left out is lost when the document is written again**, with
+   * everything else in that element.
+   *
+   * It stays an error when the element is empty, has an unknown element in no
+   * namespace or in a namespace that the types have names in, such as a
+   * misspelled one, or has another error, and when nothing around it can be
+   * left out. Namespaces are compared after `namespaceAliases`. With
+   * `errors: "report"` this option changes nothing: the element is left out
+   * and reported as `"invalid"`.
+   *
+   * @defaultValue `"error"`
+   *
+   * @example
+   * ```ts
+   * const lost: string[] = [];
+   * const message = parseMessage(xml, adapter, {
+   *   unknownMembers: "leaveOut",
+   *   onReport: ({ path }) => lost.push(path),
+   * });
+   * ```
+   */
+  readonly unknownMembers?: "error" | "leaveOut";
 }
 
 /**
