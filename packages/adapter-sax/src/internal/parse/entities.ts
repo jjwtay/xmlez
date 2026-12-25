@@ -9,10 +9,11 @@ export type Entities = ReadonlyMap<string, string | undefined>;
  * An entity declaration: `%` of a parameter entity, the name, and the value
  * unless it is external. Or a quoted value of another declaration, in which
  * nothing is declared. Without a `<` after `SYSTEM`, a declaration that does not
- * end stops at the next one, so that many of them take no longer.
+ * end stops at the next one, so that many of them take no longer. For the same
+ * reason, only one part of the pattern can match the white space before the `>`.
  */
 const DECLARATION =
-  /<!ENTITY\s+(%\s+)?([^\s"'%<>&]+)\s+(?:"([^"]*)"|'([^']*)'|(?:SYSTEM|PUBLIC)\b(?:"[^"]*"|'[^']*'|[^<>"'])*)\s*>|"[^"]*"|'[^']*'/g;
+  /<!ENTITY\s+(%\s+)?([^\s"'%<>&]+)\s+(?:"([^"]*)"\s*|'([^']*)'\s*|(?:SYSTEM|PUBLIC)\b(?:"[^"]*"|'[^']*'|[^<>"'])*)>|"[^"]*"|'[^']*'/g;
 const CHARACTER_REFERENCE = /&#(?:(\d+)|x([\da-fA-F]+));/g;
 const REFERENCE = /&(?:#(\d+)|#x([\da-fA-F]+)|([^\s;&<"'#]+));/g;
 const PREDEFINED: ReadonlyMap<string, string> = new Map([
@@ -60,13 +61,13 @@ export function declaredEntities(doctype: string): Entities {
  * counted, so that declarations alone cost nothing.
  */
 export function defineEntities(target: Record<string, string>, entities: Entities): void {
-  const texts = new Map<string, string>();
+  const texts = new Map<string, Text>();
   let length = 0;
   for (const name of entities.keys()) {
     Object.defineProperty(target, name, {
       get: (): string => {
-        const text = textOf(name, entities, texts, 1);
-        if (text === undefined || text === "") throw new Error(`Unknown entity &${name};`);
+        const { text = "" } = textOf(name, entities, texts, 1) ?? {};
+        if (text === "") throw new Error(`Unknown entity &${name};`);
         length = checkLength(length + text.length);
         return text;
       },
@@ -74,36 +75,46 @@ export function defineEntities(target: Record<string, string>, entities: Entitie
   }
 }
 
+/** The text of an entity, and how many entities use each other in it, with itself. */
+interface Text {
+  readonly text: string;
+  readonly depth: number;
+}
+
 /**
  * The text of an entity, which `texts` keeps, or `undefined` when it cannot be used: when it is not
- * declared, has elements, or uses one that cannot be used.
+ * declared, has elements, uses one that cannot be used, or is too deep below `level`.
  */
 function textOf(
   name: string,
   entities: Entities,
-  texts: Map<string, string>,
-  depth: number,
-): string | undefined {
+  texts: Map<string, Text>,
+  level: number,
+): Text | undefined {
   const known = texts.get(name);
-  if (known !== undefined) return known;
+  // Whether it can be used must not depend on what was read before.
+  if (known !== undefined) return level + known.depth - 1 > MAX_DEPTH ? undefined : known;
   const value = entities.get(name);
-  if (value === undefined || value.includes("<") || depth > MAX_DEPTH) return undefined;
+  if (value === undefined || value.includes("<") || level > MAX_DEPTH) return undefined;
   let text = "";
+  let depth = 1;
   let last = 0;
   for (const match of value.matchAll(REFERENCE)) {
     const [reference, decimal, hex, inner] = match;
-    const part =
-      inner === undefined
-        ? characterOf(decimal, hex)
-        : (PREDEFINED.get(inner) ?? textOf(inner, entities, texts, depth + 1));
+    let part = inner === undefined ? characterOf(decimal, hex) : PREDEFINED.get(inner);
+    if (part === undefined && inner !== undefined) {
+      const used = textOf(inner, entities, texts, level + 1);
+      part = used?.text;
+      depth = Math.max(depth, 1 + (used?.depth ?? 0));
+    }
     if (part === undefined) return undefined;
     text += value.slice(last, match.index) + part;
     last = match.index + reference.length;
     checkLength(text.length);
   }
-  text += value.slice(last);
-  texts.set(name, text);
-  return text;
+  const result = { text: text + value.slice(last), depth };
+  texts.set(name, result);
+  return result;
 }
 
 function checkLength(length: number): number {

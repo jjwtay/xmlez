@@ -100,6 +100,9 @@ adapter adds two limits, and a document that exceeds one is an error:
 - 100,000 characters from entities of the DOCTYPE, all references together,
   which stops documents such as "billion laughs".
 
+An entity can use others, up to four in a chain, itself included. A reference to
+one that needs more is an error.
+
 The tests also check for a list of hostile documents that the time to read them
 grows in proportion to their size: many comments, CDATA sections, references,
 attributes and entity declarations, and names and DOCTYPEs that do not end. That

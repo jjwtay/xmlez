@@ -13,6 +13,12 @@ const subset = (declarations: string, rest = "<a/>"): string =>
 const references = (count: number): string =>
   subset(`<!ENTITY e "${"x".repeat(100)}">`, `<a>${"&e;".repeat(count)}</a>`);
 
+/** Entities `e1` to `e<length>`, of which each uses the next. */
+const chain = (length: number): string =>
+  Array.from({ length }, (_, i) =>
+    i === length - 1 ? `<!ENTITY e${i + 1} "v">` : `<!ENTITY e${i + 1} "&e${i + 2};">`,
+  ).join("");
+
 describe("limits", () => {
   it("reads 102 nested elements, and no more", () => {
     expect(() => saxAdapter.parse(nested(102))).not.toThrow();
@@ -49,6 +55,18 @@ describe("limits", () => {
     expect(saxAdapter.parse(subset(long + users))).toEqual([{ a: [] }]);
   });
 
+  it.each(["&e1;", "&e2;&e1;", "&e5;&e4;&e3;&e2;&e1;"])(
+    "reads four entities that use each other, and no more, in any order: %s",
+    (used) => {
+      expect(() => saxAdapter.parse(subset(chain(5), `<a>${used}</a>`))).toThrow(
+        /^Unknown entity &e1; /,
+      );
+      expect(saxAdapter.parse(subset(chain(4), "<a>&e4;&e3;&e2;&e1;</a>"))).toEqual([
+        { a: [{ "#text": "vvvv" }] },
+      ]);
+    },
+  );
+
   it("stops at entities that grow with each other", () => {
     const names = ["a", "b", "c", "d", "e", "f", "g", "h"];
     const laughs = names.map(
@@ -72,6 +90,10 @@ const HOSTILE: Readonly<Record<string, (k: number) => string>> = {
   "many starts of ENTITY": (k) => subset(`${"<!ENTITY ".repeat(2500 * k)}>`),
   "an external ENTITY that does not end": (k) =>
     subset(`<!ENTITY a SYSTEM${' "x"'.repeat(12_000 * k)}`),
+  "spaces after SYSTEM in an ENTITY that does not end": (k) =>
+    subset(`<!ENTITY a SYSTEM${" ".repeat(5000 * k)}`),
+  "spaces after the value of an ENTITY that does not end": (k) =>
+    subset(`<!ENTITY a "x"${" ".repeat(5000 * k)}`),
   "many external ENTITY that do not end": (k) => subset("<!ENTITY a SYSTEM ".repeat(1200 * k)),
   "many external ENTITY with quotes that do not end": (k) =>
     subset("<!ENTITY a PUBLIC \"x\" 'y' ".repeat(800 * k)),
