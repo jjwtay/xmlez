@@ -137,6 +137,7 @@ export const API_PACKAGES: readonly ApiPackageEntry[] = [
     slug: "adapter-domparser",
     dir: "packages/adapter-domparser",
   },
+  { name: "@xmlez/adapter-sax", slug: "adapter-sax", dir: "packages/adapter-sax" },
 ];
 
 /** The repository the site links to. */

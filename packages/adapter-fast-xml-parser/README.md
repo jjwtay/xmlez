@@ -41,9 +41,10 @@ At the moment, the adapter can fail to load in a browser, with
 built: it does with esbuild, Rollup, the development server of Vite and without
 a bundler, but not in production builds of Vite 8 and webpack 5.
 
-In web pages, you can use [`@xmlez/adapter-domparser`](../adapter-domparser)
-instead. Web workers have no `DOMParser`. There, or to use this adapter in a web
-page, add an override to the `package.json` of the app, and install again:
+You can use [`@xmlez/adapter-sax`](../adapter-sax) instead, in web pages and in
+web workers, or [`@xmlez/adapter-domparser`](../adapter-domparser) in web pages:
+web workers have no `DOMParser`. To use this adapter in a browser, add an
+override to the `package.json` of the app, and install again:
 
 | Package manager | In `package.json`                                                |
 | --------------- | ---------------------------------------------------------------- |

@@ -14,15 +14,24 @@ So you choose the XML engine, and every package works with any of them.
 
 ## Choosing an adapter
 
-|              | [`@xmlez/adapter-fast-xml-parser`](/packages/adapter-fast-xml-parser)                       | [`@xmlez/adapter-domparser`](/packages/adapter-domparser)    |
-| ------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Engine       | [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser)                   | the DOM's `DOMParser`                                        |
-| Runs in      | Node.js; browsers with [an override](/packages/adapter-fast-xml-parser#in-browsers) for now | browsers; Node.js with `@xmldom/xmldom` or another DOMParser |
-| Dependencies | fast-xml-parser and its validator and builder                                               | none besides `@xmlez/adapter`                                |
-| Good for     | servers, CLIs, tests                                                                        | small browser bundles                                        |
+|                                    | [fast-xml-parser](/packages/adapter-fast-xml-parser)                      | [sax](/packages/adapter-sax)                                              | [DOMParser](/packages/adapter-domparser)   |
+| ---------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------ |
+| Package                            | `@xmlez/adapter-fast-xml-parser`                                          | `@xmlez/adapter-sax`                                                      | `@xmlez/adapter-domparser`                 |
+| Good for                           | the default: servers, CLIs, tests                                         | large or many documents, web workers                                      | the smallest bundles of web pages          |
+| Node.js                            | 20 or later                                                               | 22 or later                                                               | with `@xmldom/xmldom` or another DOMParser |
+| Browsers                           | with [an override](/packages/adapter-fast-xml-parser#in-browsers) for now | web pages and web workers                                                 | web pages                                  |
+| Time to parse                      | 1                                                                         | about ¼                                                                   | depends on the `DOMParser`                 |
+| Size in a bundle (minified, gzip)  | 52 kB                                                                     | 12 kB                                                                     | nothing but `@xmlez/adapter` in a browser  |
+| Documents that are not well-formed | reads some, such as `<` in an attribute value and `&nbsp;`                | error, apart from [mistakes in a DOCTYPE](/packages/adapter-sax#behavior) | as strict as the `DOMParser`               |
+| Entities of the DOCTYPE            | read, but not ones that use others                                        | read, also ones that use others                                           | depends on the `DOMParser`                 |
+| Text from entities                 | at most 100,000 characters more than the references                       | at most 100,000 characters                                                | limits of the `DOMParser`                  |
+| Nested elements                    | 101                                                                       | 102                                                                       | limits of the `DOMParser`                  |
+| Maintenance                        | fast-xml-parser is active, and has several packages of its own            | sax 2 is a rewrite from December 2026, without dependencies               | part of the browser                        |
 
-Both produce the same tree and pass the same
-[conformance cases](#writing-an-adapter), so you can switch at any time.
+All of them pass the same [conformance cases](#writing-an-adapter) and give the
+same tree for the usual documents, so you can switch at any time. The
+[README of the sax adapter](/packages/adapter-sax#compared-with-the-fast-xml-parser-adapter)
+lists where it differs from fast-xml-parser.
 
 ::: code-group
 
@@ -30,6 +39,12 @@ Both produce the same tree and pass the same
 import { fastXmlParserAdapter } from "@xmlez/adapter-fast-xml-parser";
 
 const book = parseBook(xml, fastXmlParserAdapter);
+```
+
+```ts [sax]
+import { saxAdapter } from "@xmlez/adapter-sax";
+
+const book = parseBook(xml, saxAdapter);
 ```
 
 ```ts [DOMParser (browser)]

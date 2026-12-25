@@ -16,6 +16,7 @@ const packageItems: DefaultTheme.SidebarItem[] = [
   { text: "adapter", link: "/packages/adapter" },
   { text: "adapter-fast-xml-parser", link: "/packages/adapter-fast-xml-parser" },
   { text: "adapter-domparser", link: "/packages/adapter-domparser" },
+  { text: "adapter-sax", link: "/packages/adapter-sax" },
 ];
 
 /** The same pages as `packageItems`, typed for the nav menu. */
