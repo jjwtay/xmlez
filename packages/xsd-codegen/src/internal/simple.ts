@@ -18,6 +18,12 @@ export interface SimpleInfo {
   readonly integers?: boolean;
   /** Its numbers have no exponent, and are not infinite: `xs:decimal`. */
   readonly decimal?: boolean;
+  /** Its numbers keep every digit, with `numbers: "exact"`. */
+  readonly exact?: boolean;
+  /** A `number` has all of its integers, where `constraints` do not say so. */
+  readonly safe?: boolean;
+  /** What its numbers are read as where the facets do not decide it: the type of an attribute declared again. */
+  readonly readAs?: "number" | "bigint" | "decimal";
   readonly constraints?: Constraints;
   /** It takes every text, such as `xs:string`, unless it is `narrowed`. */
   readonly anyText?: boolean;
@@ -36,6 +42,7 @@ export interface Constraints {
   readonly exclusiveMinimum?: number;
   readonly maximum?: number;
   readonly exclusiveMaximum?: number;
+  readonly totalDigits?: number;
   readonly minLength?: number;
   readonly maxLength?: number;
   /** XSD patterns, by derivation step: every step must match, any pattern of a step. */
@@ -75,13 +82,14 @@ const ANY_TEXT_TYPES: ReadonlySet<string> = new Set([
 /** Built-in types whose length facets do not count characters of the text. */
 const UNCOUNTED_TYPES: ReadonlySet<string> = new Set(["base64Binary", "QName", "NOTATION"]);
 
-export function builtInInfo(local: string): SimpleInfo {
+export function builtInInfo(local: string, numbers: "native" | "exact"): SimpleInfo {
+  const exact = numbers === "exact" ? { exact: true } : {};
   const bounds = INTEGER_TYPES.get(local);
   if (bounds !== undefined) {
-    return { category: "number", constraints: { integer: true, ...bounds } };
+    return { category: "number", ...exact, constraints: { integer: true, ...bounds } };
   }
   if (DECIMAL_TYPES.has(local)) {
-    return { category: "number", ...(local === "decimal" ? { decimal: true } : {}) };
+    return { category: "number", ...exact, ...(local === "decimal" ? { decimal: true } : {}) };
   }
   if (LIST_TYPES.has(local)) {
     return { category: "string", list: true };
@@ -100,13 +108,60 @@ export function builtInInfo(local: string): SimpleInfo {
     : { category: "string" };
 }
 
+/** Every integer with this many digits is a safe one. */
+const SAFE_DIGITS = 15;
+
+/** Whether the facets leave only integers that a `number` has. Bounds that it does not have are not among them. */
+function isSafe({ safe, constraints = {} }: SimpleInfo): boolean {
+  const { minimum, exclusiveMinimum, maximum, exclusiveMaximum, totalDigits } = constraints;
+  return (
+    safe === true ||
+    (totalDigits !== undefined && totalDigits <= SAFE_DIGITS) ||
+    ((minimum ?? exclusiveMinimum) !== undefined && (maximum ?? exclusiveMaximum) !== undefined)
+  );
+}
+
+/** What the numbers of a type are read as: a `decimal` is a string with `@xmlDecimal`. */
+export function numberType(info: SimpleInfo): "number" | "bigint" | "decimal" {
+  if (info.exact !== true) {
+    return "number";
+  }
+  if (info.readAs !== undefined) {
+    return info.readAs;
+  }
+  if (hasIntegers(info)) {
+    return isSafe(info) ? "number" : "bigint";
+  }
+  return info.decimal === true ? "decimal" : "number";
+}
+
+/** The tag that says which numbers a property has, where its TypeScript type does not. */
+export function numberTags(info: SimpleInfo): string[] {
+  if (info.category !== "number") {
+    return [];
+  }
+  const type = numberType(info);
+  if (type === "decimal") {
+    return ["@xmlDecimal"];
+  }
+  return type === "number" && hasIntegers(info) ? ["@xmlInteger"] : [];
+}
+
+function categoryType(info: SimpleInfo): string {
+  if (info.category !== "number") {
+    return info.category;
+  }
+  const type = numberType(info);
+  return type === "decimal" ? "string" : type;
+}
+
 export function expressionOf(info: SimpleInfo): string {
   const literals = (info.literals ?? []).map((literal) => JSON.stringify(literal));
   const item =
     literals.length === 0
-      ? info.category
+      ? categoryType(info)
       : info.category === "number"
-        ? ["number", ...literals].join(" | ")
+        ? [categoryType(info), ...literals].join(" | ")
         : literals.join(" | ");
   if (info.list !== true) {
     return item;

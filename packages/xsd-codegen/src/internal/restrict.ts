@@ -1,6 +1,6 @@
 /** What a restriction by facets makes of a simple type. */
 
-import type { Constraints, SimpleInfo } from "./simple.js";
+import { type Constraints, type SimpleInfo, hasIntegers } from "./simple.js";
 import { isNumber, readsAs } from "./values.js";
 
 interface FacetLike {
@@ -61,6 +61,9 @@ function boundConstraints(facets: readonly FacetLike[]): Constraints {
     if (facet.kind === "fractionDigits" && value === 0) {
       result.integer = true;
     }
+    if (facet.kind === "totalDigits" && value !== undefined) {
+      result.totalDigits = value;
+    }
   }
   return result;
 }
@@ -94,6 +97,22 @@ export function uncheckedValue(
     : undefined;
 }
 
+/** What `numbers: "exact"` keeps of a base whose listed values have numbers among them. */
+function exactListed(base: SimpleInfo, values: readonly string[]): Partial<SimpleInfo> {
+  if (base.exact !== true) {
+    return {};
+  }
+  const numbers = values.filter((value) => isNumber(base, value));
+  const isSafe =
+    base.safe === true ||
+    (hasIntegers(base) && numbers.every((value) => Number.isSafeInteger(Number(value))));
+  return {
+    exact: true,
+    ...(base.decimal === true ? { decimal: true } : {}),
+    ...(isSafe ? { safe: true } : {}),
+  };
+}
+
 /** A restriction of `base` by `facets`: enumerations become literals, other facets constraints. */
 export function restrict(base: SimpleInfo, facets: readonly FacetLike[] | undefined): SimpleInfo {
   const all = facets ?? [];
@@ -122,6 +141,7 @@ export function restrict(base: SimpleInfo, facets: readonly FacetLike[] | undefi
         category: "number",
         ...(literals.length === 0 ? {} : { literals }),
         ...(base.integers === true ? { integers: true } : {}),
+        ...exactListed(base, values),
         constraints,
       };
     }

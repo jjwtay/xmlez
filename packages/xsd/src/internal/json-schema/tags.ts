@@ -45,8 +45,33 @@ function count(text: string): number | undefined {
   return text.trim() !== "" && Number.isSafeInteger(number) && number >= 0 ? number : undefined;
 }
 
+/** A list of integers as JSON. */
+const INTEGERS = /^\[\s*-?\d+(?:\s*,\s*-?\d+)*\s*\]$/;
+
+const isRounded = (integer: string): boolean => !Number.isSafeInteger(Number(integer));
+
+/** Integers in a tag that `JSON.parse` would round, as their texts. */
+function exactIntegers(text: string): string | string[] | undefined {
+  const trimmed = text.trim();
+  if (/^-?\d+$/.test(trimmed)) {
+    return isRounded(trimmed) ? trimmed : undefined;
+  }
+  if (!INTEGERS.test(trimmed)) {
+    return undefined;
+  }
+  const items = trimmed
+    .slice(1, -1)
+    .split(",")
+    .map((item) => item.trim());
+  return items.some(isRounded) ? items : undefined;
+}
+
 /** A JSON value in a tag, or the text itself when it is not JSON (as ts-json-schema-generator reads it). */
 function jsonValue(text: string): unknown {
+  const integers = exactIntegers(text);
+  if (integers !== undefined) {
+    return integers;
+  }
   try {
     return JSON.parse(text);
   } catch {

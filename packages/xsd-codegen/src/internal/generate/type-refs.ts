@@ -46,7 +46,7 @@ export function typeReference(
   if (key !== undefined) {
     const { namespace, local } = splitClarkName(key);
     if (namespace === XSD_NAMESPACE) {
-      const info = builtInInfo(local);
+      const info = builtInInfo(local, state.numbers);
       return local === "anyType"
         ? { name: ensureAnyType(state), complex: true }
         : { name: expressionOf(info), complex: false, simple: { info, named: false } };

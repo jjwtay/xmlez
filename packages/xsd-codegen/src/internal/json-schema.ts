@@ -1,6 +1,7 @@
 import { jsonRestriction, readJsonTags } from "@xmlez/xsd";
 
-import type { SimpleInfo } from "./simple.js";
+import { type SimpleInfo, numberType } from "./simple.js";
+import { isNumber } from "./values.js";
 
 /**
  * JSDoc tags read by ts-json-schema-generator
@@ -100,6 +101,10 @@ export function constraintTags(info: SimpleInfo): string[] {
   }
   switch (info.category) {
     case "number":
+      if (numberType(info) === "decimal") {
+        // The value is a string, which JSON Schema has no bounds for.
+        return [];
+      }
       return [
         ...(constraints.integer === true ? ["@asType integer"] : []),
         ...tag("minimum", constraints.minimum),
@@ -118,41 +123,52 @@ export function constraintTags(info: SimpleInfo): string[] {
   }
 }
 
+/** A number as JSON: with every digit where the type keeps them, and a decimal as a string. */
+function numberJson(text: string, info: SimpleInfo): string | undefined {
+  const type = numberType(info);
+  if (type !== "number") {
+    if (!isNumber(info, text)) {
+      return undefined;
+    }
+    return type === "bigint" ? String(BigInt(text)) : JSON.stringify(text);
+  }
+  const number = Number(text);
+  return text.trim() === "" || !Number.isFinite(number) ? undefined : JSON.stringify(number);
+}
+
 /** One value of a simple type as JSON, or `undefined` when the type cannot hold it. */
-function itemValue(text: string, info: SimpleInfo): unknown {
+function itemJson(text: string, info: SimpleInfo): string | undefined {
   if (info.literals?.includes(text) === true) {
-    return text;
+    return JSON.stringify(text);
   }
   switch (info.category) {
-    case "number": {
-      const number = Number(text);
-      return text.trim() === "" || !Number.isFinite(number) ? undefined : number;
-    }
+    case "number":
+      return numberJson(text, info);
     case "boolean":
       return text === "true" || text === "1"
-        ? true
+        ? "true"
         : text === "false" || text === "0"
-          ? false
+          ? "false"
           : undefined;
     case "string":
-      return text;
+      return JSON.stringify(text);
   }
 }
 
 /** A `@default` or `@const` tag for a value written in the schema, typed as the property is. */
 export function valueTag(name: "default" | "const", text: string, info: SimpleInfo): string[] {
-  const value =
+  const items =
     info.list === true
       ? text
           .trim()
           .split(/\s+/)
           .filter(Boolean)
-          .map((item) => itemValue(item, info))
-      : itemValue(info.category === "string" ? text : text.trim(), info);
-  if (value === undefined || (Array.isArray(value) && value.includes(undefined))) {
+          .map((item) => itemJson(item, info))
+      : [itemJson(info.category === "string" ? text : text.trim(), info)];
+  if (items.includes(undefined)) {
     return [];
   }
-  const json = JSON.stringify(value);
+  const json = info.list === true ? `[${items.join(",")}]` : items.join("");
   return safeTagText(json) ? [`@${name} ${json}`] : [];
 }
 
@@ -181,14 +197,16 @@ interface FacetLike {
 
 /**
  * The built-in type and facets `generateXsd` from `@xmlez/xsd` writes for a
- * value of `category` with these tags, or `undefined` when it cannot write
+ * value of the type `info` with these tags, or `undefined` when it cannot write
  * them as one restriction.
  */
 export function xsdFromJson(
-  category: SimpleInfo["category"],
+  info: SimpleInfo,
   tags: readonly string[],
 ): { readonly base: string; readonly facets: readonly FacetLike[] } | undefined {
-  const written = jsonRestriction(category, readJsonTags(annotationsOf(tags)));
+  const kind =
+    info.category === "number" && numberType(info) === "decimal" ? "decimal" : info.category;
+  const written = jsonRestriction(kind, readJsonTags(annotationsOf(tags)));
   return written.problems.length > 0 || written.innerPatterns.length > 0 ? undefined : written;
 }
 

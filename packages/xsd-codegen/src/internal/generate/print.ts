@@ -1,6 +1,6 @@
 /** Prints declarations as interfaces, type aliases or classes, with their JSDoc tags. */
 
-import { hasIntegers } from "../simple.js";
+import { numberTags } from "../simple.js";
 import { jsDoc } from "../text.js";
 import { type AliasDecl, type Decl, type ObjectDecl, type Prop, TAG_ORDER } from "./decl.js";
 import { schemaTags } from "./schema-tags.js";
@@ -98,7 +98,7 @@ function propTags(
 ): string[] {
   return [
     ...mappingTags(prop, typeNamespace, namespaces),
-    ...(prop.simple !== undefined && hasIntegers(prop.simple.info) ? ["@xmlInteger"] : []),
+    ...(prop.simple === undefined ? [] : numberTags(prop.simple.info)),
     // Only a single value that has to be there can be missing.
     ...(prop.openGroup === true && !prop.optional && !prop.array ? ["@xmlOpenGroup"] : []),
   ];

@@ -134,10 +134,12 @@ is [in the repository](https://github.com/jjwtay/xmlez/tree/main/.agents/skills/
   element with more than one place in a sequence, xsd-codegen warns that the
   order is not kept. xsd-to-zod keeps it.
 - **Long integers and decimals.** xsd-to-zod and xenever can read them exactly
-  with what they generate from a schema. Types from xsd-codegen use `number`: an
+  with what they generate from a schema. By default, types from xsd-codegen use `number`: an
   integer that it cannot hold exactly is an error, and a decimal is rounded. In
   types that you write yourself, [`bigint`](/packages/xml-docs#integers) and
-  [`@xmlDecimal`](/packages/xml-docs#decimals) read them exactly.
+  [`@xmlDecimal`](/packages/xml-docs#decimals) read them exactly, and
+  [`--numbers exact`](/packages/xsd-codegen#exact-numbers) generates such types
+  from a schema.
 
 In languages with mature data binding, such as JAXB for Java or xsdata for
 Python, starting from a schema is the familiar workflow, and xmlez brings it to

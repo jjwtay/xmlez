@@ -1,5 +1,6 @@
 /** Settles the properties of each declaration with those of the types it extends. */
 
+import { expressionOf, numberType } from "../simple.js";
 import type { ObjectDecl, Prop } from "./decl.js";
 import { settleNamespace } from "./complex.js";
 import { warnSharedKinds } from "./kinds.js";
@@ -44,6 +45,27 @@ function asArray(own: Prop, base: readonly Prop[]): Prop | undefined {
 }
 
 /**
+ * Gives an attribute that a restriction declares again the TypeScript type of
+ * the base type's, where its own facets would make it another one: a property
+ * can only narrow the one it replaces.
+ */
+function keepNumbers(own: Prop, inherited: Prop): void {
+  const info = own.simple?.info;
+  const base = inherited.simple?.info;
+  if (info?.exact !== true || info.category !== "number" || base === undefined) {
+    return;
+  }
+  if (base.category === "string") {
+    own.simple = { info: { category: "string" }, named: false };
+    own.type = "string";
+  } else if (base.category === "number" && numberType(base) !== numberType(info)) {
+    const kept = { ...info, readAs: numberType(base) };
+    own.simple = { info: kept, named: false };
+    own.type = expressionOf(kept);
+  }
+}
+
+/**
  * The extension's properties beside the base type's: arrays for the elements
  * that both have, and other names for what only has the same name. `undefined`
  * when an element cannot be declared again.
@@ -70,6 +92,7 @@ function besideBase(props: readonly Prop[], base: readonly Prop[]): Prop[] | und
     }
     if (inherited !== undefined) {
       own.name = inherited.name;
+      keepNumbers(own, inherited);
     } else {
       addProp(all, own);
     }

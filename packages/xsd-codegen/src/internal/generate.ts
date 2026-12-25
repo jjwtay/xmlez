@@ -71,6 +71,7 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
       new Map(Object.entries(options.kindNames ?? {})),
       options.nilAttributes === "keep",
       options.openGroups ?? false,
+      options.numbers ?? "native",
       (self) => ({
         type: (key) => ensureType(self, key),
         element: (key) => ensureElement(self, key),

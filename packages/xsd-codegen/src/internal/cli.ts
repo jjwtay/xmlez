@@ -45,6 +45,9 @@ Options:
                          in a type of its own in place of null (default: drop)
       --open-groups      Tag required references to abstract elements, so that
                          the parser can leave out members it does not know
+      --numbers <native|exact>
+                         Whether numbers are all number, or bigint and string
+                         where number would lose digits (default: native)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -144,6 +147,7 @@ function parse(args: readonly string[]) {
         "kind-name": { type: "string", multiple: true },
         "nil-attributes": { type: "string" },
         "open-groups": { type: "boolean" },
+        numbers: { type: "string" },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -184,6 +188,11 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
     throw new UsageError(`--nil-attributes must be drop or keep, got '${nilAttributes}'`);
   }
 
+  const numbers = values.numbers ?? "native";
+  if (numbers !== "native" && numbers !== "exact") {
+    throw new UsageError(`--numbers must be native or exact, got '${numbers}'`);
+  }
+
   const readUrl = io.readUrl ?? fetchText;
   const location = URL_LOCATION.test(schema) ? schema : path.resolve(io.cwd, schema);
   let result;
@@ -197,6 +206,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       kindNames,
       nilAttributes,
       openGroups: values["open-groups"] === true,
+      numbers,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)
