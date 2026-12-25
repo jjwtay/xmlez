@@ -77,8 +77,7 @@ const VENDOR =
   "Element VendorSpecificCapabilities is used, but not declared: it can have any content";
 
 describe.each([
-  // fastXmlParserAdapter rejects this one: its DOCTYPE has an <!ATTLIST> with a list of values.
-  { version: "1_0_0", adapters: { saxAdapter }, unknown: ["SGI"] },
+  { version: "1_0_0", adapters: { saxAdapter, fastXmlParserAdapter }, unknown: ["SGI"] },
   { version: "1_1_0", adapters: { saxAdapter, fastXmlParserAdapter }, unknown: [] },
   { version: "1_1_1", adapters: { saxAdapter, fastXmlParserAdapter }, unknown: [] },
 ])("WMS $version", ({ version, adapters, unknown }) => {

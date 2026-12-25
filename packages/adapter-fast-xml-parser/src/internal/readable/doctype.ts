@@ -1,10 +1,9 @@
 /** Changes what the packages do not read in a well-formed DOCTYPE. */
 
+import { withoutAttributeLists } from "./attribute-lists.js";
 import { blank } from "./blank.js";
 import { doctypeEnd, doctypeStart } from "./bounds.js";
-
-/** What has no declarations in it: comments, instructions and quoted values. */
-const SKIPPED = String.raw`<!--[\s\S]*?-->|<\?[\s\S]*?\?>|"[^"]*"|'[^']*'`;
+import { SKIPPED } from "./skipped.js";
 
 /** A parameter entity reference, `%name;`. */
 const PARAMETER_REFERENCE = /%[A-Za-z_:][\w.:-]*;/;
@@ -66,8 +65,11 @@ export interface Readable {
  *
  * - Neither reads parameter entities, so declarations of unused ones are
  *   blanked.
+ * - fast-xml-validator reads only one attribute in an `<!ATTLIST>`, and no list
+ *   of values. For validation only, the well-formed ones are blanked.
  * - fast-xml-validator rejects `#FIXED "value"` attribute defaults. For
- *   validation only, they become plain defaults.
+ *   validation only, they become plain defaults in the ones that are left, so
+ *   that the error is about something else.
  * - fast-xml-parser ends an `<!ATTLIST>` at a `>` in a default, and then takes
  *   the next declaration for the root. It does not use defaults, so for
  *   parsing only, each `>` in one is blanked.
@@ -82,6 +84,6 @@ export function withReadableDoctype(xml: string): Readable {
     text === doctype ? xml : xml.slice(0, start) + text + xml.slice(end);
   return {
     toParse: inPlace(withPlainDefaults(declarations)),
-    toValidate: inPlace(withoutFixed(declarations)),
+    toValidate: inPlace(withoutFixed(withoutAttributeLists(declarations))),
   };
 }

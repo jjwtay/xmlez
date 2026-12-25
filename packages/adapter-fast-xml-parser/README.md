@@ -76,14 +76,20 @@ new XMLParser({
 It also makes the normalizations every adapter makes: CDATA and adjacent text
 are merged into one `#text` node.
 
-A DOCTYPE's internal subset may declare `#FIXED` attribute defaults and
-parameter entities (`<!ENTITY % p "">`), which fast-xml-validator 1.4 and
-fast-xml-parser 5.12 reject. The adapter blanks unused parameter entity
-declarations, and validates `#FIXED` defaults as plain defaults, so such
-documents (the W3C XML Signature schema, for one) are read. A document that
-references a parameter entity (`%p;`) is still an error. For fast-xml-parser, it
-also blanks each `>` in the default value of an attribute, which would end the
-declaration too early.
+A DOCTYPE's internal subset may declare attributes (`<!ATTLIST>`) and parameter
+entities (`<!ENTITY % p "">`). fast-xml-parser 5.12 and fast-xml-validator 1.4
+reject parameter entities, and fast-xml-validator also most declarations of
+attributes: those with several attributes, a list of values such as `(x|y)`, or
+`#FIXED`. The adapter checks these declarations itself and blanks the
+well-formed ones, and it blanks unused parameter entity declarations, so such
+documents (the W3C XML Signature schema, for one) are read. A reference to a
+parameter entity (`%p;`) is still an error. In a document that declares any,
+that includes one in the default value of an attribute, where it is only text.
+For fast-xml-parser, the adapter also blanks each `>` in a default value,
+which would end the declaration too early.
+
+Default values of attributes are not applied: with `<!ATTLIST a b CDATA "x">` in
+the DOCTYPE, `<a/>` is read without `b`.
 
 Processing instructions are not kept. The adapter blanks what is in them before
 it parses, since fast-xml-validator 1.4 rejects some of them, such as
