@@ -62,8 +62,8 @@ export function isFull({ containers, size, bodyIndex, batchSize }: SplitState): 
   return (
     parent !== undefined &&
     size - bodyIndex >= batchSize &&
-    // What is kept at the start is repeated as a whole, so it stays together.
-    !(parent.atStart && parent.kept > 0)
+    // One without its first part or container would lack what its content needs.
+    !parent.atStart
   );
 }
 

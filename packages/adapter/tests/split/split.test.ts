@@ -119,31 +119,39 @@ describe("splitXml", () => {
     const xml = "<c><k>a</k> <t/><p>1</p><k>b</k><p>2</p><p>3</p></c>";
     const slices = await split([xml], C, { batchSize: 1 });
     expect(xmlOf(slices)).toEqual([
-      "<c></c>",
       "<c><k>a</k> <t/><p>1</p></c>",
       "<c><k>a</k><t/><k>b</k></c>",
       "<c><k>a</k><t/><p>2</p></c>",
       "<c><k>a</k><t/><p>3</p></c>",
     ]);
-    expect(slices.map(({ continued }) => continued[0]?.kept)).toEqual([undefined, 0, 2, 2, 2]);
-    expect(beforeOf(slices[4])).toEqual([["c", { p: 2, k: 1 }]]);
+    expect(slices.map(({ continued }) => continued[0]?.kept)).toEqual([undefined, 2, 2, 2]);
+    expect(beforeOf(slices[3])).toEqual([["c", { p: 2, k: 1 }]]);
     expect(newContent(slices).join("")).toBe(xml);
+  });
+
+  it("never ends a document between a container and its first part or container", async () => {
+    const xml = "<c><k/><g><k/> <g><p/><p/></g></g><g><k/><k/></g><g/><p/></c>";
+    const slices = await split([xml], C, { batchSize: 1 });
+    expect(newContent(slices)).toEqual([
+      "<c><k/><g><k/> <g><p/>",
+      "<p/></g></g>",
+      "<g><k/><k/></g>",
+      "<g/>",
+      "<p/></c>",
+    ]);
   });
 
   it("keeps empty containers, and what comes after the parts of one that is not the last", async () => {
     const xml = "<c><g/><g></g><g><p/><k>end</k></g><g><p/></g></c>";
     const slices = await split([xml], C, { batchSize: 1 });
     expect(newContent(slices)).toEqual([
-      "<c>",
-      "<g/>",
+      "<c><g/>",
       "<g></g>",
-      "<g>",
-      "<p/>",
+      "<g><p/>",
       "<k>end</k></g>",
-      "<g>",
-      "<p/></g></c>",
+      "<g><p/></g></c>",
     ]);
-    expect(beforeOf(slices[5])).toEqual([
+    expect(beforeOf(slices[3])).toEqual([
       ["c", { g: 2 }],
       ["g", { p: 1 }],
     ]);
@@ -152,7 +160,7 @@ describe("splitXml", () => {
   it("leaves text and entities in a container where they are", async () => {
     const xml = "<!DOCTYPE c [<!ENTITY m '<p/>'>]><c>text<p/>&m;<p/></c>";
     const slices = await split([xml], C, { batchSize: 1 });
-    expect(newContent(slices).at(-2)).toBe("<p/>&m;");
+    expect(newContent(slices)[0]).toMatch(/<c>text<p\/>&m;$/);
     expect(newContent(slices).join("")).toBe(xml);
   });
 
@@ -161,7 +169,7 @@ describe("splitXml", () => {
       "<!-- <p> > --><![CDATA[<p>]]]]><?i <p a='?> <p a=\"<'>\" b='\"/>'><!-- </p> --><![CDATA[</p>]]><?i </p> ?></p>";
     const xml = `<!DOCTYPE c SYSTEM ">" [<!-- ]> ' --><?i ]> ?><!ENTITY a "]>">]><c>${odd}${odd}</c>`;
     const whole = await split([xml], C, { batchSize: 1 });
-    expect(newContent(whole)).toHaveLength(3);
+    expect(newContent(whole)).toHaveLength(2);
     expect(newContent(whole).join("")).toBe(xml);
     for (const size of [1, 2, 3, 7]) {
       expect(await split(chunks(xml, size), C, { batchSize: 1 })).toEqual(whole);
@@ -173,8 +181,7 @@ describe("what is before the root", () => {
   it("is in the first document, and only the DOCTYPE in later ones", async () => {
     const xml = '<?xml version="1.0"?>\n<!-- c -->\n<!DOCTYPE c>\n<c><p/><p/></c>';
     expect(xmlOf(await split([xml], C, { batchSize: 1 }))).toEqual([
-      '<?xml version="1.0"?>\n<!-- c -->\n<!DOCTYPE c>\n<c></c>',
-      "<!DOCTYPE c><c><p/></c>",
+      '<?xml version="1.0"?>\n<!-- c -->\n<!DOCTYPE c>\n<c><p/></c>',
       "<!DOCTYPE c><c><p/></c>",
     ]);
   });
@@ -182,7 +189,7 @@ describe("what is before the root", () => {
   it("never ends a document, however long it is", async () => {
     const comment = `<!-- ${"licence ".repeat(50)} -->`;
     const slices = await split([`${comment}<c><p/><p/></c>`], C, { batchSize: 20 });
-    expect(slices[0]?.xml).toBe(`${comment}<c></c>`);
+    expect(slices[0]?.xml).toBe(`${comment}<c><p/></c>`);
   });
 });
 

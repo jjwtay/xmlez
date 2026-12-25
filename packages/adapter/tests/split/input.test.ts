@@ -110,6 +110,11 @@ describe("bytes", () => {
     }
   });
 
+  it("stay before a string that follows, also when the encoding is not known yet", async () => {
+    expect(await read([utf8("<c"), "><p/>", utf8("</c>")])).toBe("<c><p/></c>");
+    expect(await read([utf8('<?xml version="1.0"'), "?><c/>"])).toBe('<?xml version="1.0"?><c/>');
+  });
+
   it("are an error with an encoding that is not known", async () => {
     await expect(read([utf8(declared("x-none"))])).rejects.toThrow(XmlParseError);
   });

@@ -76,10 +76,9 @@ function endSource(state: SplitState): XmlSlice {
  *   DOCTYPE, the start tags of the containers that go on, and what was kept at
  *   their start; after it are the end tags that are missing.
  * - A document ends before the first start tag after `batchSize` characters of
- *   new content, and never before the root, nor between the kept elements at the
- *   start of a container and what follows them. So a source that is not longer
- *   gives one document, and so does a root that is not entered.
- * - A document can end between the start tag of a container and its first child.
+ *   new content, and never before the root, nor between the start tag of a
+ *   container and the first part or container in it. So a source that is not
+ *   longer gives one document, and so does a root that is not entered.
  * - The first document has everything that is before the root.
  * - Bytes are decoded by the byte order mark or the XML declaration, and
  *   otherwise as UTF-8. As in the `text()` of a `Response`, what is not valid in

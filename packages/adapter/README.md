@@ -263,6 +263,8 @@ name with its namespace, whatever prefix the document has:
   Many or large elements, such as shared styles, are better parts.
 - **`batchSize`** (default 65,536) is how many characters of new content a
   document has before the next one begins. A shorter source gives one document.
+  A document never ends between the start tag of a container and the first part
+  or container in it.
 - **`maxDocumentSize`** is the most characters that one document can have, with
   what is repeated in it. There is no limit by default. Set one for sources that
   you do not trust: a single part or comment can be as long as the source.

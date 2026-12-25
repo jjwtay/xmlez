@@ -65,7 +65,8 @@ export function createChunkDecoder(): ChunkDecoder {
   return {
     push(chunk) {
       if (typeof chunk === "string") {
-        return chunk;
+        // Bytes that wait for the rest of the declaration come first.
+        return (decoder === undefined && head.length > 0 ? begin() : "") + chunk;
       }
       if (decoder !== undefined) {
         return decoder.decode(chunk, { stream: true });
