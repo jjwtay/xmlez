@@ -1,0 +1,89 @@
+/** Limits, and documents that are made to be slow. */
+
+import { describe, expect, it } from "vitest";
+
+import { XmlParseError } from "@xmlez/adapter";
+import { saxAdapter } from "@xmlez/adapter-sax";
+
+const nested = (depth: number): string => "<a>".repeat(depth) + "</a>".repeat(depth);
+const subset = (declarations: string, rest = "<a/>"): string =>
+  `<!DOCTYPE a [${declarations}]>${rest}`;
+
+/** A document with `count` references to an entity of 100 characters. */
+const references = (count: number): string =>
+  subset(`<!ENTITY e "${"x".repeat(100)}">`, `<a>${"&e;".repeat(count)}</a>`);
+
+describe("limits", () => {
+  it("reads 102 nested elements, and no more", () => {
+    expect(() => saxAdapter.parse(nested(102))).not.toThrow();
+    expect(() => saxAdapter.parse(nested(103))).toThrow(XmlParseError);
+    expect(() => saxAdapter.parse(nested(100_000))).toThrow(XmlParseError);
+  });
+
+  it("reads 100,000 characters from entities, and no more", () => {
+    expect(saxAdapter.parse(references(1000))).toEqual([{ a: [{ "#text": "x".repeat(100_000) }] }]);
+    expect(() => saxAdapter.parse(references(1001))).toThrow(
+      /^Entities are too long \(line 1, column 1\)$/,
+    );
+  });
+
+  it("stops at entities that grow with each other", () => {
+    const names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const laughs = names.map(
+      (name, i) => `<!ENTITY ${name} "${i === 0 ? "ha" : `&${names[i - 1]};`.repeat(10)}">`,
+    );
+    expect(() => saxAdapter.parse(subset(laughs.join(""), "<a>&h;</a>"))).toThrow(XmlParseError);
+  });
+});
+
+/** Documents of a size that grows with `k`, each a way to make a careless parser slow. */
+const HOSTILE: Readonly<Record<string, (k: number) => string>> = {
+  "many ]]&gt;": (k) => `<a>${"]]&gt;".repeat(15_000 * k)}</a>`,
+  "many CDATA sections": (k) => `<a>${"<![CDATA[&A;]]>".repeat(6000 * k)}</a>`,
+  "many comments": (k) => `<a>${"<!---->".repeat(10_000 * k)}]]&gt;</a>`,
+  "one tag with many attributes": (k) =>
+    `<a ${Array.from({ length: 2500 * k }, (_, i) => `a${i}="&lt;"`).join(" ")}/>`,
+  "a long name that is not closed": (k) => `<a ${"x".repeat(75_000 * k)}`,
+  "a long reference": (k) => `<a><![CDATA[&${"a".repeat(75_000 * k)}]]></a>`,
+  "many &": (k) => `<a><![CDATA[${"&".repeat(75_000 * k)}]]></a>`,
+  "an ENTITY with many spaces": (k) => subset(`<!ENTITY${" ".repeat(25_000 * k)}>`),
+  "many starts of ENTITY": (k) => subset(`${"<!ENTITY ".repeat(2500 * k)}>`),
+  "an external ENTITY that does not end": (k) =>
+    subset(`<!ENTITY a SYSTEM${' "x"'.repeat(12_000 * k)}`),
+  "a chain of entities": (k) =>
+    subset(
+      Array.from({ length: 1200 * k }, (_, i) => `<!ENTITY e${i} "&e${i + 1};">`).join(""),
+      "<a>&e1;</a>",
+    ),
+  "many comments before a DOCTYPE that is not closed": (k) =>
+    `${"<!-- x -->".repeat(10_000 * k)}<!DOCTYPE a [${"<!-- ".repeat(10_000 * k)}<a/>`,
+  "many quotes in a DOCTYPE": (k) => subset("'\"'".repeat(12_000 * k), "<a>]]&gt;</a>"),
+};
+
+function read(xml: string): void {
+  try {
+    saxAdapter.parse(xml);
+  } catch (error) {
+    if (!(error instanceof XmlParseError)) throw error;
+  }
+}
+
+/** The shortest of some runs, which other work on the computer disturbs least. */
+function millisecondsFor(xml: string): number {
+  let shortest = Infinity;
+  for (let run = 0; run < 3; run++) {
+    const start = performance.now();
+    read(xml);
+    shortest = Math.min(shortest, performance.now() - start);
+  }
+  return shortest;
+}
+
+describe("the time for hostile documents grows linearly", () => {
+  // 16 times the size takes 16 times as long, and 256 times when it is quadratic.
+  it.each(Object.entries(HOSTILE))("%s", (_name, document) => {
+    read(document(1));
+    const small = Math.max(millisecondsFor(document(1)), 1);
+    expect(millisecondsFor(document(16)) / small).toBeLessThan(100);
+  });
+});

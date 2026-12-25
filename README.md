@@ -12,6 +12,7 @@ TypeScript monorepo (npm workspaces) of XML tooling.
 | [`@xmlez/adapter`](packages/adapter)                                 | The `XmlAdapter` interface and XML tree shared by all packages                                                                  |
 | [`@xmlez/adapter-fast-xml-parser`](packages/adapter-fast-xml-parser) | Adapter backed by fast-xml-parser                                                                                               |
 | [`@xmlez/adapter-domparser`](packages/adapter-domparser)             | Adapter backed by `DOMParser`                                                                                                   |
+| [`@xmlez/adapter-sax`](packages/adapter-sax)                         | Adapter backed by `sax`: the fastest, for Node.js 22 and browsers                                                               |
 
 Annotated TypeScript types are the single description of a document: parsers,
 builders, XML Schema and JSON Schema all come from them. See

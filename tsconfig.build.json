@@ -11,6 +11,9 @@
       "path": "packages/adapter-domparser/tsconfig.build.json"
     },
     {
+      "path": "packages/adapter-sax/tsconfig.build.json"
+    },
+    {
       "path": "packages/xml-docs/tsconfig.build.json"
     },
     {

@@ -234,6 +234,7 @@ describe("API_PACKAGES", () => {
       "@xmlez/adapter",
       "@xmlez/adapter-fast-xml-parser",
       "@xmlez/adapter-domparser",
+      "@xmlez/adapter-sax",
     ]);
     expectTypeOf(API_PACKAGES).toEqualTypeOf<
       readonly {

@@ -9,6 +9,7 @@ xmlez is an npm workspaces monorepo of TypeScript packages for typed XML, where 
 | `@xmlez/adapter`                 | The `XmlAdapter` interface, the neutral XML tree and the adapter conformance cases          |
 | `@xmlez/adapter-fast-xml-parser` | Adapter backed by fast-xml-parser                                                           |
 | `@xmlez/adapter-domparser`       | Adapter backed by `DOMParser`                                                               |
+| `@xmlez/adapter-sax`             | Adapter backed by `sax`                                                                     |
 | `@xmlez/xml-docs`                | Generates typed XML parsers and builders from `@xml*` JSDoc annotations (CLI and API)       |
 | `@xmlez/xsd`                     | XML Schema 1.0 and 1.1 documents as typed objects, and schemas written from annotated types |
 | `@xmlez/xsd-codegen`             | Generates annotated TypeScript declarations from XML Schema (CLI and API)                   |

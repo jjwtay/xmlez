@@ -40,7 +40,7 @@ export interface Book {
 Generated parsers do their XML work through an
 **[adapter](/guide/adapters)**, a two-method interface (`parse` and
 `serialize`) over a plain-object tree. You choose the XML engine:
-fast-xml-parser for Node.js, or the browser's own `DOMParser`.
+fast-xml-parser, the faster sax, or the browser's own `DOMParser`.
 
 ## What you can build
 
@@ -70,7 +70,7 @@ a validator such as Zod, decorators, and other XSD tools.
 
 ## Requirements
 
-- Node.js 20 or later.
+- Node.js 20 or later, and 22 or later for `@xmlez/adapter-sax`.
 - TypeScript 7.1 or later for the generators: xml-docs, xsd-codegen and
   `generateXsdFromFiles` use the native compiler's `typescript/sync` API.
 - Generated parsers depend only on `@xmlez/adapter` and the adapter you pick.
