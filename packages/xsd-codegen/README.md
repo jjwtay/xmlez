@@ -134,6 +134,9 @@ xsd-codegen [options] <schema>
                          in a type of its own in place of null (default: drop)
       --open-groups      Tag required references to abstract elements, so that
                          the parser can leave out members it does not know
+      --numbers <native|exact>
+                         Whether numbers are all number, or bigint and string
+                         where number would lose digits (default: native)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -183,6 +186,10 @@ export class Ebook extends Book {
   }
 }
 ```
+
+With `numbers: "exact"` (`--numbers exact`), integers are `bigint` and decimals
+are strings where a `number` would lose digits. See
+[Exact numbers](#exact-numbers).
 
 With `jsonSchema: false` (`--no-json-schema`), the declarations leave out
 the [JSON Schema](#json-schema) tags, which are written by default.
@@ -278,7 +285,7 @@ the output is unchanged.
 | named complex type                                          | an interface; `complexContent/extension` becomes `extends`, or [copied properties](#extensions)                                                                                                       |
 | anonymous complex type                                      | an interface named after its parent and element, e.g. `BookAuthor`                                                                                                                                    |
 | named simple type                                           | a type alias                                                                                                                                                                                          |
-| numeric built-in types                                      | `number`                                                                                                                                                                                              |
+| numeric built-in types                                      | `number`, or what [`numbers: "exact"`](#exact-numbers) makes of them                                                                                                                                  |
 | `boolean`                                                   | `boolean`                                                                                                                                                                                             |
 | other built-in types (dates, URIs, QNames, …)               | `string`                                                                                                                                                                                              |
 | string enumeration                                          | a union of string literals                                                                                                                                                                            |
@@ -554,6 +561,61 @@ the parser from xml-docs reports such a value instead of changing it:
 The [read option](../xml-docs#read-options) `inexactIntegers: "round"` reads the
 nearest number. `float`, `double` and `decimal` have no tag, and are rounded.
 
+### Exact numbers
+
+With `numbers: "exact"` (`--numbers exact`), the types keep every digit:
+
+| XSD type                                                     | `"native"` (default) | `"exact"`                                                                   |
+| ------------------------------------------------------------ | -------------------- | --------------------------------------------------------------------------- |
+| `int`, `unsignedInt` and smaller                             | `number`             | `number`                                                                    |
+| `long`, `unsignedLong`, `integer` and its unbounded variants | `number`             | `bigint`, or `number` when its facets leave only integers that `number` has |
+| `decimal`                                                    | `number`             | `string` with [`@xmlDecimal`](../xml-docs#decimals)                         |
+| `float`, `double`                                            | `number`             | `number`                                                                    |
+
+```ts
+export interface Order {
+  /** @xmlAttribute */
+  readonly id?: bigint; // xs:long
+  /** @xmlDecimal */
+  readonly amount: string; // xs:decimal, "1.50" stays "1.50"
+}
+```
+
+An integer stays `number` when it has a lower and an upper bound that are both
+safe integers, a `totalDigits` of 15 or less, or an enumeration of safe integers
+only. A `decimal` with `fractionDigits="0"` is an integer.
+
+A union has one type for all of its numbers:
+
+| Members of the union                                                | `"exact"`                            |
+| ------------------------------------------------------------------- | ------------------------------------ |
+| integers, with or without an enumeration of strings                 | `bigint` or `number`, and `\| "all"` |
+| integers and decimals                                               | `string` with `@xmlDecimal`          |
+| `float` or `double`, and integers that stay `number`                | `number`                             |
+| decimals and an enumeration of strings                              | `string`, with a warning             |
+| `float` or `double`, and a `decimal` or an integer that is `bigint` | `string`, with a warning             |
+
+The last two are read as they are written, without a check of the value:
+
+```text
+simpleType "S": its values are not checked, since only a string keeps the digits of all of them
+```
+
+Before you choose it:
+
+- `JSON.stringify` throws for a `bigint`, which is why `"native"` is the default.
+- Small counts and sizes become a `bigint` too, where the schema gives them no
+  upper bound, as `positiveInteger` does.
+- The parser rejects text that is not valid but is read with `"native"`: `1e3`
+  for a `decimal`, and `2.0` for an integer that is a `bigint`.
+- Where a restriction of simple content narrows an attribute or the text of its
+  base, the type stays that of the base: a `bigint` limited to 0 to 10 is still a
+  `bigint`.
+- A restriction of complex content does not extend its base. It can have a
+  `number` where the base has a `bigint`, and is not assignable to it then.
+- Without `roundTrip`, `generateXsd` writes a named `decimal` type as
+  `xs:string`, since `type Money = string` does not say that it is a decimal.
+
 ## JSON Schema
 
 The declarations carry, wherever JSON Schema can say the same thing, the
@@ -614,13 +676,16 @@ JSON Schema checks no more than the XML Schema, sometimes less:
 - facets of repeated elements' values, since the tags would apply to the array;
 - bounds of unions with string values (`number | "auto"`), of `long` and
   `unsignedLong` beyond JavaScript's safe integers, and of dates and times;
+- bounds of a `decimal` with [`numbers: "exact"`](#exact-numbers), which is a
+  string;
 - lengths of `base64Binary`, `QName` and `NOTATION`, and defaults that the
   tag cannot hold (`INF`, which JSON does not have).
 
 `generateXsd` from [`@xmlez/xsd`](../xsd#json-schema-tags) reads these tags
 too, so without `roundTrip` the schema it writes from the declarations keeps
 the built-in integer types, facets, occurrences and defaults (a
-`decimal` with bounds comes back as a `double`). With `roundTrip`, the
+`decimal` with bounds comes back as a `double`, or without its bounds
+with `numbers: "exact"`). With `roundTrip`, the
 `@xsd*` tags say only what the JSON Schema tags cannot (see below).
 
 Enumerations are already literal unions. `whiteSpace`, `totalDigits`,

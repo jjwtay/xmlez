@@ -26,7 +26,7 @@ function hasListValue(
     }
     const { namespace, local } = splitClarkName(key);
     if (namespace === XSD_NAMESPACE) {
-      return builtInInfo(local).list === true;
+      return builtInInfo(local, state.numbers).list === true;
     }
     return (
       state.set.types.get(key)?.node.kind === "simpleType" &&

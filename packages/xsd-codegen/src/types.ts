@@ -69,6 +69,17 @@ export interface CodegenOptions {
    * @defaultValue `false`
    */
   readonly openGroups?: boolean;
+  /**
+   * What the numbers of the schema are in TypeScript. `"native"` makes all of
+   * them `number`. `"exact"` keeps every digit: an integer type is a `bigint`,
+   * unless its range has only integers that `number` has, and `decimal` is a
+   * `string` with `@xmlDecimal`. `float` and `double` are `number` in both.
+   *
+   * `JSON.stringify` throws for a `bigint`.
+   *
+   * @defaultValue `"native"`
+   */
+  readonly numbers?: "native" | "exact";
 }
 
 /** A schema construct the generated types cannot represent exactly. */

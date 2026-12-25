@@ -160,6 +160,24 @@ describe("xsd-codegen", () => {
     expect(await generated()).not.toContain("@xmlOpenGroup");
   });
 
+  it("keeps the digits of numbers with --numbers exact", async () => {
+    const project = await createTestProject({
+      "long.xsd": `<xs:schema xmlns:xs="${XSD_NAMESPACE}">
+  <xs:element name="r"><xs:complexType><xs:attribute name="n" type="xs:long"/></xs:complexType></xs:element>
+</xs:schema>`,
+    });
+    const generated = async (...more: string[]) => {
+      expect(await run(project, ["long.xsd", "-o", "long.ts", ...more])).toMatchObject({ code: 0 });
+      return readFile(project.file("long.ts"), "utf8");
+    };
+    expect(await generated("--numbers", "exact")).toContain("n?: bigint;");
+    expect(await generated("--numbers", "native")).toContain("n?: number;");
+    expect(await generated()).toContain("n?: number;");
+    const wrong = await run(project, ["long.xsd", "-o", "long.ts", "--numbers", "all"]);
+    expect(wrong.code).toBe(2);
+    expect(wrong.stderr).toContain("--numbers must be native or exact, got 'all'");
+  });
+
   it("prints warnings and still succeeds, unless --strict", async () => {
     const project = await noteProject();
     const warning =

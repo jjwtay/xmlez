@@ -2,7 +2,7 @@
 
 import { type Facet, type SimpleType, XSD_NAMESPACE, splitClarkName } from "@xmlez/xsd";
 import { restrict, uncheckedValue } from "../restrict.js";
-import { type SimpleInfo, builtInInfo, hasIntegers } from "../simple.js";
+import { type SimpleInfo, builtInInfo, hasIntegers, numberType } from "../simple.js";
 import type { Context } from "./decl.js";
 import type { GeneratorState } from "./state.js";
 
@@ -30,6 +30,27 @@ export function restrictedInfo(
     );
   }
   return restrict(base, derivation.facets);
+}
+
+/**
+ * What `numbers: "exact"` makes of a union of numbers, with string `literals`
+ * or without. `undefined` when only a plain string has all of its values as
+ * they are written.
+ */
+function exactUnion(
+  numbers: readonly SimpleInfo[],
+  literals: readonly string[],
+): Partial<SimpleInfo> | undefined {
+  if (numbers.every((member) => numberType(member) === "number")) {
+    return { exact: true, safe: true };
+  }
+  if (numbers.every(hasIntegers)) {
+    return { exact: true };
+  }
+  return literals.length === 0 &&
+    numbers.every((member) => hasIntegers(member) || member.decimal === true)
+    ? { exact: true, decimal: true }
+    : undefined;
 }
 
 export function simpleInfoOfKey(state: GeneratorState, key: string, context: Context): SimpleInfo {
@@ -65,7 +86,9 @@ export function simpleInfoOfRef(
     return { category: "string" };
   }
   const { namespace, local } = splitClarkName(key);
-  return namespace === XSD_NAMESPACE ? builtInInfo(local) : simpleInfoOfKey(state, key, context);
+  return namespace === XSD_NAMESPACE
+    ? builtInInfo(local, state.numbers)
+    : simpleInfoOfKey(state, key, context);
 }
 
 export function simpleInfoOfNode(
@@ -112,10 +135,22 @@ export function simpleInfoOfNode(
         members.every((member) => member.category === "number" || isEnum(member))
       ) {
         const numbers = members.filter((member) => member.category === "number");
+        const exact = state.numbers === "exact" ? exactUnion(numbers, literals) : {};
+        if (exact === undefined) {
+          if (state.quiet === 0 && !state.warnedUnchecked.has(derivation)) {
+            state.warnedUnchecked.add(derivation);
+            state.warn(
+              context,
+              "its values are not checked, since only a string keeps the digits of all of them",
+            );
+          }
+          return { category: "string", members };
+        }
         return {
           category: "number",
           ...(literals.length === 0 ? {} : { literals }),
           ...(numbers.every(hasIntegers) ? { integers: true } : {}),
+          ...exact,
           members,
         };
       }

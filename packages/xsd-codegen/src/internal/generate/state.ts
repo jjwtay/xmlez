@@ -128,6 +128,8 @@ export class GeneratorState {
     readonly keepNilAttributes: boolean,
     /** Whether to tag required references to abstract heads. */
     readonly openGroups: boolean,
+    /** Whether numbers keep every digit. */
+    readonly numbers: "native" | "exact",
     resolver: (state: GeneratorState) => Resolver,
     /** The originals of `xs:redefine`, which have a name of their own in `set`. */
     readonly separated: Omit<SeparatedSet, "set">,

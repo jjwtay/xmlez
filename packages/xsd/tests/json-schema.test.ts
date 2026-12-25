@@ -263,4 +263,40 @@ export type Short = string;
       `<xs:simpleType name="Short"><xs:restriction base="xs:string"><xs:maxLength value="5"/></xs:restriction></xs:simpleType>`,
     );
   });
+
+  it("keeps the digits of integers that number cannot hold", async () => {
+    const xml = compact(
+      await generateFrom(`
+/** @xmlRoot thing */
+export interface Thing {
+  /** @xmlKind */
+  readonly kind: "thing";
+  /**
+   * @xmlAttribute
+   * @default 9007199254740993
+   */
+  readonly a?: bigint;
+  /**
+   * @xmlAttribute
+   * @const -123456789012345678901234567890
+   */
+  readonly b?: bigint;
+  /**
+   * @xmlAttribute
+   * @default [1, 9007199254740993]
+   */
+  readonly c?: readonly bigint[];
+  /**
+   * @xmlAttribute
+   * @default [1, 2]
+   */
+  readonly d?: readonly bigint[];
+}
+`),
+    );
+    expect(xml).toContain('name="a" type="xs:integer" default="9007199254740993"');
+    expect(xml).toContain('fixed="-123456789012345678901234567890"');
+    expect(xml).toContain('name="c" default="1 9007199254740993"');
+    expect(xml).toContain('name="d" default="1 2"');
+  });
 });

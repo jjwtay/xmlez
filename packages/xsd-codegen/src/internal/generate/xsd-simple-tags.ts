@@ -9,7 +9,7 @@ import {
   splitClarkName,
 } from "@xmlez/xsd";
 import { constraintTags, sameFacets, xsdFromJson } from "../json-schema.js";
-import { type SimpleInfo, expressionOf } from "../simple.js";
+import { type SimpleInfo, expressionOf, numberTags } from "../simple.js";
 import { documentationOf, pascalCase } from "../text.js";
 import type { AliasDecl, Context } from "./decl.js";
 import { simpleInfoOfNode } from "./simple-info.js";
@@ -37,7 +37,7 @@ export function restrictionFromJson(
   }
   const key = state.set.resolveQName(derivation.base, document);
   const name = key === undefined ? undefined : splitClarkName(key);
-  const written = xsdFromJson(info.category, constraintTags(info));
+  const written = xsdFromJson(info, constraintTags(info));
   return (
     name?.namespace === XSD_NAMESPACE &&
     written?.base === name.local &&
@@ -74,7 +74,11 @@ function derivationXsd(
   switch (derivation.kind) {
     case "restriction":
       // JSON Schema tags say it: no @xsd* tags needed.
-      if (restrictionFromJson(state, node, info, document)) {
+      // The alias of a decimal is a string, which does not say that it is one.
+      if (
+        !numberTags(info).includes("@xmlDecimal") &&
+        restrictionFromJson(state, node, info, document)
+      ) {
         break;
       }
       if (derivation.base !== undefined) {

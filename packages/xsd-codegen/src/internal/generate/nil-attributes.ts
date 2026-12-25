@@ -1,6 +1,6 @@
 /** Gives the types of nil elements the attributes of the elements' types, for `nilAttributes: "keep"`. */
 
-import { hasIntegers } from "../simple.js";
+import { numberTags } from "../simple.js";
 import type { Context, ObjectDecl, Prop } from "./decl.js";
 import { sameAttribute } from "./props.js";
 import { schemaTags } from "./schema-tags.js";
@@ -14,8 +14,8 @@ function isSame(a: Prop, b: Prop): boolean {
 
 /** What the tags of an attribute say about its values, to compare two of the same type. */
 function valueTags(prop: Prop): string {
-  const isInteger = prop.simple !== undefined && hasIntegers(prop.simple.info);
-  return JSON.stringify([isInteger, schemaTags(prop), prop.xsd ?? []]);
+  const numbers = prop.simple === undefined ? [] : numberTags(prop.simple.info);
+  return JSON.stringify([numbers, schemaTags(prop), prop.xsd ?? []]);
 }
 
 /**

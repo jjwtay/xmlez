@@ -32,7 +32,7 @@ function preferJson(
     switch (key) {
       case "type": {
         // A built-in type the TypeScript type and JSON Schema tags give.
-        const written = plain ? xsdFromJson(info.category, json) : undefined;
+        const written = plain ? xsdFromJson(info, json) : undefined;
         return (
           written !== undefined && written.facets.length === 0 && value === `xs:${written.base}`
         );

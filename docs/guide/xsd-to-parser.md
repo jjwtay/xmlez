@@ -223,6 +223,11 @@ the schema requires one, the parser rejects the document. Pass `--open-groups`,
 and the read option `unknownMembers: "leaveOut"` leaves such an extension out; see
 [open groups](/packages/xsd-codegen#open-groups).
 
+A `number` cannot hold every integer or decimal: the parser reports a long
+integer, and rounds a long decimal. Pass `--numbers exact` for `bigint` and
+decimal strings, which keep every digit; see
+[exact numbers](/packages/xsd-codegen#exact-numbers).
+
 See [how XSD maps to TypeScript](/packages/xsd-codegen#how-xsd-maps-to-typescript)
 for substitution groups, `xsi:type`, nillable elements, mixed content, wildcards and the rest.
 
