@@ -178,6 +178,9 @@ export function createFastXmlParserAdapter(): XmlAdapter {
     htmlEntities: true,
     cdataPropName: CDATA_KEY,
     maxNestedTags: MAX_AROUND,
+    // No strings of paths, which take time. A callback that gets a path would get
+    // an object in place of a string.
+    jPath: false,
     // By default, names such as toString are changed, to protect code that uses
     // them as keys. Here, each is the only name in an object of its own.
     onDangerousProperty: (name) => name,
