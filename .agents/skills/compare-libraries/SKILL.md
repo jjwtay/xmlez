@@ -53,7 +53,7 @@ Do not report a surprising result before you have looked at it by hand, with the
 
 Known limits, to say in the report where they matter:
 
-- xmlez uses the `DOMParser` of the browser, so the size of xmlez has no XML parser in it. The others bring their own. Speed is measured with fast-xml-parser for xmlez.
+- xmlez uses the `DOMParser` of the browser, so the size of xmlez has no XML parser in it. The others bring their own. In Node.js, `xmlez` is measured with fast-xml-parser, and `xmlez-sax` with sax, which we recommend there.
 - "read" does not judge how pleasant the objects are, or whether a value is at the right place. Look at the generated types for that.
 - xsd-to-zod also has a validator with libxml2 (`xsd-to-zod/validate`), which is not measured.
 - Large schemas, imports between files and browsers are not measured.

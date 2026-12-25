@@ -24,7 +24,8 @@ const run = promisify(execFile);
 // The skill can be reached through a link in `.claude/skills/`.
 const SKILL = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 const REPOSITORY = path.resolve(SKILL, "../../..");
-const OURS = ["adapter", "adapter-domparser", "adapter-fast-xml-parser", "xml-docs"].concat(
+const OURS = ["adapter", "adapter-domparser", "adapter-fast-xml-parser", "adapter-sax"].concat(
+  "xml-docs",
   "xsd",
   "xsd-codegen",
 );
@@ -237,6 +238,10 @@ if (existsSync(previous)) {
     .filter(([name, version]) => before.versions[name] !== version)
     .map(([name, version]) => `${name}: ${before.versions[name] ?? "not compared"} -> ${version}`);
   for (const name of names) {
+    if (before.cases[name] === undefined) {
+      changes.push(`${name}: not measured before`);
+      continue;
+    }
     const old = new Map(verdictsOf(before, name).map(({ title, verdict }) => [title, verdict]));
     for (const { title, verdict } of verdictsOf(summary, name)) {
       if (old.get(title) !== verdict) {

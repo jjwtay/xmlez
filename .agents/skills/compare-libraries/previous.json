@@ -1,9 +1,9 @@
 {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "node": "v24.11.1",
   "ours": "published",
   "versions": {
-    "@xmlez/xml-docs": "0.14.0",
+    "@xmlez/xml-docs": "0.18.0",
     "xsd-to-zod": "1.0.1",
     "@cerios/xml-poto-codegen": "2.4.0",
     "xenever": "0.8.1",
@@ -13,6 +13,171 @@
   },
   "cases": {
     "xmlez": {
+      "sequence and attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "a missing element": true,
+          "a missing attribute": true,
+          "a wrong number": true,
+          "an unknown element": true,
+          "an unknown attribute": true,
+          "a wrong order": false,
+          "another namespace": true
+        },
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "facets": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {
+          "an unknown enumeration": true,
+          "a pattern": false,
+          "a maximum": false
+        },
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "repeated choice": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "element twice in a sequence": {
+        "read": "ok",
+        "kept": "changed /r/n: became {urn:a}p",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": [
+          "schema.xsd: warning: element \"r\": the order of an element with more than one place in the content is not kept: \"p\""
+        ]
+      },
+      "mixed content": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "substitution group": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "xsi:type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "nillable": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "wildcards": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "recursive type": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "lists and unions": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "long numbers": {
+        "read": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
+        "kept": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "empty values": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "text that looks like a number": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "groups": {
+        "read": "ok",
+        "kept": "changed /r/v: became {urn:a}k",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": [
+          "schema.xsd: warning: element \"r\": the order of elements in a repeated sequence is not kept"
+        ]
+      },
+      "unqualified elements": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "text with attributes": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "dates": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "GPX 1.1": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "Maven 4.0.0": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      },
+      "Sitemap": {
+        "read": "ok",
+        "kept": "ok",
+        "noticed": {},
+        "files": ["types.ts", "parser.ts"],
+        "warnings": []
+      }
+    },
+    "xmlez-sax": {
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
@@ -1013,6 +1178,7 @@
   },
   "types": {
     "xmlez": [],
+    "xmlez-sax": [],
     "xsd-to-zod": [],
     "xml-poto": [],
     "xenever": [],
@@ -1022,22 +1188,32 @@
   "size": {
     "xmlez": {
       "read": {
-        "bytes": 18115,
-        "gzip": 4867
+        "bytes": 15330,
+        "gzip": 5402
       },
       "both": {
-        "bytes": 28202,
-        "gzip": 7661
+        "bytes": 25441,
+        "gzip": 8214
+      }
+    },
+    "xmlez-sax": {
+      "read": {
+        "bytes": 15330,
+        "gzip": 5402
+      },
+      "both": {
+        "bytes": 25441,
+        "gzip": 8214
       }
     },
     "xsd-to-zod": {
       "read": {
-        "bytes": 636700,
-        "gzip": 148844
+        "bytes": 639424,
+        "gzip": 149616
       },
       "both": {
-        "bytes": 649329,
-        "gzip": 153074
+        "bytes": 652053,
+        "gzip": 153920
       }
     },
     "xml-poto": {
@@ -1074,37 +1250,43 @@
     "xmlez": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 218,
-      "writeMs": 130
+      "readMs": 144,
+      "writeMs": 154
+    },
+    "xmlez-sax": {
+      "megabytes": 1.1,
+      "isComplete": true,
+      "readMs": 54,
+      "writeMs": 95
     },
     "xsd-to-zod": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 291,
-      "writeMs": 130
+      "readMs": 370,
+      "writeMs": 159
     },
     "xml-poto": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 150,
-      "writeMs": 127
+      "readMs": 189,
+      "writeMs": 164
     },
     "xenever": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 149
+      "readMs": 192
     },
     "ts-xsd": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 256,
-      "writeMs": 187
+      "readMs": 321,
+      "writeMs": 218
     },
     "fast-xml-parser": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 79,
-      "writeMs": 36
+      "readMs": 103,
+      "writeMs": 42
     }
   }
 }

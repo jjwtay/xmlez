@@ -64,31 +64,31 @@ function xmlezName(code, { uri, name }) {
   throw new Error(`the generated code has no root ${full}`);
 }
 
-export const tools = {
-  xmlez: {
-    packages: ["@xmlez/xml-docs", "@xmlez/xsd-codegen"],
-    async generate(directory) {
-      await command(
-        "@xmlez/xsd-codegen/dist/bin.js",
-        ["schema.xsd", "--out", "types.ts"],
-        directory,
-      );
-      await command("@xmlez/xml-docs/dist/bin.js", ["types.ts", "--out", "parser.ts"], directory);
-      return ["types.ts", "parser.ts"];
-    },
-    entry(directory, root, { isBrowser, isReadOnly }) {
-      const name = xmlezName(read(directory, "parser.ts"), root);
-      const adapter = isBrowser ? "domParserAdapter" : "fastXmlParserAdapter";
-      const from = isBrowser ? "adapter-domparser" : "adapter-fast-xml-parser";
-      const imports = `import { ${adapter} as adapter } from "@xmlez/${from}";`;
-      const reader = `import { parse${name} } from "./parser.ts";
+/** xmlez, with one of its adapters in Node.js. In a browser it uses the DOMParser. */
+const xmlezWith = (nodeAdapter, nodePackage) => ({
+  packages: ["@xmlez/xml-docs", "@xmlez/xsd-codegen"],
+  async generate(directory) {
+    await command("@xmlez/xsd-codegen/dist/bin.js", ["schema.xsd", "--out", "types.ts"], directory);
+    await command("@xmlez/xml-docs/dist/bin.js", ["types.ts", "--out", "parser.ts"], directory);
+    return ["types.ts", "parser.ts"];
+  },
+  entry(directory, root, { isBrowser, isReadOnly }) {
+    const name = xmlezName(read(directory, "parser.ts"), root);
+    const adapter = isBrowser ? "domParserAdapter" : nodeAdapter;
+    const from = isBrowser ? "adapter-domparser" : nodePackage;
+    const imports = `import { ${adapter} as adapter } from "@xmlez/${from}";`;
+    const reader = `import { parse${name} } from "./parser.ts";
         export const read = (xml, notice) =>
           parse${name}(xml, adapter, notice && { onReport: notice });`;
-      const writer = `import { build${name} } from "./parser.ts";
+    const writer = `import { build${name} } from "./parser.ts";
         export const write = (value) => build${name}(value, adapter);`;
-      return [imports, reader, isReadOnly ? "" : writer].join("\n");
-    },
+    return [imports, reader, isReadOnly ? "" : writer].join("\n");
   },
+});
+
+export const tools = {
+  xmlez: xmlezWith("fastXmlParserAdapter", "adapter-fast-xml-parser"),
+  "xmlez-sax": xmlezWith("saxAdapter", "adapter-sax"),
   "xsd-to-zod": {
     packages: ["xsd-to-zod"],
     async generate(directory, { isPrecise }) {

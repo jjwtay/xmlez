@@ -88,8 +88,26 @@ shapes. Others read XML too, and some of them write it:
 | **xmlez**                                                              | Annotated types, a parser and a builder | Yes   | Yes    | Enumerations only          |
 
 This is from December 2026, with xsd-to-zod 1.0.1, xml-poto 2.7.0, xenever
-0.8.1, ts-xsd 0.4.94 and xmlez 0.14.0, and small schemas and documents of our
+0.8.1, ts-xsd 0.4.94 and xmlez 0.18.0, and small schemas and documents of our
 own. They all develop quickly, so check their documentation as well.
+
+Speed and size, for the GPX 1.1 schema:
+
+| Library                              | Reading | Writing | Code for reading, in a browser |
+| ------------------------------------ | ------- | ------- | ------------------------------ |
+| **xmlez** with sax                   | 54 ms   | 95 ms   | 5 kB, with the `DOMParser`     |
+| **xmlez** with fast-xml-parser       | 144 ms  | 154 ms  | 5 kB, with the `DOMParser`     |
+| xml-poto                             | 189 ms  | 164 ms  | 40 kB                          |
+| xenever                              | 192 ms  | -       | 31 kB                          |
+| ts-xsd                               | 321 ms  | 218 ms  | Fails: it imports `node:fs`    |
+| xsd-to-zod                           | 370 ms  | 159 ms  | 150 kB                         |
+| fast-xml-parser alone, without types | 103 ms  | 42 ms   | 22 kB                          |
+
+The times are for a track of 1.1 MB in Node.js 24, on one computer. They change
+from run to run, so differences of less than about 15% say nothing. The sizes are
+minified, with gzip. For xmlez they are without an XML parser, since a browser has
+one, and the others bring their own. We made this comparison ourselves: the script
+is [in the repository](https://github.com/jjwtay/xmlez/tree/main/.agents/skills/compare-libraries).
 
 **What xmlez does differently:**
 
@@ -102,6 +120,8 @@ own. They all develop quickly, so check their documentation as well.
   the builder are plain functions for your types, and import only
   `@xmlez/adapter`. You choose the XML parser, and in a browser that can be the
   `DOMParser` that is already there, which keeps bundles small.
+- **A DTD can be the start too.** [`@xmlez/dtd`](/packages/dtd) converts it to an XML
+  Schema, for older formats that have no other description.
 - **Mixed content keeps its order** when it is read and written, as an array of
   text and elements. Of the others, xenever keeps the order when it reads.
 
