@@ -92,6 +92,30 @@ describe("what is an error stays one", () => {
   });
 });
 
+describe("the name of an instruction", () => {
+  it.each(["\u00D7", "a\u00D7", "\u00B7a", "\u037E", "a\u2028", "\uD800", "-a", "1"])(
+    "with a character that XML does not allow there is an error: %j",
+    (name) => {
+      expect(errorOf(`<a><?${name} x?></a>`)).toContain("is not a valid XML Name");
+      expect(errorOf(`<a><?${name}?></a>`)).toContain("is not a valid XML Name");
+    },
+  );
+
+  it.each(["\f", "\v", "\u00A0", "\u2028"])(
+    "does not end at white space that XML does not have: %j",
+    (space) => {
+      expect(errorOf(`<a><?p${space}x?></a>`)).toContain("is not a valid XML Name");
+    },
+  );
+
+  it.each(["\u00E9", "a\u00B7", "_", ":a", "a-1.b", "\u4E2D", "\u{10000}"])(
+    "can have every character that XML allows: %j",
+    (name) => {
+      expect(textOf(`<a>1<?${name}\nit's?>2</a>`)).toBe("12");
+    },
+  );
+});
+
 describe("what is not an instruction stays as it is", () => {
   it.each([
     ["a declaration with a tab", '<?xml\tversion="1.0"?><a>1</a>', "1"],

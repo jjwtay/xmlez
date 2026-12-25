@@ -2,9 +2,13 @@
 
 import { blank } from "./blank.js";
 import { doctypeEnd, tagEnd } from "./bounds.js";
+import { NAME } from "./names.js";
 
 /** The start of a processing instruction with a valid name, which is not `xml`. */
-const INSTRUCTION = /^<\?(?!xml[\s?])[:A-Z_a-z\u0080-\uFFFF][-.:\w\u0080-\uFFFF]*(?=[\s?])/i;
+const INSTRUCTION = new RegExp(
+  String.raw`^<\?(?![Xx][Mm][Ll][ \t\r\n?])${NAME}(?=[ \t\r\n?])`,
+  "u",
+);
 
 /** `<?p   ?>` in place of `instruction`, with the same line breaks, and as long on its last line. */
 function plain(instruction: string): string {
