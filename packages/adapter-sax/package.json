@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/adapter-sax",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "XmlAdapter implementation backed by sax, fast and for Node.js and browsers.",
   "keywords": [
     "adapter",
@@ -40,7 +40,7 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "dependencies": {
-    "@xmlez/adapter": "0.16.0",
+    "@xmlez/adapter": "0.17.0",
     "sax": "^2.0.0"
   },
   "engines": {
