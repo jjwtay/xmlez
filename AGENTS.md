@@ -132,6 +132,8 @@ The documentation site in `docs/` (VitePress) is published to GitHub Pages by `.
 - **Doc Comments on Every Export:** Every export of a package's `src/index.ts` must have a TSDoc comment. `npm run docs:api` (run by `docs:build`) fails when one has none.
 - **Document Where Helpful:** Describe options and their defaults (`@defaultValue`), parameters (`@param name - text`), return values (`@returns`), errors (`@throws`) and usage (`@example` with a fenced code block). Refer to other exports with `{@link Name}`; the site turns these into links.
 - **Package Pages Are READMEs:** `docs/packages/*.md` include each package's `README.md`, so README changes appear on the site. Guides live in `docs/guide/`; update them when behavior or examples change.
+- **What npm Refuses:** Keep an entity with the location of a file, `<!ENTITY … SYSTEM …>`, out of `packages/*/README.md`. npm takes it for an attack, and refuses to publish the package with a `403 Forbidden` that gives no reason. `scripts/tests/readmes.test.ts` checks this.
+- **Libraries That Use xmlez:** The root `README.md`, `docs/index.md` and `docs/guide/introduction.md` list the five projects that sign off. When one is added, or reads another version of its format, update all three.
 - **Generated Pages:** Never edit `docs/api/`; it is rebuilt from the source.
 
 ## Code Quality: `oxlint` and `oxfmt`
