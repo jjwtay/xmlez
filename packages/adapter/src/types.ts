@@ -214,6 +214,9 @@ export interface XmlReadOptions {
    * `TypeError` before it reads the document. The reports from inside an
    * element come when that element is kept, so most of them come late.
    *
+   * `"ignore"` reads the same as `"report"` and makes no reports, which is
+   * faster. It needs no `onReport`, and does not call one that is given.
+   *
    * @defaultValue `"throw"`
    *
    * @example
@@ -224,7 +227,7 @@ export interface XmlReadOptions {
    * });
    * ```
    */
-  readonly errors?: "throw" | "report";
+  readonly errors?: "throw" | "report" | "ignore";
   /**
    * What happens to an element with a required property for one member of a
    * substitution group, marked with `@xmlOpenGroup`, when the document has a

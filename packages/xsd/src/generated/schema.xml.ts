@@ -2,7 +2,42 @@
 import { XmlDataError, createElement, getAttributes, getChildren, getTagName, isXmlText, type XmlAdapter, type XmlElement, type XmlNode, type XmlReadOptions, type XmlReadReport, type XmlReadReportReason, type XmlWriteOptions } from "@xmlez/adapter";
 import type * as $model from "../model.js";
 
-type Scalar<T> = (text: string, path: string, options: XmlReadOptions) => T;
+type Scalar<T> = (text: string, path: string, options: Reading) => T;
+
+interface Reading {
+  readonly given: XmlReadOptions;
+  readonly recovers: boolean;
+  readonly onReport: ((report: XmlReadReport) => void) | undefined;
+  readonly reports: XmlReadReport[];
+  depth: number;
+  readonly names: Map<string, Map<string, string>>;
+  readonly root: Scope;
+  readonly rootNames: Map<string, string>;
+}
+
+function readingOf(given: XmlReadOptions, root: Scope): Reading {
+  const reports: XmlReadReport[] = [];
+  const reading: Reading = {
+    given,
+    recovers: given.errors === "report" || given.errors === "ignore",
+    onReport:
+      given.onReport === undefined || given.errors === "ignore"
+        ? undefined
+        : (report) => {
+            if (reading.depth === 0) {
+              given.onReport?.(report);
+            } else {
+              reports.push(report);
+            }
+          },
+    reports,
+    depth: 0,
+    names: new Map(),
+    root,
+    rootNames: new Map(),
+  };
+  return reading;
+}
 
 type Scope = Readonly<Record<string, string>>;
 
@@ -10,7 +45,7 @@ type Read<T> = (
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ) => T;
 
 interface Child {
@@ -72,7 +107,7 @@ const numberText = (value: number | string): string => {
 
 const scalarBoolean: Scalar<boolean> = (text, path, options) => {
   const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
-  const value = options.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
+  const value = options.given.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
   if (value === "true" || value === "1") {
     return true;
   }
@@ -107,7 +142,7 @@ function scalarEnumOrNumber<const T extends string>(values: readonly T[]): Scala
 
 function orAbsent<T>(read: Scalar<T>): Scalar<T | undefined> {
   return (text, path, options) =>
-    options.emptyScalars === "absent" && /^[ \t\r\n]*$/.test(text)
+    options.given.emptyScalars === "absent" && /^[ \t\r\n]*$/.test(text)
       ? undefined
       : read(text, path, options);
 }
@@ -133,24 +168,28 @@ function filled<T extends { readonly length: number }>(values: T): T | undefined
 }
 
 function scopeOf(element: XmlElement, parent: Scope): Scope {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return parent;
+  }
   let scope = parent;
-  for (const [name, value] of Object.entries(getAttributes(element))) {
-    if (name === "xmlns") {
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key === "@_xmlns") {
       scope = { ...scope, "": value };
-    } else if (name.startsWith("xmlns:")) {
-      scope = { ...scope, [name.slice(6)]: value };
+    } else if (key.startsWith("@_xmlns:")) {
+      scope = { ...scope, [key.slice(8)]: value };
     }
   }
   return scope;
 }
 
-function namespaceOf(scope: Scope, prefix: string, options: XmlReadOptions): string {
+function namespaceOf(scope: Scope, prefix: string, options: Reading): string {
   const uri = ownValue(scope, prefix) ?? "";
-  const alias = uri === "" && prefix !== "" ? undefined : options.namespaceAliases?.[uri];
+  const alias = uri === "" && prefix !== "" ? undefined : options.given.namespaceAliases?.[uri];
   return typeof alias === "string" ? alias : uri;
 }
 
-function clarkName(tag: string, scope: Scope, options: XmlReadOptions): string {
+function clarkName(tag: string, scope: Scope, options: Reading): string {
   const colon = tag.indexOf(":");
   const prefix = colon === -1 ? "" : tag.slice(0, colon);
   return "{" + namespaceOf(scope, prefix, options) + "}" + tag.slice(colon + 1);
@@ -172,17 +211,21 @@ function named(
   children: readonly Child[],
   readers: Readonly<Record<string, unknown>>,
 ): Child[] {
-  return children.flatMap((child) => {
+  const found: Child[] = [];
+  for (const child of children) {
     const name = nameIn(child, readers);
-    return name === undefined ? [] : [name === child.name ? child : { ...child, name }];
-  });
+    if (name !== undefined) {
+      found.push(name === child.name ? child : { ...child, name });
+    }
+  }
+  return found;
 }
 
 function matches(
   element: XmlElement,
   scope: Scope,
   name: string,
-  options: XmlReadOptions,
+  options: Reading,
 ): boolean {
   const tag = getTagName(element);
   return tag === name || clarkName(tag, scope, options) === name;
@@ -193,12 +236,34 @@ function localName(name: string): string {
 }
 
 function textOf(element: XmlElement): string {
-  return getChildren(element)
-    .map((node) => (isXmlText(node) ? node["#text"] : ""))
-    .join("");
+  let text = "";
+  for (const node of getChildren(element)) {
+    if (isXmlText(node)) {
+      text += node["#text"];
+    }
+  }
+  return text;
 }
 
-function childElements(element: XmlElement, scope: Scope, options: XmlReadOptions): Child[] {
+function fullName(key: string, scope: Scope, options: Reading): string {
+  const inRoot = scope === options.root ? options.rootNames.get(key) : undefined;
+  if (inRoot !== undefined) {
+    return inRoot;
+  }
+  const start = key.startsWith("@_") ? 2 : 0;
+  const colon = key.indexOf(":");
+  const uri = namespaceOf(scope, colon === -1 ? "" : key.slice(start, colon), options);
+  const names = options.names.get(uri) ?? new Map<string, string>();
+  options.names.set(uri, names);
+  const name = names.get(key) ?? "{" + uri + "}" + key.slice(colon === -1 ? start : colon + 1);
+  names.set(key, name);
+  if (scope === options.root) {
+    options.rootNames.set(key, name);
+  }
+  return name;
+}
+
+function childElements(element: XmlElement, scope: Scope, options: Reading): Child[] {
   const children: Child[] = [];
   for (const node of getChildren(element)) {
     if (!isXmlText(node)) {
@@ -208,7 +273,7 @@ function childElements(element: XmlElement, scope: Scope, options: XmlReadOption
         element: node,
         scope: childScope,
         tag,
-        name: clarkName(tag, childScope, options),
+        name: fullName(tag, childScope, options),
       });
     }
   }
@@ -220,10 +285,10 @@ function attributeValue<T>(
   path: string,
   name: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed: boolean,
 ): T | undefined {
-  const readRaw = (inner: XmlReadOptions): T => {
+  const readRaw = (inner: Reading): T => {
     const value = read(raw, path, inner);
     if (value === undefined) {
       reportEmpty(path, name, inner);
@@ -238,10 +303,11 @@ function attribute<T>(
   name: string,
   path: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const raw = ownValue(getAttributes(element), name);
+  const attributes = element[":@"];
+  const raw = attributes === undefined ? undefined : ownValue(attributes, "@_" + name);
   return raw === undefined
     ? undefined
     : attributeValue(raw, path + "/@" + name, name, read, options, needed);
@@ -260,7 +326,7 @@ function otherAttributes(
   );
 }
 
-function attributeName(name: string, scope: Scope, options: XmlReadOptions): string {
+function attributeName(name: string, scope: Scope, options: Reading): string {
   const colon = name.indexOf(":");
   return colon === -1
     ? name
@@ -272,7 +338,7 @@ function one<T>(
   path: string,
   name: string,
   read: Read<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
   let first: Child | undefined;
@@ -288,7 +354,7 @@ function one<T>(
   }
   const tooMany = (): XmlDataError =>
     new XmlDataError(path, "expected at most one <" + localName(name) + ">, found " + count);
-  if (options.errors === "report") {
+  if (options.recovers && count > 1) {
     return firstReadable(
       children.filter((child) => is(child, name)).map((child) => ({ ...child, name })),
       path,
@@ -301,7 +367,14 @@ function one<T>(
   if (count > 1) {
     throw tooMany();
   }
-  return read(first.element, path + "/" + localName(name), first.scope, options);
+  const { element, scope } = first;
+  const at = path + "/" + localName(name);
+  if (needed) {
+    return neededOne((inner) => read(element, at, scope, inner), at, name, options);
+  }
+  return options.recovers
+    ? kept((inner) => read(element, at, scope, inner), at, name, options)[0]
+    : read(element, at, scope, options);
 }
 
 function many<T>(
@@ -309,16 +382,20 @@ function many<T>(
   path: string,
   name: string,
   read: Read<T>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T[] {
   const values: T[] = [];
   let index = 0;
   for (const child of children) {
     if (is(child, name)) {
       const at = path + "/" + localName(name) + "[" + index++ + "]";
-      values.push(
-        ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
-      );
+      if (options.recovers) {
+        values.push(
+          ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
+        );
+      } else {
+        values.push(read(child.element, at, child.scope, options));
+      }
     }
   }
   return values;
@@ -328,13 +405,22 @@ function choice<T>(
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T[] {
-  return named(children, readers).flatMap((child, index) => {
+  const values: T[] = [];
+  let index = 0;
+  for (const child of named(children, readers)) {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    const at = path + "/" + localName(child.name) + "[" + index + "]";
-    return kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options);
-  });
+    const at = path + "/" + localName(child.name) + "[" + index++ + "]";
+    if (options.recovers) {
+      values.push(
+        ...kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options),
+      );
+    } else {
+      values.push(read(child.element, at, child.scope, options));
+    }
+  }
+  return values;
 }
 
 function distinctName(name: string, names: readonly string[]): string {
@@ -346,14 +432,24 @@ function oneOf<T>(
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const names = Object.keys(readers);
   const found = named(children, readers);
+  const [only] = found;
+  if (only !== undefined && found.length === 1 && options.recovers) {
+    const { element, scope, name } = only;
+    const at = path + "/" + localName(name);
+    const readOnly = (inner: Reading): T =>
+      (readers[name] ?? fail(at, "no reader for " + name))(element, at, scope, inner);
+    return needed
+      ? neededOne(readOnly, at, name, options)
+      : kept(readOnly, at, name, options)[0];
+  }
+  const names = Object.keys(readers);
   const preferred =
     found.length > 1
-      ? found.filter((child) => options.preferElements?.includes(child.name) === true)
+      ? found.filter((child) => options.given.preferElements?.includes(child.name) === true)
       : found;
   const tooMany = (): XmlDataError =>
     new XmlDataError(
@@ -363,7 +459,7 @@ function oneOf<T>(
         ", found " +
         found.length,
     );
-  if (options.errors === "report") {
+  if (options.recovers) {
     return firstReadable(
       [...preferred, ...found.filter((child) => !preferred.includes(child))],
       path,
@@ -481,8 +577,9 @@ function rootOf<T>(
   checkOptions(options);
   const [root] = adapter.parse(xml);
   const scope = scopeOf(root, XML_SCOPE);
-  return matches(root, scope, name, options)
-    ? read(root, "/" + localName(name), scope, options)
+  const reading = readingOf(options, scope);
+  return matches(root, scope, name, reading)
+    ? read(root, "/" + localName(name), scope, reading)
     : fail("/", "expected root <" + name + ">, got <" + getTagName(root) + ">");
 }
 
@@ -492,14 +589,14 @@ function undeclaredPrefix(name: string, scope: Scope): string | undefined {
   return prefix === "" || (ownValue(scope, prefix) ?? "") !== "" ? undefined : prefix;
 }
 
-function elementName(element: XmlElement, scope: Scope, options: XmlReadOptions): string {
+function elementName(element: XmlElement, scope: Scope, options: Reading): string {
   const tag = getTagName(element);
   const colon = tag.indexOf(":");
   const uri = namespaceOf(scope, tag.slice(0, Math.max(colon, 0)), options);
   return uri === "" ? tag : "{" + uri + "}" + tag.slice(colon + 1);
 }
 
-function reportEmpty(path: string, name: string, options: XmlReadOptions): void {
+function reportEmpty(path: string, name: string, options: Reading): void {
   options.onReport?.({ reason: "emptyValue", path, name, message: "no value" });
 }
 
@@ -508,7 +605,7 @@ function reportElements(
   found: readonly Pick<Child, "name" | "scope">[],
   path: string,
   message: string,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
@@ -535,9 +632,17 @@ function reportAttributes(
   path: string,
   scope: Scope,
   declared: readonly string[],
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
-  for (const raw of Object.keys(getAttributes(element))) {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return;
+  }
+  for (const key of Object.keys(attributes)) {
+    if (!key.startsWith("@_")) {
+      continue;
+    }
+    const raw = key.slice(2);
     const prefix = undeclaredPrefix(raw, scope);
     const name = prefix === undefined ? attributeName(raw, scope, options) : raw;
     if (
@@ -568,7 +673,7 @@ function reportUnread(
   elements: readonly string[] | "any",
   attributes: readonly string[] | "any",
   text: boolean,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   if (attributes !== "any") {
     reportAttributes(element, path, scope, attributes, options);
@@ -579,31 +684,43 @@ function reportUnread(
   if (elements === "any") {
     return;
   }
-  const unknown = children
-    .filter((child) => !elements.some((name) => is(child, name)))
-    .map((child) => ({
-      name: elementName(child.element, child.scope, options),
-      scope: child.scope,
-    }));
-  reportElements("unknownElement", unknown, path, "unknown element", options);
+  const unknown: Pick<Child, "name" | "scope">[] = [];
+  for (const child of children) {
+    if (!elements.some((name) => is(child, name))) {
+      unknown.push({
+        name: elementName(child.element, child.scope, options),
+        scope: child.scope,
+      });
+    }
+  }
+  if (unknown.length > 0) {
+    reportElements("unknownElement", unknown, path, "unknown element", options);
+  }
 }
 
 function attempt<T>(
-  read: (options: XmlReadOptions) => T,
-  options: XmlReadOptions,
+  read: (options: Reading) => T,
+  options: Reading,
 ): { readonly value: T } | { readonly error: XmlDataError } {
-  const reports: XmlReadReport[] = [];
+  const { reports } = options;
+  const start = reports.length;
   let value: T;
+  options.depth++;
   try {
-    value = read({ ...options, onReport: (report) => reports.push(report) });
+    value = read(options);
   } catch (error) {
+    reports.length = start;
     if (error instanceof XmlDataError) {
       return { error };
     }
     throw error;
+  } finally {
+    options.depth--;
   }
-  for (const report of reports) {
-    options.onReport?.(report);
+  if (options.depth === 0 && reports.length > 0) {
+    for (const report of reports.splice(0)) {
+      options.given.onReport?.(report);
+    }
   }
   return { value };
 }
@@ -613,7 +730,7 @@ function reportError(
   error: XmlDataError,
   path: string,
   name: string | undefined,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   options.onReport?.({
     reason,
@@ -625,12 +742,12 @@ function reportError(
 }
 
 function kept<T>(
-  read: (options: XmlReadOptions) => T,
+  read: (options: Reading) => T,
   path: string,
   name: string | undefined,
-  options: XmlReadOptions,
+  options: Reading,
 ): readonly T[] {
-  if (options.errors !== "report") {
+  if (!options.recovers) {
     return [read(options)];
   }
   const result = attempt(read, options);
@@ -641,13 +758,30 @@ function kept<T>(
   return [];
 }
 
+function neededOne<T>(
+  read: (options: Reading) => T,
+  path: string,
+  name: string,
+  options: Reading,
+): T {
+  if (!options.recovers) {
+    return read(options);
+  }
+  const result = attempt(read, options);
+  if ("value" in result) {
+    return result.value;
+  }
+  reportError("invalid", result.error, path, name, options);
+  throw result.error;
+}
+
 function firstReadable<T>(
   found: readonly Child[],
   path: string,
-  read: (child: Child, path: string, options: XmlReadOptions) => T,
+  read: (child: Child, path: string, options: Reading) => T,
   tooMany: (() => XmlDataError) | undefined,
   needed: boolean,
-  options: XmlReadOptions,
+  options: Reading,
 ): T | undefined {
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
@@ -1138,7 +1272,7 @@ function readAll(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.All {
   const v4 = otherAttributes(element, scope, ["id", "minOccurs", "maxOccurs"]);
   const keptScope = keeping(v4, scope);
@@ -1200,7 +1334,7 @@ function readAlternative(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Alternative {
   const v5 = otherAttributes(element, scope, ["id", "test", "type", "xpathDefaultNamespace"]);
   const keptScope = keeping(v5, scope);
@@ -1267,7 +1401,7 @@ function readAnnotation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Annotation {
   const v2 = otherAttributes(element, scope, ["id"]);
   const keptScope = keeping(v2, scope);
@@ -1311,7 +1445,7 @@ function readAny(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Any {
   const v8 = otherAttributes(element, scope, ["id", "namespace", "notNamespace", "notQName", "processContents", "minOccurs", "maxOccurs"]);
   const keptScope = keeping(v8, scope);
@@ -1378,7 +1512,7 @@ function readAnyAttribute(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.AnyAttribute {
   const v6 = otherAttributes(element, scope, ["id", "namespace", "notNamespace", "notQName", "processContents"]);
   const keptScope = keeping(v6, scope);
@@ -1435,7 +1569,7 @@ function readAppinfo(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Appinfo {
   const v2 = otherAttributes(element, scope, ["source"]);
   const children = childElements(element, scope, options);
@@ -1471,7 +1605,7 @@ function readAssert(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Assert {
   const v4 = otherAttributes(element, scope, ["id", "test", "xpathDefaultNamespace"]);
   const keptScope = keeping(v4, scope);
@@ -1516,7 +1650,7 @@ function readAssertion(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Assertion {
   const v4 = otherAttributes(element, scope, ["id", "test", "xpathDefaultNamespace"]);
   const keptScope = keeping(v4, scope);
@@ -1561,7 +1695,7 @@ function readAttribute(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Attribute {
   const v11 = otherAttributes(element, scope, ["id", "name", "ref", "type", "use", "default", "fixed", "form", "targetNamespace", "inheritable"]);
   const keptScope = keeping(v11, scope);
@@ -1648,7 +1782,7 @@ function readAttributeGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.AttributeGroup {
   const v4 = otherAttributes(element, scope, ["id", "name", "ref"]);
   const keptScope = keeping(v4, scope);
@@ -1714,7 +1848,7 @@ function readChoice(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Choice {
   const v4 = otherAttributes(element, scope, ["id", "minOccurs", "maxOccurs"]);
   const keptScope = keeping(v4, scope);
@@ -1782,7 +1916,7 @@ function readComplexContent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.ComplexContent {
   const v3 = otherAttributes(element, scope, ["id", "mixed"]);
   const keptScope = keeping(v3, scope);
@@ -1837,7 +1971,7 @@ function readComplexContentExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.ComplexContentExtension {
   const v3 = otherAttributes(element, scope, ["id", "base"]);
   const keptScope = keeping(v3, scope);
@@ -1929,7 +2063,7 @@ function readComplexContentRestriction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.ComplexContentRestriction {
   const v3 = otherAttributes(element, scope, ["id", "base"]);
   const keptScope = keeping(v3, scope);
@@ -2021,7 +2155,7 @@ function readComplexType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.ComplexType {
   const v8 = otherAttributes(element, scope, ["id", "name", "mixed", "abstract", "final", "block", "defaultAttributesApply"]);
   const keptScope = keeping(v8, scope);
@@ -2155,7 +2289,7 @@ function readDefaultOpenContent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.DefaultOpenContent {
   const v4 = otherAttributes(element, scope, ["id", "appliesToEmpty", "mode"]);
   const keptScope = keeping(v4, scope);
@@ -2205,7 +2339,7 @@ function readDocumentation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Documentation {
   const v3 = otherAttributes(element, scope, ["source", "xml:lang"]);
   const children = childElements(element, scope, options);
@@ -2246,7 +2380,7 @@ function readElement(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Element {
   const v16 = otherAttributes(element, scope, ["id", "name", "ref", "type", "substitutionGroup", "minOccurs", "maxOccurs", "default", "fixed", "nillable", "abstract", "final", "block", "form", "targetNamespace"]);
   const keptScope = keeping(v16, scope);
@@ -2392,7 +2526,7 @@ function readEnumeration(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Enumeration {
   const v3 = otherAttributes(element, scope, ["id", "value"]);
   const keptScope = keeping(v3, scope);
@@ -2432,7 +2566,7 @@ function readExplicitTimezone(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.ExplicitTimezone {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -2477,7 +2611,7 @@ function readField(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Field {
   const v4 = otherAttributes(element, scope, ["id", "xpath", "xpathDefaultNamespace"]);
   const keptScope = keeping(v4, scope);
@@ -2522,7 +2656,7 @@ function readFractionDigits(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.FractionDigits {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -2567,7 +2701,7 @@ function readGroup(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Group {
   const v6 = otherAttributes(element, scope, ["id", "name", "ref", "minOccurs", "maxOccurs"]);
   const keptScope = keeping(v6, scope);
@@ -2642,7 +2776,7 @@ function readImport(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Import {
   const v4 = otherAttributes(element, scope, ["id", "namespace", "schemaLocation"]);
   const keptScope = keeping(v4, scope);
@@ -2689,7 +2823,7 @@ function readInclude(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Include {
   const v3 = otherAttributes(element, scope, ["id", "schemaLocation"]);
   const keptScope = keeping(v3, scope);
@@ -2729,7 +2863,7 @@ function readKey(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Key {
   const v4 = otherAttributes(element, scope, ["id", "name", "ref"]);
   const keptScope = keeping(v4, scope);
@@ -2788,7 +2922,7 @@ function readKeyref(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Keyref {
   const v5 = otherAttributes(element, scope, ["id", "name", "ref", "refer"]);
   const keptScope = keeping(v5, scope);
@@ -2852,7 +2986,7 @@ function readLength(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Length {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -2897,7 +3031,7 @@ function readList(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.List {
   const v3 = otherAttributes(element, scope, ["id", "itemType"]);
   const keptScope = keeping(v3, scope);
@@ -2944,7 +3078,7 @@ function readMaxExclusive(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.MaxExclusive {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -2989,7 +3123,7 @@ function readMaxInclusive(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.MaxInclusive {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -3034,7 +3168,7 @@ function readMaxLength(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.MaxLength {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -3079,7 +3213,7 @@ function readMinExclusive(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.MinExclusive {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -3124,7 +3258,7 @@ function readMinInclusive(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.MinInclusive {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -3169,7 +3303,7 @@ function readMinLength(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.MinLength {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -3214,7 +3348,7 @@ function readNotation(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Notation {
   const v5 = otherAttributes(element, scope, ["id", "name", "public", "system"]);
   const keptScope = keeping(v5, scope);
@@ -3264,7 +3398,7 @@ function readOpenContent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.OpenContent {
   const v3 = otherAttributes(element, scope, ["id", "mode"]);
   const keptScope = keeping(v3, scope);
@@ -3311,7 +3445,7 @@ function readOverride(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Override {
   const v3 = otherAttributes(element, scope, ["id", "schemaLocation"]);
   const keptScope = keeping(v3, scope);
@@ -3376,7 +3510,7 @@ function readPattern(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Pattern {
   const v3 = otherAttributes(element, scope, ["id", "value"]);
   const keptScope = keeping(v3, scope);
@@ -3416,7 +3550,7 @@ function readRedefine(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Redefine {
   const v3 = otherAttributes(element, scope, ["id", "schemaLocation"]);
   const keptScope = keeping(v3, scope);
@@ -3472,7 +3606,7 @@ function readSchema(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Schema {
   const v11 = otherAttributes(element, scope, ["id", "targetNamespace", "version", "finalDefault", "blockDefault", "attributeFormDefault", "elementFormDefault", "xpathDefaultNamespace", "defaultAttributes", "xml:lang"]);
   const keptScope = keeping(v11, scope);
@@ -3594,7 +3728,7 @@ function readSelector(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Selector {
   const v4 = otherAttributes(element, scope, ["id", "xpath", "xpathDefaultNamespace"]);
   const keptScope = keeping(v4, scope);
@@ -3639,7 +3773,7 @@ function readSequence(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Sequence {
   const v4 = otherAttributes(element, scope, ["id", "minOccurs", "maxOccurs"]);
   const keptScope = keeping(v4, scope);
@@ -3707,7 +3841,7 @@ function readSimpleContent(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.SimpleContent {
   const v2 = otherAttributes(element, scope, ["id"]);
   const keptScope = keeping(v2, scope);
@@ -3757,7 +3891,7 @@ function readSimpleContentExtension(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.SimpleContentExtension {
   const v3 = otherAttributes(element, scope, ["id", "base"]);
   const keptScope = keeping(v3, scope);
@@ -3823,7 +3957,7 @@ function readSimpleContentRestriction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.SimpleContentRestriction {
   const v3 = otherAttributes(element, scope, ["id", "base"]);
   const keptScope = keeping(v3, scope);
@@ -3944,7 +4078,7 @@ function readSimpleType(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.SimpleType {
   const v4 = otherAttributes(element, scope, ["id", "name", "final"]);
   const keptScope = keeping(v4, scope);
@@ -4007,7 +4141,7 @@ function readSimpleTypeRestriction(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.SimpleTypeRestriction {
   const v3 = otherAttributes(element, scope, ["id", "base"]);
   const keptScope = keeping(v3, scope);
@@ -4104,7 +4238,7 @@ function readTotalDigits(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.TotalDigits {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);
@@ -4149,7 +4283,7 @@ function readUnion(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Union {
   const v3 = otherAttributes(element, scope, ["id", "memberTypes"]);
   const keptScope = keeping(v3, scope);
@@ -4198,7 +4332,7 @@ function readUnique(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.Unique {
   const v4 = otherAttributes(element, scope, ["id", "name", "ref"]);
   const keptScope = keeping(v4, scope);
@@ -4257,7 +4391,7 @@ function readWhiteSpace(
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): $model.WhiteSpace {
   const v4 = otherAttributes(element, scope, ["id", "value", "fixed"]);
   const keptScope = keeping(v4, scope);

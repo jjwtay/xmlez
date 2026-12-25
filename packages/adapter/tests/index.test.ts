@@ -67,6 +67,29 @@ describe("accessors", () => {
     expect(getAttributes(createElement("a"))).toEqual({});
   });
 
+  it("keeps an attribute named __proto__, also in a copy", () => {
+    const attributes = getAttributes(createElement("a", JSON.parse('{"__proto__":"1","b":"2"}')));
+    expect(Object.entries(attributes)).toEqual([
+      ["__proto__", "1"],
+      ["b", "2"],
+    ]);
+    expect(Object.getPrototypeOf(attributes)).toBe(Object.prototype);
+    expect(Object.entries(getAttributes(createElement("a", attributes)))).toEqual([
+      ["__proto__", "1"],
+      ["b", "2"],
+    ]);
+  });
+
+  it("does not take a name or attributes from what an object inherits", () => {
+    const attributes: XmlAttributes = Object.assign(Object.create({ "@_c": "3" }), { "@_b": "2" });
+    const inheriting: XmlElement = Object.assign(Object.create({ z: [] }), {
+      ":@": attributes,
+      a: [],
+    });
+    expect(getTagName(inheriting)).toBe("a");
+    expect(getAttributes(inheriting)).toEqual({ b: "2" });
+  });
+
   it("tells text from elements", () => {
     expect(isXmlText(createText(""))).toBe(true);
     expect(isXmlText(element)).toBe(false);
@@ -156,7 +179,7 @@ describe("XmlReadOptions", () => {
       readonly inexactIntegers?: "error" | "round";
       readonly preferElements?: readonly string[];
       readonly onReport?: (report: XmlReadReport) => void;
-      readonly errors?: "throw" | "report";
+      readonly errors?: "throw" | "report" | "ignore";
       readonly unknownMembers?: "error" | "leaveOut";
     }>();
     expectTypeOf<{}>().toExtend<XmlReadOptions>();

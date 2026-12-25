@@ -19,7 +19,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
   {
     // The name in a report: as types have it, or as written when its prefix has no namespace.
     name: "elementName",
-    code: `function elementName(element: XmlElement, scope: Scope, options: XmlReadOptions): string {
+    code: `function elementName(element: XmlElement, scope: Scope, options: Reading): string {
   const tag = getTagName(element);
   const colon = tag.indexOf(":");
   const uri = namespaceOf(scope, tag.slice(0, Math.max(colon, 0)), options);
@@ -28,7 +28,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
   },
   {
     name: "reportEmpty",
-    code: `function reportEmpty(path: string, name: string, options: XmlReadOptions): void {
+    code: `function reportEmpty(path: string, name: string, options: Reading): void {
   options.onReport?.({ reason: "emptyValue", path, name, message: "no value" });
 }`,
   },
@@ -39,7 +39,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
   found: readonly Pick<Child, "name" | "scope">[],
   path: string,
   message: string,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
@@ -69,9 +69,17 @@ export const REPORT_HELPERS: readonly Helper[] = [
   path: string,
   scope: Scope,
   declared: readonly string[],
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
-  for (const raw of Object.keys(getAttributes(element))) {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return;
+  }
+  for (const key of Object.keys(attributes)) {
+    if (!key.startsWith("@_")) {
+      continue;
+    }
+    const raw = key.slice(2);
     const prefix = undeclaredPrefix(raw, scope);
     const name = prefix === undefined ? attributeName(raw, scope, options) : raw;
     if (
@@ -101,7 +109,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   const name = "{http://www.w3.org/2001/XMLSchema-instance}type";
   for (const raw of Object.keys(getAttributes(element))) {
@@ -126,7 +134,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
   elements: readonly string[] | "any",
   attributes: readonly string[] | "any",
   text: boolean,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   if (attributes !== "any") {
     reportAttributes(element, path, scope, attributes, options);
@@ -137,13 +145,18 @@ export const REPORT_HELPERS: readonly Helper[] = [
   if (elements === "any") {
     return;
   }
-  const unknown = children
-    .filter((child) => !elements.some((name) => is(child, name)))
-    .map((child) => ({
-      name: elementName(child.element, child.scope, options),
-      scope: child.scope,
-    }));
-  reportElements("unknownElement", unknown, path, "unknown element", options);
+  const unknown: Pick<Child, "name" | "scope">[] = [];
+  for (const child of children) {
+    if (!elements.some((name) => is(child, name))) {
+      unknown.push({
+        name: elementName(child.element, child.scope, options),
+        scope: child.scope,
+      });
+    }
+  }
+  if (unknown.length > 0) {
+    reportElements("unknownElement", unknown, path, "unknown element", options);
+  }
 }`,
   },
   {
@@ -151,7 +164,7 @@ export const REPORT_HELPERS: readonly Helper[] = [
     name: "listElement",
     code: `function listElement<T>(
   item: string,
-  read: (children: readonly Child[], path: string, options: XmlReadOptions) => T,
+  read: (children: readonly Child[], path: string, options: Reading) => T,
 ): Read<T> {
   return (element, path, scope, options) => {
     const children = childElements(element, scope, options);

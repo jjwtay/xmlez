@@ -114,16 +114,16 @@ parseKml(xml, adapter, {
 });
 ```
 
-| Option             | Values                              | Meaning                                                                                                                                                                                                                                                                           |
-| ------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `namespaceAliases` | an object (default `{}`)            | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).                                                                                                     |
-| `booleans`         | `"exact"` (default), `"ignoreCase"` | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors.                                                                                            |
-| `emptyScalars`     | `"error"` (default), `"absent"`     | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                                                                                                                        |
-| `inexactIntegers`  | `"error"` (default), `"round"`      | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).                                                                                                      |
-| `preferElements`   | a list of names (default `[]`)      | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                                                                                                                 |
-| `onReport`         | a function (default none)           | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                                                                                                                |
-| `errors`           | `"throw"` (default), `"report"`     | What happens to content that does not match the types. `"throw"` rejects the document; `"report"` leaves the content out and tells `onReport`. See [Documents with errors](#documents-with-errors).                                                                               |
-| `unknownMembers`   | `"error"` (default), `"leaveOut"`   | What happens to an element whose required property with `@xmlOpenGroup` is missing because the document has a member that the types do not know. `"leaveOut"` leaves the element out, and it is lost when the document is written again. See [Unknown members](#unknown-members). |
+| Option             | Values                                      | Meaning                                                                                                                                                                                                                                                                           |
+| ------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `namespaceAliases` | an object (default `{}`)                    | Namespaces read as another one: a name in a namespace that is a key is read as the same name in the namespace that is its value. See [Namespace aliases](#namespace-aliases).                                                                                                     |
+| `booleans`         | `"exact"` (default), `"ignoreCase"`         | `"exact"` reads `true`, `false`, `1` and `0`. `"ignoreCase"` also reads other capitalisations of `true` and `false`, such as `True` and `TRUE`. Other words (`yes`, `on`) stay errors.                                                                                            |
+| `emptyScalars`     | `"error"` (default), `"absent"`             | What an empty number, boolean or enumeration is read as. `"error"` throws; `"absent"` reads it as if it were not there. See [Empty values](#empty-values).                                                                                                                        |
+| `inexactIntegers`  | `"error"` (default), `"round"`              | What an integer that a `number` would change is read as, where the type says `@xmlInteger`. `"error"` throws; `"round"` reads the nearest number. See [Integers](#integers).                                                                                                      |
+| `preferElements`   | a list of names (default `[]`)              | The elements to keep when there is more than one element of a union where at most one is expected. See [Preferred elements](#preferred-elements).                                                                                                                                 |
+| `onReport`         | a function (default none)                   | Called for what the document has and the result does not. See [Reports](#reports).                                                                                                                                                                                                |
+| `errors`           | `"throw"` (default), `"report"`, `"ignore"` | What happens to content that does not match the types. `"throw"` rejects the document; `"report"` leaves the content out and tells `onReport`; `"ignore"` leaves it out without a report. See [Documents with errors](#documents-with-errors).                                    |
+| `unknownMembers`   | `"error"` (default), `"leaveOut"`           | What happens to an element whose required property with `@xmlOpenGroup` is missing because the document has a member that the types do not know. `"leaveOut"` leaves the element out, and it is lost when the document is written again. See [Unknown members](#unknown-members). |
 
 The options apply to the whole document. A library built on generated parsers
 can choose its own defaults and let its users override them.
@@ -329,6 +329,14 @@ that there would be without the option. Its own path can be further inside:
 `/order/item[0]/sku` for the `item` above. What is left out with an object has no
 report of its own.
 
+When you do not need the reports, use `errors: "ignore"`. It reads the same as
+`"report"`, takes less time, needs no `onReport`, and does not call one that is
+given:
+
+```ts
+parseOrder(xml, adapter, { errors: "ignore" });
+```
+
 The option needs `onReport`, so that nothing is lost unnoticed: without it, the
 parse function throws a `TypeError`. The reports from inside an element come when
 that element is kept, so most of them come late.
@@ -385,8 +393,9 @@ It is still an error when:
 
 The option changes nothing for a property without the tag, or in a type with
 `@xmlAny`, which keeps the unknown element. With
-[`errors: "report"`](#documents-with-errors) it changes nothing either: the
-element is left out as any other that cannot be read, with the reason `invalid`.
+[`errors: "report"` or `"ignore"`](#documents-with-errors) it changes nothing
+either: the element is left out as any other that cannot be read, with the reason
+`invalid`.
 
 ## Write options
 
