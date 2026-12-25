@@ -173,6 +173,36 @@ describe("a nil element that loses its xsi:type", () => {
   });
 });
 
+describe("a property of a nil type alone, which is read without xsi:nil too", () => {
+  const SUBTYPE = `${KINDS}export interface KS extends KN {\n  /** @xmlAttribute */\n  w?: string;\n}\n`;
+  const TYPED_NIL = KINDS.replace("nil: true;", 'nil: true;\n  /** @xmlType */\n  xsiType: "Q";');
+
+  it.each([
+    ["required", "e: KN;", KINDS],
+    ["optional", "e?: KN;", KINDS],
+    ["in an array", "e: KN[];", KINDS],
+    ["in an @xmlList", "/** @xmlList */\n  list: KN[];", KINDS],
+    ["or null", "e: KN | null;", KINDS],
+    ["a subtype", "e: KS;", SUBTYPE],
+    ["with an @xmlType", "e: KN;", TYPED_NIL],
+  ])("gives a report only when the element is nil: %s", async (_, property, types) => {
+    const read = await readerOf(rootOf(property, types));
+    const inside = (element: string): string =>
+      property.includes("@xmlList") ? `<list>${element.replace("<e", "<item")}</list>` : element;
+    for (const nil of ["", ' xsi:nil="false"']) {
+      expect(read(inside(`<e xsi:type="D"${nil}/>`)).reports).toEqual([]);
+    }
+    expect(read(inside('<e xsi:type="D" xsi:nil="true"/>')).reports).toEqual([
+      expect.objectContaining({ reason: "unknownAttribute", name: TYPE }),
+    ]);
+  });
+
+  it("looks for xsi:nil once in a nil type that only unions read", async () => {
+    const { code } = await moduleOf(rootOf("e: KV | KN;", KINDS));
+    expect(code.split("isNil(element, scope, options)")).toHaveLength(2);
+  });
+});
+
 describe("a nil type that has the xsi:type", () => {
   const D = '<e xsi:type="D" xsi:nil="true"/>';
   const E = '<e xsi:type="E" xsi:nil="true"/>';

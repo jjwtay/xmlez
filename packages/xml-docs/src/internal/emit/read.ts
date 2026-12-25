@@ -101,6 +101,21 @@ function requiredField(
 /** What a nil type says with its property for `@xmlNil`, and its writer writes by itself. */
 const XSI_NIL = readName(XSI_NAMESPACE, "nil");
 
+/** Whether something reads the type without a look at `xsi:nil`: a root, or a property of this type alone. */
+function readAsIs({ name }: TypeModel, { roots, types }: EmitContext): boolean {
+  return (
+    roots.has(name) ||
+    [...types.values()].some(({ fields }) =>
+      fields.some(
+        (field) =>
+          (field.kind === "element" || field.kind === "list") &&
+          field.type.kind === "object" &&
+          field.type.name === name,
+      ),
+    )
+  );
+}
+
 /**
  * Tells of the `xsi:type` of a nil element, unless the object has it: as an
  * attribute, or as the type that `@xmlType` names.
@@ -115,8 +130,7 @@ function reportNilType(type: TypeModel, context: EmitContext): readonly string[]
   }
   const named = type.fields.find((field) => field.kind === "typeName");
   const conditions = [
-    // Only a root is read without a look at its xsi:nil.
-    ...(context.roots.has(type.name) ? ["isNil(element, scope, options)"] : []),
+    ...(readAsIs(type, context) ? ["isNil(element, scope, options)"] : []),
     ...(named === undefined
       ? []
       : [
