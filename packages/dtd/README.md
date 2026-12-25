@@ -79,7 +79,9 @@ the schema is:
 ```
 
 The same DTD and options always give the same bytes, so you can commit the
-schema and check it with `--check`.
+schema and check it with `--check`. Keep copies of the DTD and of
+[all files it refers to](#files-that-a-dtd-refers-to) for that: the output
+changes when one of them does.
 
 ## CLI
 
@@ -103,6 +105,20 @@ dtd-to-xsd [options] <dtd>
 
 The DTD can be a file or an http(s) URL. Exit codes: 0 success, 1 unreadable
 DTD, warnings with `--strict` or out-of-date output, 2 usage error.
+
+### Files that a DTD refers to
+
+A DTD can refer to other files with parameter entities:
+
+```xml
+<!ENTITY % shared SYSTEM "https://example.com/shared.mod">
+%shared;
+```
+
+`dtd-to-xsd` reads them too, and downloads those at an http(s) URL. A relative
+location is relative to the file or URL that names it. Files that are declared
+but not used are not read. With the function `dtdToXsd`, your `load` gets each
+location, and decides what to read.
 
 ## API
 
