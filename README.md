@@ -20,6 +20,22 @@ builders, XML Schema and JSON Schema all come from them. See
 [Why xmlez](docs/guide/comparison.md) for how that compares with using an XML
 parser alone, a validator such as Zod, decorators, or other XSD tools.
 
+## Used by
+
+These libraries are built with xmlez: their types come from the published schemas
+with `xsd-codegen`, and their parsers from those types with `xml-docs`.
+
+| Library                                      | What it is for                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [kml-ts](https://jjwtay.github.io/kml-ts/)   | KML 2.2 and 2.3 for Google Earth and other maps, with Google's `gx` extensions, KMZ and GeoJSON |
+| [gpx-ts](https://jjwtay.github.io/gpx-ts/)   | GPX 1.0 and 1.1 tracks, routes and waypoints, with GeoJSON                                      |
+| [gml-ts](https://jjwtay.github.io/gml-ts/)   | GML 2, 3.1 and 3.2 features of any application schema, with GeoJSON                             |
+| [aixm-ts](https://jjwtay.github.io/aixm-ts/) | Aeronautical data in AIXM 5.1.1 and 5.2, and conversion to GeoJSON                              |
+| [wms-ts](https://jjwtay.github.io/wms-ts/)   | WMS 1.3.0 capabilities, request URLs and feature info                                           |
+
+They have the same author as xmlez. Each change to the packages of xmlez is
+checked against all five before it is released.
+
 ## Getting started
 
 ```sh

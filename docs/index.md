@@ -142,4 +142,16 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 | [`@xmlez/adapter-domparser`](/packages/adapter-domparser)             | An adapter backed by the DOM's `DOMParser`, with no other dependencies                    |
 | [`@xmlez/adapter-sax`](/packages/adapter-sax)                         | An adapter backed by sax: the fastest, for Node.js 22 and browsers                        |
 
+## Built with xmlez
+
+<p class="lead">Libraries for published formats, generated from their schemas and used from npm.</p>
+
+| Library                                      | What it is for                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [kml-ts](https://jjwtay.github.io/kml-ts/)   | KML 2.2 and 2.3 for Google Earth and other maps, with Google's `gx` extensions, KMZ and GeoJSON |
+| [gpx-ts](https://jjwtay.github.io/gpx-ts/)   | GPX 1.0 and 1.1 tracks, routes and waypoints, with GeoJSON                                      |
+| [gml-ts](https://jjwtay.github.io/gml-ts/)   | GML 2, 3.1 and 3.2 features of any application schema, with GeoJSON                             |
+| [aixm-ts](https://jjwtay.github.io/aixm-ts/) | Aeronautical data in AIXM 5.1.1 and 5.2, and conversion to GeoJSON                              |
+| [wms-ts](https://jjwtay.github.io/wms-ts/)   | WMS 1.3.0 capabilities, request URLs and feature info                                           |
+
 </div>
