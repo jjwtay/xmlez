@@ -21,6 +21,9 @@
     },
     {
       "path": "packages/xsd-codegen/tsconfig.build.json"
+    },
+    {
+      "path": "packages/dtd/tsconfig.build.json"
     }
   ]
 }

@@ -9,6 +9,7 @@ TypeScript monorepo (npm workspaces) of XML tooling.
 | [`@xmlez/xml-docs`](packages/xml-docs)                               | Generate typed XML parsers and builders from JSDoc-annotated TypeScript types                                                   |
 | [`@xmlez/xsd`](packages/xsd)                                         | XML Schema 1.0 and 1.1 documents as typed objects, and schemas written from annotated TypeScript (`@xsd*` and JSON Schema tags) |
 | [`@xmlez/xsd-codegen`](packages/xsd-codegen)                         | Generate TypeScript interfaces, types or classes, annotated for xml-docs and JSON Schema, from XML Schema                       |
+| [`@xmlez/dtd`](packages/dtd)                                         | Convert a DTD to XML Schema, for formats that have no schema of their own                                                       |
 | [`@xmlez/adapter`](packages/adapter)                                 | The `XmlAdapter` interface and XML tree shared by all packages                                                                  |
 | [`@xmlez/adapter-fast-xml-parser`](packages/adapter-fast-xml-parser) | Adapter backed by fast-xml-parser                                                                                               |
 | [`@xmlez/adapter-domparser`](packages/adapter-domparser)             | Adapter backed by `DOMParser`                                                                                                   |

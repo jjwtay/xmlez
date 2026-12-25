@@ -33,6 +33,8 @@ export interface Book {
 - **[xsd-codegen](/packages/xsd-codegen)** writes those annotated types for
   you from an XML Schema. Run xml-docs on its output to get a parser for
   documents that follow the schema.
+- **[dtd](/packages/dtd)** converts a DTD to an XML Schema, for older formats
+  that have nothing else. Run xsd-codegen on its output.
 - **[xsd](/packages/xsd)** reads and writes XML Schema documents as typed
   objects, loads whole schema sets, and writes schemas back from annotated
   TypeScript.

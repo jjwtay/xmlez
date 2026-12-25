@@ -231,6 +231,7 @@ describe("API_PACKAGES", () => {
       "@xmlez/xml-docs",
       "@xmlez/xsd",
       "@xmlez/xsd-codegen",
+      "@xmlez/dtd",
       "@xmlez/adapter",
       "@xmlez/adapter-fast-xml-parser",
       "@xmlez/adapter-domparser",

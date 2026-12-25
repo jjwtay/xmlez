@@ -1,0 +1,56 @@
+{
+  "name": "@xmlez/dtd",
+  "version": "0.17.0",
+  "description": "Convert a DTD to XML Schema, for generating TypeScript types and parsers from it.",
+  "keywords": [
+    "converter",
+    "dtd",
+    "xml",
+    "xml-schema",
+    "xsd"
+  ],
+  "homepage": "https://jjwtay.github.io/xmlez/packages/dtd",
+  "bugs": "https://github.com/jjwtay/xmlez/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jjwtay/xmlez.git",
+    "directory": "packages/dtd"
+  },
+  "bin": {
+    "dtd-to-xsd": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@xmlez/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/source-condition.ts strip",
+    "postpack": "node ../../scripts/source-condition.ts restore"
+  },
+  "devDependencies": {
+    "@xmlez/adapter": "0.17.0",
+    "@xmlez/adapter-fast-xml-parser": "0.17.0",
+    "@xmlez/adapter-sax": "0.17.0",
+    "@xmlez/xml-docs": "0.17.0",
+    "@xmlez/xsd-codegen": "0.17.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
