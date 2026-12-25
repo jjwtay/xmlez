@@ -1,5 +1,23 @@
 # @xmlez/adapter
 
+## 0.16.0
+
+### Minor Changes
+
+- 9242615: The new function `splitXml` cuts a large document into small ones that are
+  complete, while it is read from a stream, or from chunks of text or bytes. So
+  every adapter and every generated parser can read a document that is too large
+  for the memory as a whole. A function says for each element whether it is a
+  container, a part or something to repeat. `maxDocumentSize` limits what a source
+  that is not trusted can make it hold. Nothing that exists changes.
+- b6befa9: A parser can leave out an extension that its types do not know. With the new
+  option `openGroups` (`--open-groups`), `xsd-codegen` writes the new tag
+  `@xmlOpenGroup` on required references to abstract elements. For those, the new
+  read option `unknownMembers: "leaveOut"` leaves out the element around a member
+  of a foreign namespace and tells `onReport` of the member, where the parser would
+  reject the document. What is left out is lost when the document is written again.
+  Without the option, and for types without the tag, nothing changes.
+
 ## 0.15.0
 
 No changes in this release.

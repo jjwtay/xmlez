@@ -1,5 +1,15 @@
 # @xmlez/xsd
 
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies [9cd2cb0]
+- Updated dependencies [9242615]
+- Updated dependencies [b6befa9]
+  - @xmlez/xml-docs@0.16.0
+  - @xmlez/adapter@0.16.0
+
 ## 0.15.0
 
 ### Minor Changes
