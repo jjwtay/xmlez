@@ -1,6 +1,6 @@
 {
   "name": "@xmlez/dtd",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Convert a DTD to XML Schema, for generating TypeScript types and parsers from it.",
   "keywords": [
     "converter",
@@ -44,11 +44,11 @@
     "postpack": "node ../../scripts/source-condition.ts restore"
   },
   "devDependencies": {
-    "@xmlez/adapter": "0.18.0",
-    "@xmlez/adapter-fast-xml-parser": "0.18.0",
-    "@xmlez/adapter-sax": "0.18.0",
-    "@xmlez/xml-docs": "0.18.0",
-    "@xmlez/xsd-codegen": "0.18.0"
+    "@xmlez/adapter": "0.19.0",
+    "@xmlez/adapter-fast-xml-parser": "0.19.0",
+    "@xmlez/adapter-sax": "0.19.0",
+    "@xmlez/xml-docs": "0.19.0",
+    "@xmlez/xsd-codegen": "0.19.0"
   },
   "engines": {
     "node": ">=20"

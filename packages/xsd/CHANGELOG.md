@@ -1,5 +1,18 @@
 # @xmlez/xsd
 
+## 0.19.0
+
+### Minor Changes
+
+- 88b0342: `@xmlez/xsd-codegen` has the option `numbers: "exact"` (`--numbers exact`), which keeps every digit of a number: `long`, `integer` and the like become `bigint`, unless their facets leave only integers that `number` has, and `decimal` becomes a `string` with `@xmlDecimal`. The default, `"native"`, writes the same as before.
+
+  `generateXsd` in `@xmlez/xsd` keeps the digits of an integer in `@default` and `@const` that `number` cannot hold. It was rounded before.
+
+### Patch Changes
+
+- @xmlez/adapter@0.19.0
+  - @xmlez/xml-docs@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes
