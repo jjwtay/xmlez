@@ -229,6 +229,65 @@ parseOrder(xml, lenient); // reads <item id="a"><name>Pen</name></item>
 
 It is for reading only: a build function writes the elements of the types.
 
+## Large documents
+
+An adapter takes a document as one string and returns the whole tree. For a
+document that is too large for that, `splitXml` cuts it into small ones while it
+is read. Each of them is complete, so every adapter and every generated parser
+can read it:
+
+```ts
+import { splitXml } from "@xmlez/adapter";
+
+const response = await fetch("https://example.com/collection.xml");
+const documents = splitXml(response.body ?? [], {
+  roleOf: ({ name }, parents) =>
+    parents.length === 0 ? "enter" : name === "{urn:c}member" ? "part" : "keep",
+});
+for await (const { xml } of documents) {
+  const { member } = parseCollection(xml, adapter);
+}
+```
+
+It reads a `ReadableStream`, or strings or bytes in any iterable, such as
+`createReadStream(path)` of Node.js. `roleOf` says what each element is, by its
+name with its namespace, whatever prefix the document has:
+
+| Role      | Meaning                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"enter"` | A container: its children are looked at, and it can go on in the next document.                                                                              |
+| `"part"`  | Stays whole, and comes once. A document can end after it.                                                                                                    |
+| `"keep"`  | Stays whole, and belongs to its container, such as a title. Before the first part or container beside it, it is **repeated in every document** that goes on. |
+
+- **Keep small things only.** What is repeated is read again for each document.
+  Many or large elements, such as shared styles, are better parts.
+- **`batchSize`** (default 65,536) is how many characters of new content a
+  document has before the next one begins. A shorter source gives one document.
+  A document never ends between the start tag of a container and the first part
+  or container in it.
+- **`maxDocumentSize`** is the most characters that one document can have, with
+  what is repeated in it. There is no limit by default. Set one for sources that
+  you do not trust: a single part or comment can be as long as the source.
+- **`continued`** says which containers go on from the document before, from the
+  root. Without it, one list that was cut looks like two lists. `kept` is how
+  many elements at the start of the container are repeated.
+- **Indexes:** `before` in `continued` has, for each name, how many elements came
+  before and are not in the document. Add it to an index in the document to get
+  the one in the source, such as for the path of a report. Where a path counts
+  several names together, such as the members of a substitution group, add up
+  their numbers.
+- **Places:** `line` and `column` are where the new content begins in the source,
+  and `bodyIndex` where it begins in `xml`.
+- **Errors:** a source that is cut off, or has a wrong end tag between the
+  containers, throws an `XmlParseError`, after the documents before it. What is
+  wrong inside of a part is found by the adapter.
+- **Encodings:** bytes are decoded by the byte order mark or the XML declaration,
+  and otherwise as UTF-8. Bytes that are not valid become U+FFFD, as in the
+  `text()` of a `Response`.
+- The read option `namespaceAliases` does not apply to the names here: compare
+  with each namespace that a document can have.
+- Links between elements in different documents cannot be followed.
+
 ## Writing an adapter
 
 `conformanceCases` describes the required behavior as data. Run it in your
