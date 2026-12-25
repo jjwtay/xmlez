@@ -95,6 +95,28 @@ export const REPORT_HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // For a nil element: its xsi:type is not read, and `reportAttributes` leaves it out.
+    name: "reportXsiType",
+    code: `function reportXsiType(
+  element: XmlElement,
+  path: string,
+  scope: Scope,
+  options: XmlReadOptions,
+): void {
+  const name = "{http://www.w3.org/2001/XMLSchema-instance}type";
+  for (const raw of Object.keys(getAttributes(element))) {
+    if (attributeName(raw, scope, options) === name) {
+      options.onReport?.({
+        reason: "unknownAttribute",
+        path: path + "/@" + raw,
+        name,
+        message: "unknown attribute",
+      });
+    }
+  }
+}`,
+  },
+  {
     name: "reportUnread",
     code: `function reportUnread(
   element: XmlElement,

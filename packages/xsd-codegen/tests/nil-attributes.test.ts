@@ -181,8 +181,38 @@ describe("nilAttributes: keep", () => {
     expect(words(xml)).toEqual(words(`<r ${XSI}><typed xsi:nil="true" id="1" uom="M"/></r>`));
     expect(reports).toEqual([
       expect.objectContaining({ reason: "unknownAttribute", name: "nilReason" }),
+      expect.objectContaining({
+        reason: "unknownAttribute",
+        name: "{http://www.w3.org/2001/XMLSchema-instance}type",
+      }),
     ]);
   });
+
+  it.each(["drop", "keep"] as const)(
+    "reports the xsi:type that is lost, with %s",
+    async (nilAttributes) => {
+      const xsd = `<xs:schema xmlns:xs="${XSD_NAMESPACE}"><xs:element name="doc"><xs:complexType><xs:sequence>
+      <xs:element name="e" type="B" nillable="true"/></xs:sequence></xs:complexType></xs:element>
+      <xs:complexType name="B" abstract="true"/>
+      <xs:complexType name="D"><xs:complexContent><xs:extension base="B">
+        <xs:attribute name="why" type="xs:string"/></xs:extension></xs:complexContent></xs:complexType></xs:schema>`;
+      const { code } = await generate(xsd, { nilAttributes });
+      const project = await createTestProject({ "model.ts": code });
+      const parser = project.withProgram(["model.ts"], (program) =>
+        generateFromProgram(program, { outFile: project.file("model.xml.ts") }),
+      );
+      await project.write("model.xml.ts", parser.code);
+      const module = await project.load("model.xml.ts");
+      const paths: string[] = [];
+      const value = module.fn("parseDoc")(
+        `<doc ${XSI}><e xsi:type="D" xsi:nil="true"/></doc>`,
+        adapter,
+        { onReport: ({ path }: { readonly path: string }) => paths.push(path) },
+      );
+      expect(paths).toEqual(["/doc/e/@xsi:type"]);
+      expect(String(module.fn("buildDoc")(value, adapter))).toContain('<e xsi:nil="true"/>');
+    },
+  );
 });
 
 const enumeration = (value: string) =>

@@ -492,8 +492,10 @@ too. An element whose type has no attributes stays `T | null`.
   allows: it is required only when all of them require it, and is a `string` when
   its types differ.
 - **The `xsi:type` of a nil element** is lost, with both values of the option,
-  and `onReport` is not told of it. When the declared type is abstract, the
-  element that is written is then not valid.
+  and `onReport` is told of it, unless the nil type has an `@xmlAnyAttribute`
+  property, which keeps it. When the declared type is abstract, the element that
+  is written without it is not valid. An `xsi:type` that names the declared type
+  is reported too, since the parser cannot tell that nothing else is lost.
 - **A type with a property named `nil`** stays `T | null`, since the property
   could not tell the two apart. Its attributes are lost, and there is a
   [warning](#diagnostics).

@@ -270,7 +270,8 @@ for example with the `default` of a `switch`.
 - There is one report for an unknown element, and none for what is in it.
 - White space, comments, processing instructions, namespace declarations and
   `xsi:` attributes are not reported, and neither is what `@xmlAny` and
-  `@xmlAnyAttribute` keep.
+  `@xmlAnyAttribute` keep. The `xsi:type` of a nil element is an exception: it
+  is [reported when it is lost](#attributes-of-nil-elements).
 - An element with an `xsi:type` that its type does not read is read as its own
   type. That is not reported, but what only the other type has is.
 - The reports are not in the order of the document, and the document can still
@@ -753,11 +754,16 @@ export interface Well {
 
 Tell them apart with `"nil" in well.depth`. Such a union cannot have `null` too,
 has one nil member, and only that member can have its `@xmlNil` property. The
-`xsi:type` of a nil element is not read, so it is not written back.
+`xsi:type` of a nil element does not choose a type, and is not written back,
+with `null` as with a nil type. [`onReport`](#reports) is told of it, with the
+reason `unknownAttribute`, also when it names the declared type of the element:
+the types do not say which one that is, so the parser cannot tell.
 
-An `@xmlAnyAttribute` property of the nil type does keep it, with the other
-attributes that no property reads. It does not get `xsi:nil`, which the
-`@xmlNil` property stands for.
+An `@xmlAnyAttribute` property of the nil type does keep the `xsi:type`, with
+the other attributes that no property reads. It does not get `xsi:nil`, which
+the `@xmlNil` property stands for. There is no report then, and none when the
+nil type has the `xsi:type` as an ordinary `@xmlAttribute`, or an `@xmlType`
+property that names the same type.
 
 ### List values
 
