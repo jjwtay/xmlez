@@ -136,6 +136,7 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 | [`@xmlez/xml-docs`](/packages/xml-docs)                               | Generate typed XML parsers and builders from JSDoc-annotated TypeScript types             |
 | [`@xmlez/xsd-codegen`](/packages/xsd-codegen)                         | Generate TypeScript interfaces, types or classes, annotated for xml-docs, from XML Schema |
 | [`@xmlez/xsd`](/packages/xsd)                                         | XML Schema 1.0 and 1.1 as typed objects; load schema sets; write schemas from TypeScript  |
+| [`@xmlez/dtd`](/packages/dtd)                                         | Convert a DTD to XML Schema, for formats that have no schema of their own                 |
 | [`@xmlez/adapter`](/packages/adapter)                                 | The `XmlAdapter` interface and the plain-object XML tree every package shares             |
 | [`@xmlez/adapter-fast-xml-parser`](/packages/adapter-fast-xml-parser) | An adapter backed by fast-xml-parser, for Node.js                                         |
 | [`@xmlez/adapter-domparser`](/packages/adapter-domparser)             | An adapter backed by the DOM's `DOMParser`, with no other dependencies                    |

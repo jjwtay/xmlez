@@ -13,8 +13,9 @@ xmlez is an npm workspaces monorepo of TypeScript packages for typed XML, where 
 | `@xmlez/xml-docs`                | Generates typed XML parsers and builders from `@xml*` JSDoc annotations (CLI and API)       |
 | `@xmlez/xsd`                     | XML Schema 1.0 and 1.1 documents as typed objects, and schemas written from annotated types |
 | `@xmlez/xsd-codegen`             | Generates annotated TypeScript declarations from XML Schema (CLI and API)                   |
+| `@xmlez/dtd`                     | Converts a DTD to XML Schema, for `@xmlez/xsd-codegen` (CLI and API)                        |
 
-Dependencies point one way: the adapters depend on `@xmlez/adapter`; `@xmlez/xml-docs` generates code against it; `@xmlez/xsd` is built with `@xmlez/xml-docs`; `@xmlez/xsd-codegen` builds on `@xmlez/xsd`. There is no umbrella or core package.
+Dependencies point one way: the adapters depend on `@xmlez/adapter`; `@xmlez/xml-docs` generates code against it; `@xmlez/xsd` is built with `@xmlez/xml-docs`; `@xmlez/xsd-codegen` builds on `@xmlez/xsd`; `@xmlez/dtd` depends on none of them. There is no umbrella or core package.
 
 ## Tech Stack & Tooling
 
@@ -122,7 +123,7 @@ Every feature, bug fix, or refactor **must** follow the **Red-Green-Refactor** c
 Speed matters much more when a **generated parser or builder is used** than when it is generated:
 
 - **Generated code must be fast:** It runs in applications, for every document, and so do `@xmlez/adapter` and the adapters.
-- **Generation may be slow:** `xml-docs` and `xsd-codegen` are command-line tools that run at build time. Do not make generated code slower to make generation faster.
+- **Generation may be slow:** `xml-docs`, `xsd-codegen` and `dtd` are command-line tools that run at build time. Do not make generated code slower to make generation faster.
 
 ## Documentation
 

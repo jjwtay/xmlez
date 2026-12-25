@@ -183,6 +183,15 @@ the output is out of date:
 }
 ```
 
+## Formats with a DTD
+
+An older format may have a DTD (`.dtd`) and no XML Schema. Convert it first,
+with [`@xmlez/dtd`](/packages/dtd), and go on with the schema as above:
+
+```sh
+npx dtd-to-xsd schemas/library.dtd --out schemas/library.xsd
+```
+
 ## What xsd-codegen reports
 
 Anything the TypeScript cannot represent exactly is a warning, and generation

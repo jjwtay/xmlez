@@ -126,6 +126,7 @@ export const API_PACKAGES: readonly ApiPackageEntry[] = [
     categories: { "src/model.ts": "Schema model" },
   },
   { name: "@xmlez/xsd-codegen", slug: "xsd-codegen", dir: "packages/xsd-codegen" },
+  { name: "@xmlez/dtd", slug: "dtd", dir: "packages/dtd" },
   { name: "@xmlez/adapter", slug: "adapter", dir: "packages/adapter" },
   {
     name: "@xmlez/adapter-fast-xml-parser",

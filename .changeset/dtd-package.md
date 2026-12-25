@@ -1,0 +1,5 @@
+---
+"@xmlez/dtd": minor
+---
+
+A new package, `@xmlez/dtd`, converts a DTD to XML Schema with the command `dtd-to-xsd` or the function `dtdToXsd`. Types and parsers can then be generated from the schema with `@xmlez/xsd-codegen` and `@xmlez/xml-docs`, for formats that only have a DTD, such as WMS before 1.3.0.

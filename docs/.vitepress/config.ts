@@ -13,6 +13,7 @@ const packageItems: DefaultTheme.SidebarItem[] = [
   { text: "xml-docs", link: "/packages/xml-docs" },
   { text: "xsd-codegen", link: "/packages/xsd-codegen" },
   { text: "xsd", link: "/packages/xsd" },
+  { text: "dtd", link: "/packages/dtd" },
   { text: "adapter", link: "/packages/adapter" },
   { text: "adapter-fast-xml-parser", link: "/packages/adapter-fast-xml-parser" },
   { text: "adapter-domparser", link: "/packages/adapter-domparser" },
