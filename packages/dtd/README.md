@@ -108,17 +108,12 @@ DTD, warnings with `--strict` or out-of-date output, 2 usage error.
 
 ### Files that a DTD refers to
 
-A DTD can refer to other files with parameter entities:
-
-```xml
-<!ENTITY % shared SYSTEM "https://example.com/shared.mod">
-%shared;
-```
-
-`dtd-to-xsd` reads them too, and downloads those at an http(s) URL. A relative
-location is relative to the file or URL that names it. Files that are declared
-but not used are not read. With the function `dtdToXsd`, your `load` gets each
-location, and decides what to read.
+A DTD can refer to other files with parameter entities: it declares one, such as
+`shared`, with the location of a file, and `%shared;` then stands for what is in
+that file. `dtd-to-xsd` reads these files too, and downloads those at an http(s)
+URL. A relative location is relative to the file or URL that names it. Files
+that are declared but not used are not read. With the function `dtdToXsd`, your
+`load` gets each location, and decides what to read.
 
 ## API
 
