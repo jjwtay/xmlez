@@ -141,7 +141,7 @@ describe("fastXmlParserAdapter", () => {
     ["an element named prototype", "<prototype/>", "Invalid name"],
     ["an element named __proto__", "<__proto__/>", "Invalid name"],
     ["a malformed DOCTYPE", '<!DOCTYPE a [<!ENTITY a:b:c "v">]><a/>', "Invalid entity name"],
-    ["a processing instruction it cannot read", '<?p a"b?><a/>', "Pi Tag is not closed"],
+    ["an instruction it cannot read", '<!DOCTYPE a [<?p a"b?>]><a/>', ""],
   ])("throws an XmlParseError with the cause for %s", (_label, xml, message) => {
     let caught: unknown;
     try {

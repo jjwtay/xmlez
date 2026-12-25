@@ -81,7 +81,15 @@ parameter entities (`<!ENTITY % p "">`), which fast-xml-validator 1.4 and
 fast-xml-parser 5.12 reject. The adapter blanks unused parameter entity
 declarations, and validates `#FIXED` defaults as plain defaults, so such
 documents (the W3C XML Signature schema, for one) are read. A document that
-references a parameter entity (`%p;`) is still an error.
+references a parameter entity (`%p;`) is still an error. For fast-xml-parser, it
+also blanks each `>` in the default value of an attribute, which would end the
+declaration too early.
+
+Processing instructions are not kept. The adapter blanks what is in them before
+it parses, since fast-xml-validator 1.4 rejects some of them, such as
+`<?xml-stylesheet …?>` at the start of a document, and fast-xml-parser 5.12 can
+lose what follows one with a quote in it. An instruction inside of a DOCTYPE is
+still an error.
 
 A document that cannot be read throws `XmlParseError`, and `cause` holds the
 original error. For most malformed XML, that is one of fast-xml-validator, and
