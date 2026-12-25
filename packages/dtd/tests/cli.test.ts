@@ -103,6 +103,22 @@ describe("runCli", () => {
     expect(urls).toEqual(["http://example.com/a.dtd", "http://example.com/m.mod"]);
   });
 
+  it("downloads a file at a URL that a local DTD refers to, when it is used", async () => {
+    const dir = await project({
+      "a.dtd": `<!ENTITY % shared SYSTEM "https://example.com/shared.mod">
+<!ENTITY % unused SYSTEM "https://example.com/unused.mod">
+%shared;`,
+    });
+    const urls: string[] = [];
+    const result = await run(dir, ["a.dtd", "-o", "a.xsd"], async (url) => {
+      urls.push(url);
+      return "<!ELEMENT a EMPTY>";
+    });
+    expect(result).toEqual({ code: 0, out: "Wrote a.xsd", err: "" });
+    expect(urls).toEqual(["https://example.com/shared.mod"]);
+    expect(await readFile(path.join(dir, "a.xsd"), "utf8")).toContain('<xs:element name="a">');
+  });
+
   it("prints what cannot be read, with a path that can be opened", async () => {
     const dir = await project({ "a.dtd": "\n<!ELEMENT a>" });
     expect(await run(dir, ["a.dtd", "-o", "a.xsd"])).toEqual({
