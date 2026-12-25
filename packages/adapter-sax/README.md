@@ -42,24 +42,22 @@ of 52 kB (minified, gzip).
 
 Both give the same tree for the usual documents. They differ in these:
 
-| Document                                                  | `fastXmlParserAdapter`                                                      | `saxAdapter`                    |
-| --------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------- |
-| Line breaks and tabs in an attribute value                | kept                                                                        | spaces, as XML 1.0 says         |
-| `<` in an attribute, `]]>` in text, `--` in a comment     | read                                                                        | error                           |
-| `&foo;` and `&nbsp;`, not declared                        | read                                                                        | error                           |
-| `&#0;` and `&#1;`                                         | left out                                                                    | error                           |
-| An entity of the DOCTYPE that uses another entity         | not read                                                                    | read                            |
-| An entity that is empty or has elements, where it is used | read, elements as text                                                      | error                           |
-| Text from entities                                        | at most 100,000 characters more than the references, 10,000 each            | at most 100,000 characters      |
-| An external entity that is not used                       | error                                                                       | read                            |
-| A parameter entity that is used                           | error                                                                       | read, and the entity is ignored |
-| Nested elements                                           | 101, or 102 when the innermost is `<a/>`                                    | 102                             |
-| Elements named `constructor`, `prototype`, `__proto__`    | error                                                                       | read                            |
-| Names such as `a:b:c` and `:a`                            | error                                                                       | read                            |
-| Starts with `<?xml-stylesheet …?>`, without a declaration | [error](https://github.com/jjwtay/xmlez/issues/73)                          | read                            |
-| A quote in a processing instruction, as in `<?p it's?>`   | [error, or what follows is lost](https://github.com/jjwtay/xmlez/issues/73) | read                            |
-| Writing `'` in an attribute value                         | `&apos;`                                                                    | `'`                             |
-| Writing an element with only an empty text                | `<a/>`                                                                      | `<a></a>`                       |
+| Document                                                  | `fastXmlParserAdapter`                                           | `saxAdapter`                    |
+| --------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------- |
+| Line breaks and tabs in an attribute value                | kept                                                             | spaces, as XML 1.0 says         |
+| `<` in an attribute, `]]>` in text, `--` in a comment     | read                                                             | error                           |
+| `&foo;` and `&nbsp;`, not declared                        | read                                                             | error                           |
+| `&#0;` and `&#1;`                                         | left out                                                         | error                           |
+| An entity of the DOCTYPE that uses another entity         | not read                                                         | read                            |
+| An entity that is empty or has elements, where it is used | read, elements as text                                           | error                           |
+| Text from entities                                        | at most 100,000 characters more than the references, 10,000 each | at most 100,000 characters      |
+| An external entity that is not used                       | error                                                            | read                            |
+| A parameter entity that is used                           | error                                                            | read, and the entity is ignored |
+| Nested elements                                           | 101, or 102 when the innermost is `<a/>`                         | 102                             |
+| Elements named `constructor`, `prototype`, `__proto__`    | error                                                            | read                            |
+| Names such as `a:b:c` and `:a`                            | error                                                            | read                            |
+| Writing `'` in an attribute value                         | `&apos;`                                                         | `'`                             |
+| Writing an element with only an empty text                | `<a/>`                                                           | `<a></a>`                       |
 
 References such as `&#10;` and `&#9;` in an attribute value stay line breaks and
 tabs in both, and what one writes, the other reads back the same.

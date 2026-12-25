@@ -20,6 +20,8 @@ import XMLBuilder from "fast-xml-builder";
 import { XMLParser } from "fast-xml-parser";
 import { SyntaxValidator } from "fast-xml-validator";
 
+import { readable } from "./readable.js";
+
 const CDATA_KEY = "#cdata";
 
 /**
@@ -119,41 +121,6 @@ function positionOf(error: unknown): string {
     : "";
 }
 
-/** The internal subset of a DOCTYPE, e.g. `<!DOCTYPE a [ … ]>`. */
-const INTERNAL_SUBSET = /<!DOCTYPE[^[>]*\[[\s\S]*?\]\s*>/;
-
-/** A parameter entity declaration, `<!ENTITY % name "value">`. */
-const PARAMETER_ENTITY = /<!ENTITY\s+%(?:"[^"]*"|'[^']*'|[^>"'])*>/g;
-
-/** A parameter entity reference, `%name;`. */
-const PARAMETER_REFERENCE = /%[A-Za-z_:][\w.:-]*;/;
-
-/** `text` as spaces, keeping line breaks so that reported positions do not move. */
-function blank(text: string): string {
-  return text.replaceAll(/[^\n]/g, " ");
-}
-
-/**
- * Works around what fast-xml-parser (5.12) and fast-xml-validator (1.4) reject
- * in a well-formed internal DTD subset. Neither reads parameter entities, so
- * declarations of unused ones are blanked; a subset that references one is
- * left as it is, to be reported.
- */
-function withoutParameterEntities(xml: string): string {
-  return xml.replace(INTERNAL_SUBSET, (subset) => {
-    const declarations = subset.replaceAll(PARAMETER_ENTITY, blank);
-    return PARAMETER_REFERENCE.test(declarations) ? subset : declarations;
-  });
-}
-
-/**
- * fast-xml-validator (1.4.4) rejects `#FIXED "value"` attribute defaults,
- * which are well-formed. For validation only, they become plain defaults.
- */
-function withoutFixed(xml: string): string {
-  return xml.replace(INTERNAL_SUBSET, (subset) => subset.replaceAll(/#FIXED(?=\s)/g, blank));
-}
-
 /** Runs `read`, with everything it throws as an {@link XmlParseError}. */
 function orParseError<T>(read: () => T): T {
   try {
@@ -196,16 +163,20 @@ export function createFastXmlParserAdapter(): XmlAdapter {
 
   return {
     parse(xml: string): XmlDocument {
-      const readable = withoutParameterEntities(xml);
+      const { toParse, toValidate } = readable(xml);
       // XMLParser itself does not check that the document is well-formed.
-      orParseError(() => SyntaxValidator.validate(withoutFixed(readable)));
-      const raw = orParseError((): unknown => parser.parse(readable));
+      orParseError(() => SyntaxValidator.validate(toValidate));
+      const raw = orParseError((): unknown => parser.parse(toParse));
       const roots = normalizeChildren(asRawNodes(raw)).filter(
         (node): node is XmlElement => !isXmlText(node),
       );
       const [root] = roots;
       if (root === undefined || roots.length !== 1) {
         throw new XmlParseError(`Expected exactly one root element, found ${roots.length}`);
+      }
+      // fast-xml-parser takes a declaration for an element when it ends a DOCTYPE too early.
+      if (getTagName(root).startsWith("!")) {
+        throw new XmlParseError("Invalid DOCTYPE");
       }
       return [root];
     },
