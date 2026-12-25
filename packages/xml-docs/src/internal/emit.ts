@@ -54,6 +54,7 @@ export function emit(model: DocumentModel, options: EmitOptions): string {
       namespaced &&
       fields.some((field) => ["anyAttribute", "any", "typeName"].includes(field.kind)),
     openTypes: openTypesOf(types),
+    roots: model.roots,
   };
 
   const functions = [

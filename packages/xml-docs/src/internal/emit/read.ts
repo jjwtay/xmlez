@@ -1,6 +1,6 @@
 /** Emits a type's reader function. */
 
-import { type FieldModel, type TypeModel, elementNamesOf } from "../model.js";
+import { type FieldModel, type TypeModel, XSI_NAMESPACE, elementNamesOf } from "../model.js";
 import { defaultOf } from "./defaults.js";
 import {
   declaredAttributes,
@@ -99,7 +99,35 @@ function requiredField(
 }
 
 /** What a nil type says with its property for `@xmlNil`, and its writer writes by itself. */
-const XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil";
+const XSI_NIL = readName(XSI_NAMESPACE, "nil");
+
+/**
+ * Tells of the `xsi:type` of a nil element, unless the object has it: as an
+ * attribute, or as the type that `@xmlType` names.
+ */
+function reportNilType(type: TypeModel, context: EmitContext): readonly string[] {
+  if (
+    !type.fields.some((field) => field.kind === "nil") ||
+    type.fields.some((field) => field.kind === "anyAttribute") ||
+    declaredAttributes(type).includes(readName(XSI_NAMESPACE, "type"))
+  ) {
+    return [];
+  }
+  const named = type.fields.find((field) => field.kind === "typeName");
+  const conditions = [
+    // Only a root is read without a look at its xsi:nil.
+    ...(context.roots.has(type.name) ? ["isNil(element, scope, options)"] : []),
+    ...(named === undefined
+      ? []
+      : [
+          `xsiTypeOf(element, scope, options) !== ${nameOf(readName(named.namespace, named.value), context)}`,
+        ]),
+  ];
+  const report = "reportXsiType(element, path, scope, options);";
+  return conditions.length === 0
+    ? [`    ${report}`]
+    : [`    if (${conditions.join(" && ")}) {`, `      ${report}`, "    }"];
+}
 
 export function emitRead(type: TypeModel, context: EmitContext): string {
   /** Reads the attributes that are kept. */
@@ -310,6 +338,7 @@ export function emitRead(type: TypeModel, context: EmitContext): string {
     ...(usesChildren ? [`  const children = ${children};`] : []),
     "  if (options.onReport !== undefined) {",
     `    reportUnread(element, ${usesChildren ? "children" : children}, path, scope, ${any ? '"any"' : namesOf(consumed, context)}, ${keeper === -1 ? namesOf(attributes, context) : '"any"'}, ${String(hasText || any)}, options);`,
+    ...reportNilType(type, context),
     "  }",
   ];
   const object = leavesOut ? ["defined({", "  })"] : ["{", "  }"];

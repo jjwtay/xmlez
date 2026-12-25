@@ -16,6 +16,8 @@ export interface EmitContext {
   readonly marks: boolean;
   /** The types that can be left out for an unknown member: see `open-groups.ts`. */
   readonly openTypes: ReadonlySet<string>;
+  /** The names of the root elements, by the name of their type. */
+  readonly roots: ReadonlyMap<string, string>;
 }
 
 /** A piece of code that a generated module contains when it is referenced. */

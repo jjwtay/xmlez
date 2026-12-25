@@ -551,6 +551,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
     }
     if (options.onReport !== undefined) {
       reportUnread(element, childElements(element, scope, options), path, scope, [], [], false, options);
+      reportXsiType(element, path, scope, options);
     }
     return null;
   };
