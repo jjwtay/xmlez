@@ -64,6 +64,7 @@ describe("the position of an error after an instruction", () => {
     ["on the same line", `${STYLESHEET}<a></b>`, STYLESHEET.length + 4, 1],
     ["on another line", `${STYLESHEET}\n<a>\n</b>`, 1, 3],
     ["after a line break in it", "<?p\nit's?><a></b>", 10, 2],
+    ["after nothing but a line break in it", "<?p\n?><a></b>", 6, 2],
     ["after more line breaks in it", "<?p a\n\nb?>\n<a></b>", 4, 4],
     ["after a one-letter name and a tab", "<?p\tx?><a></b>", 11, 1],
   ])("%s", (_name, xml, column, line) => {
@@ -96,6 +97,8 @@ describe("what is not an instruction stays as it is", () => {
     ["a declaration with a tab", '<?xml\tversion="1.0"?><a>1</a>', "1"],
     ["a declaration with a line break", '<?xml\nversion="1.0"?><a>1</a>', "1"],
     ["CDATA", "<a><?p?><![CDATA[<?p it's?>]]></a>", "<?p it's?>"],
+    ["CDATA after one quote", "<a><?p it's?><![CDATA[it's <b>]]>1</a>", "it's <b>1"],
+    ["a comment after one quote", "<a><?p it's?>1<!-- it's <b> -->2</a>", "12"],
     ["comments", "<a>1<!-- <? -->2<!-- ?> -->3<?p '?></a>", "123"],
     ["a DOCTYPE", "<!DOCTYPE a [<!-- it's <?p x?> -->]><a>1<?p '?></a>", "1"],
     ["text with quotes", "<a>it's > \" <?p '?>1</a>", "it's > \" 1"],
