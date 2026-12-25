@@ -38,7 +38,13 @@ export function isXmlText(node: XmlNode): node is XmlText {
 }
 
 function tagNameOf(element: XmlElement): string | undefined {
-  return Object.keys(element).find((key) => key !== ATTRIBUTES_KEY);
+  // Called for each element of a document, so without a list of the keys.
+  for (const key in element) {
+    if (key !== ATTRIBUTES_KEY && Object.hasOwn(element, key)) {
+      return key;
+    }
+  }
+  return undefined;
 }
 
 /** The element's qualified tag name. Throws if the object has none. */
@@ -65,9 +71,21 @@ export function getChildren(element: XmlElement): readonly XmlNode[] {
 export function getAttributes(element: XmlElement): Readonly<Record<string, string>> {
   const attributes: XmlAttributes = element[ATTRIBUTES_KEY] ?? {};
   const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(attributes)) {
-    if (key.startsWith(ATTRIBUTE_PREFIX)) {
-      result[key.slice(ATTRIBUTE_PREFIX.length)] = value;
+  for (const key in attributes) {
+    const value = Object.hasOwn(attributes, key) ? attributes[key as `@_${string}`] : undefined;
+    if (value !== undefined && key.startsWith(ATTRIBUTE_PREFIX)) {
+      const name = key.slice(ATTRIBUTE_PREFIX.length);
+      if (name === "__proto__") {
+        // An assignment would set the prototype, and lose the attribute.
+        Object.defineProperty(result, name, {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      } else {
+        result[name] = value;
+      }
     }
   }
   return result;

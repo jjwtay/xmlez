@@ -44,7 +44,12 @@ function emitTypedWrite(field: FieldModel & { kind: "typed" }): string {
     : choose.join("\n");
 }
 
-/** Statements writing one field; `value` is an expression of the field's value. */
+/**
+ * Statements writing one field; `value` is an expression of the field's value.
+ * An assignment, also that of `Object.assign`, would lose an attribute named
+ * `__proto__`, and an object literal keeps it. With marks, no kept attribute has
+ * that name.
+ */
 function emitFieldWrite(field: FieldModel, value: string, marks: boolean): string | undefined {
   switch (field.kind) {
     case "kind":
@@ -57,10 +62,17 @@ function emitFieldWrite(field: FieldModel, value: string, marks: boolean): strin
       return field.repeated
         ? `for (const item of ${value}) {\n${emitTypedWrite(field)}\n  }`
         : `{\n    const item = ${value};\n${emitTypedWrite(field)}\n  }`;
-    case "attribute":
-      return `attributes[${JSON.stringify(writeName(field.namespace, field.xmlName))}] = ${scalarText(field.type, value)};`;
+    case "attribute": {
+      const name = writeName(field.namespace, field.xmlName);
+      const text = scalarText(field.type, value);
+      return name === "__proto__"
+        ? `attributes = { ...attributes, ["__proto__"]: ${text} };`
+        : `attributes[${JSON.stringify(name)}] = ${text};`;
+    }
     case "anyAttribute":
-      return `Object.assign(attributes, ${marks ? `keptAttributes(${value})` : value});`;
+      return marks
+        ? `Object.assign(attributes, keptAttributes(${value}));`
+        : `attributes = { ...attributes, ...${value} };`;
     case "text":
       return `children.push(...textNodes(${scalarText(field.type, value)}));`;
     case "any":
@@ -114,10 +126,12 @@ export function emitWrite(type: TypeModel, context: EmitContext): string {
       : [`  ${statement}`];
   });
   // A type with only a required `@xmlType` or an `@xmlNil` writes a constant.
-  const usesValue = uses(lines.join("\n"), "value");
+  const body = lines.join("\n");
+  const usesValue = uses(body, "value");
+  const declare = body.includes("attributes = {") ? "let" : "const";
   return [
     `function write${type.name}(${usesValue ? "value" : "_value"}: ${context.typeRef(type.name)}, name: string): XmlElement {`,
-    "  const attributes: Record<string, string> = {};",
+    `  ${declare} attributes: Record<string, string> = {};`,
     "  const children: XmlNode[] = [];",
     ...lines,
     "  return createElement(name, attributes, children);",

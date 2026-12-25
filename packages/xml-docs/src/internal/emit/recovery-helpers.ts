@@ -14,21 +14,28 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
     // reports wait until it is read. An error of the callback is not caught.
     name: "attempt",
     code: `function attempt<T>(
-  read: (options: XmlReadOptions) => T,
-  options: XmlReadOptions,
+  read: (options: Reading) => T,
+  options: Reading,
 ): { readonly value: T } | { readonly error: XmlDataError } {
-  const reports: XmlReadReport[] = [];
+  const { reports } = options;
+  const start = reports.length;
   let value: T;
+  options.depth++;
   try {
-    value = read({ ...options, onReport: (report) => reports.push(report) });
+    value = read(options);
   } catch (error) {
+    reports.length = start;
     if (error instanceof XmlDataError) {
       return { error };
     }
     throw error;
+  } finally {
+    options.depth--;
   }
-  for (const report of reports) {
-    options.onReport?.(report);
+  if (options.depth === 0 && reports.length > 0) {
+    for (const report of reports.splice(0)) {
+      options.given.onReport?.(report);
+    }
   }
   return { value };
 }`,
@@ -40,7 +47,7 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
   error: XmlDataError,
   path: string,
   name: string | undefined,
-  options: XmlReadOptions,
+  options: Reading,
 ): void {
   options.onReport?.({
     reason,
@@ -55,12 +62,12 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
     // A value that can be left out: a list of it, or an empty one.
     name: "kept",
     code: `function kept<T>(
-  read: (options: XmlReadOptions) => T,
+  read: (options: Reading) => T,
   path: string,
   name: string | undefined,
-  options: XmlReadOptions,
+  options: Reading,
 ): readonly T[] {
-  if (options.errors !== "report") {
+  if (!options.recovers) {
     return [read(options)];
   }
   const result = attempt(read, options);
@@ -72,16 +79,37 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // For the only element there is, where a value is needed: the error is
+    // reported here, and then goes on to what needs the value.
+    name: "neededOne",
+    code: `function neededOne<T>(
+  read: (options: Reading) => T,
+  path: string,
+  name: string,
+  options: Reading,
+): T {
+  if (!options.recovers) {
+    return read(options);
+  }
+  const result = attempt(read, options);
+  if ("value" in result) {
+    return result.value;
+  }
+  reportError("invalid", result.error, path, name, options);
+  throw result.error;
+}`,
+  },
+  {
     // A required value with a @default.
     name: "orDefault",
     code: `function orDefault<T>(
-  read: (options: XmlReadOptions) => T,
+  read: (options: Reading) => T,
   path: string,
   name: string,
   value: T,
-  options: XmlReadOptions,
+  options: Reading,
 ): T {
-  if (options.errors !== "report") {
+  if (!options.recovers) {
     return read(options);
   }
   const result = attempt(read, options);
@@ -100,10 +128,10 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
     code: `function firstReadable<T>(
   found: readonly Child[],
   path: string,
-  read: (child: Child, path: string, options: XmlReadOptions) => T,
+  read: (child: Child, path: string, options: Reading) => T,
   tooMany: (() => XmlDataError) | undefined,
   needed: boolean,
-  options: XmlReadOptions,
+  options: Reading,
 ): T | undefined {
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();

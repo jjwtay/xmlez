@@ -20,15 +20,15 @@ export const OPEN_GROUP_HELPERS: readonly Helper[] = [
   path: string,
   members: readonly string[],
   known: readonly string[],
-  options: XmlReadOptions,
+  options: Reading,
 ): T | UnknownMemberError {
   if (value !== undefined) {
     return value;
   }
   const unknown = children.filter((child) => !known.some((name) => is(child, name)));
   if (
-    options.unknownMembers === "leaveOut" &&
-    options.errors !== "report" &&
+    options.given.unknownMembers === "leaveOut" &&
+    !options.recovers &&
     unknown.length > 0 &&
     unknown.every((child) => isForeign(child)) &&
     !children.some((child) => members.some((name) => is(child, name)))

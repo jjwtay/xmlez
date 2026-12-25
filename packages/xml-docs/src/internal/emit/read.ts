@@ -22,7 +22,7 @@ function parameters(body: string): string {
     `${name("element")}: XmlElement`,
     `${name("path")}: string`,
     `${name("scope")}: Scope`,
-    `${name("options")}: XmlReadOptions`,
+    `${name("options")}: Reading`,
   ]
     .map((parameter) => `  ${parameter},\n`)
     .join("");

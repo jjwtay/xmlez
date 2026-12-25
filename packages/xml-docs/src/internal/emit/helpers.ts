@@ -20,7 +20,51 @@ import { REPORT_HELPERS } from "./report-helpers.js";
 export const HELPERS: readonly Helper[] = [
   {
     name: "Scalar",
-    code: "type Scalar<T> = (text: string, path: string, options: XmlReadOptions) => T;",
+    code: "type Scalar<T> = (text: string, path: string, options: Reading) => T;",
+  },
+  {
+    // The options as they were given, and what is kept for the time of one read.
+    // `reports` are those from inside values that can still be left out, with
+    // `depth` of them inside of each other. `names` are the full names that
+    // were made, by namespace and then by the name as it is written, and
+    // `rootNames` those in the scope of the root, where most elements are.
+    name: "Reading",
+    code: `interface Reading {
+  readonly given: XmlReadOptions;
+  readonly recovers: boolean;
+  readonly onReport: ((report: XmlReadReport) => void) | undefined;
+  readonly reports: XmlReadReport[];
+  depth: number;
+  readonly names: Map<string, Map<string, string>>;
+  readonly root: Scope;
+  readonly rootNames: Map<string, string>;
+}`,
+  },
+  {
+    name: "readingOf",
+    code: `function readingOf(given: XmlReadOptions, root: Scope): Reading {
+  const reports: XmlReadReport[] = [];
+  const reading: Reading = {
+    given,
+    recovers: given.errors === "report" || given.errors === "ignore",
+    onReport:
+      given.onReport === undefined || given.errors === "ignore"
+        ? undefined
+        : (report) => {
+            if (reading.depth === 0) {
+              given.onReport?.(report);
+            } else {
+              reports.push(report);
+            }
+          },
+    reports,
+    depth: 0,
+    names: new Map(),
+    root,
+    rootNames: new Map(),
+  };
+  return reading;
+}`,
   },
   { name: "Scope", code: "type Scope = Readonly<Record<string, string>>;" },
   {
@@ -29,7 +73,7 @@ export const HELPERS: readonly Helper[] = [
   element: XmlElement,
   path: string,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ) => T;`,
   },
   {
@@ -166,7 +210,7 @@ export const HELPERS: readonly Helper[] = [
       return fail(path, 'expected a finite number, got "' + text + '"');
     }
     return !Number.isFinite(value) ||
-      (options.inexactIntegers !== "round" &&
+      (options.given.inexactIntegers !== "round" &&
         /^[+-]?[0-9]+$/.test(text.trim()) &&
         BigInt(text) !== BigInt(value))
       ? fail(path, text.trim() + " cannot be read exactly as a number")
@@ -188,7 +232,7 @@ export const HELPERS: readonly Helper[] = [
     // what String.prototype.trim removes: a no-break space stays in the value.
     code: `const scalarBoolean: Scalar<boolean> = (text, path, options) => {
   const trimmed = text.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$/g, "");
-  const value = options.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
+  const value = options.given.booleans === "ignoreCase" ? trimmed.toLowerCase() : trimmed;
   if (value === "true" || value === "1") {
     return true;
   }
@@ -242,7 +286,7 @@ export const HELPERS: readonly Helper[] = [
     name: "orAbsent",
     code: `function orAbsent<T>(read: Scalar<T>): Scalar<T | undefined> {
   return (text, path, options) =>
-    options.emptyScalars === "absent" && /^[ \\t\\r\\n]*$/.test(text)
+    options.given.emptyScalars === "absent" && /^[ \\t\\r\\n]*$/.test(text)
       ? undefined
       : read(text, path, options);
 }`,
@@ -286,12 +330,16 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   {
     name: "scopeOf",
     code: `function scopeOf(element: XmlElement, parent: Scope): Scope {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return parent;
+  }
   let scope = parent;
-  for (const [name, value] of Object.entries(getAttributes(element))) {
-    if (name === "xmlns") {
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key === "@_xmlns") {
       scope = { ...scope, "": value };
-    } else if (name.startsWith("xmlns:")) {
-      scope = { ...scope, [name.slice(6)]: value };
+    } else if (key.startsWith("@_xmlns:")) {
+      scope = { ...scope, [key.slice(8)]: value };
     }
   }
   return scope;
@@ -303,15 +351,15 @@ function defined(members: Readonly<Record<string, unknown>>): object {
     // selfContained writes onto raw content. A prefix without a declaration
     // is not a name in no namespace, so the key "" does not cover it.
     name: "namespaceOf",
-    code: `function namespaceOf(scope: Scope, prefix: string, options: XmlReadOptions): string {
+    code: `function namespaceOf(scope: Scope, prefix: string, options: Reading): string {
   const uri = ownValue(scope, prefix) ?? "";
-  const alias = uri === "" && prefix !== "" ? undefined : options.namespaceAliases?.[uri];
+  const alias = uri === "" && prefix !== "" ? undefined : options.given.namespaceAliases?.[uri];
   return typeof alias === "string" ? alias : uri;
 }`,
   },
   {
     name: "clarkName",
-    code: `function clarkName(tag: string, scope: Scope, options: XmlReadOptions): string {
+    code: `function clarkName(tag: string, scope: Scope, options: Reading): string {
   const colon = tag.indexOf(":");
   const prefix = colon === -1 ? "" : tag.slice(0, colon);
   return "{" + namespaceOf(scope, prefix, options) + "}" + tag.slice(colon + 1);
@@ -344,10 +392,14 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   children: readonly Child[],
   readers: Readonly<Record<string, unknown>>,
 ): Child[] {
-  return children.flatMap((child) => {
+  const found: Child[] = [];
+  for (const child of children) {
     const name = nameIn(child, readers);
-    return name === undefined ? [] : [name === child.name ? child : { ...child, name }];
-  });
+    if (name !== undefined) {
+      found.push(name === child.name ? child : { ...child, name });
+    }
+  }
+  return found;
 }`,
   },
   {
@@ -356,7 +408,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   element: XmlElement,
   scope: Scope,
   name: string,
-  options: XmlReadOptions,
+  options: Reading,
 ): boolean {
   const tag = getTagName(element);
   return tag === name || clarkName(tag, scope, options) === name;
@@ -371,16 +423,43 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   {
     name: "textOf",
     code: `function textOf(element: XmlElement): string {
-  return getChildren(element)
-    .map((node) => (isXmlText(node) ? node["#text"] : ""))
-    .join("");
+  let text = "";
+  for (const node of getChildren(element)) {
+    if (isXmlText(node)) {
+      text += node["#text"];
+    }
+  }
+  return text;
+}`,
+  },
+  {
+    // The full name of a tag or of the key of an attribute with a prefix, made
+    // once for each namespace. Not by scope: an element that declares anything
+    // has one of its own, which would be kept until the end of the read.
+    name: "fullName",
+    code: `function fullName(key: string, scope: Scope, options: Reading): string {
+  const inRoot = scope === options.root ? options.rootNames.get(key) : undefined;
+  if (inRoot !== undefined) {
+    return inRoot;
+  }
+  const start = key.startsWith("@_") ? 2 : 0;
+  const colon = key.indexOf(":");
+  const uri = namespaceOf(scope, colon === -1 ? "" : key.slice(start, colon), options);
+  const names = options.names.get(uri) ?? new Map<string, string>();
+  options.names.set(uri, names);
+  const name = names.get(key) ?? "{" + uri + "}" + key.slice(colon === -1 ? start : colon + 1);
+  names.set(key, name);
+  if (scope === options.root) {
+    options.rootNames.set(key, name);
+  }
+  return name;
 }`,
   },
   {
     // Made once by each reader, which passes them to everything that looks for
     // an element. They are not kept longer, since a caller can change the tree.
     name: "childElements",
-    code: `function childElements(element: XmlElement, scope: Scope, options: XmlReadOptions): Child[] {
+    code: `function childElements(element: XmlElement, scope: Scope, options: Reading): Child[] {
   const children: Child[] = [];
   for (const node of getChildren(element)) {
     if (!isXmlText(node)) {
@@ -390,7 +469,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
         element: node,
         scope: childScope,
         tag,
-        name: clarkName(tag, childScope, options),
+        name: fullName(tag, childScope, options),
       });
     }
   }
@@ -415,10 +494,10 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   path: string,
   name: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed: boolean,
 ): T | undefined {
-  const readRaw = (inner: XmlReadOptions): T => {
+  const readRaw = (inner: Reading): T => {
     const value = read(raw, path, inner);
     if (value === undefined) {
       reportEmpty(path, name, inner);
@@ -435,10 +514,11 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   name: string,
   path: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const raw = ownValue(getAttributes(element), name);
+  const attributes = element[":@"];
+  const raw = attributes === undefined ? undefined : ownValue(attributes, "@_" + name);
   return raw === undefined
     ? undefined
     : attributeValue(raw, path + "/@" + name, name, read, options, needed);
@@ -461,11 +541,36 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   },
   {
     name: "attributeName",
-    code: `function attributeName(name: string, scope: Scope, options: XmlReadOptions): string {
+    code: `function attributeName(name: string, scope: Scope, options: Reading): string {
   const colon = name.indexOf(":");
   return colon === -1
     ? name
     : "{" + namespaceOf(scope, name.slice(0, colon), options) + "}" + name.slice(colon + 1);
+}`,
+  },
+  {
+    // The value of the first attribute with a prefix that has this full name.
+    name: "prefixedAttribute",
+    code: `function prefixedAttribute(
+  element: XmlElement,
+  scope: Scope,
+  name: string,
+  options: Reading,
+): string | undefined {
+  const attributes = element[":@"];
+  if (attributes === undefined) {
+    return undefined;
+  }
+  for (const [key, value] of Object.entries(attributes)) {
+    if (
+      key.startsWith("@_") &&
+      key.includes(":") &&
+      fullName(key, scope, options) === name
+    ) {
+      return value;
+    }
+  }
+  return undefined;
 }`,
   },
   {
@@ -476,15 +581,13 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   name: string,
   path: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const found = Object.entries(getAttributes(element)).find(
-    ([raw]) => raw.includes(":") && attributeName(raw, scope, options) === name,
-  );
-  return found === undefined
+  const raw = prefixedAttribute(element, scope, name, options);
+  return raw === undefined
     ? undefined
-    : attributeValue(found[1], path, name, read, options, needed);
+    : attributeValue(raw, path, name, read, options, needed);
 }`,
   },
   {
@@ -493,7 +596,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   element: XmlElement,
   scope: Scope,
   declared: readonly string[],
-  options: XmlReadOptions,
+  options: Reading,
 ): Record<string, string> {
   return withDeclarations(
     Object.fromEntries(
@@ -511,16 +614,18 @@ function defined(members: Readonly<Record<string, unknown>>): object {
     code: `function xsiTypeOf(
   element: XmlElement,
   scope: Scope,
-  options: XmlReadOptions,
+  options: Reading,
 ): string | undefined {
-  const found = Object.entries(getAttributes(element)).find(
-    ([raw]) =>
-      attributeName(raw, scope, options) === "{http://www.w3.org/2001/XMLSchema-instance}type",
+  const raw = prefixedAttribute(
+    element,
+    scope,
+    "{http://www.w3.org/2001/XMLSchema-instance}type",
+    options,
   );
-  if (found === undefined) {
+  if (raw === undefined) {
     return undefined;
   }
-  const value = found[1].trim();
+  const value = raw.trim();
   const colon = value.indexOf(":");
   const uri = namespaceOf(scope, colon === -1 ? "" : value.slice(0, colon), options);
   return uri === "" ? value.slice(colon + 1) : "{" + uri + "}" + value.slice(colon + 1);
@@ -559,12 +664,13 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   },
   {
     name: "isNil",
-    code: `function isNil(element: XmlElement, scope: Scope, options: XmlReadOptions): boolean {
-  const found = Object.entries(getAttributes(element)).find(
-    ([raw]) =>
-      attributeName(raw, scope, options) === "{http://www.w3.org/2001/XMLSchema-instance}nil",
-  );
-  const nil = found?.[1].trim();
+    code: `function isNil(element: XmlElement, scope: Scope, options: Reading): boolean {
+  const nil = prefixedAttribute(
+    element,
+    scope,
+    "{http://www.w3.org/2001/XMLSchema-instance}nil",
+    options,
+  )?.trim();
   return nil === "true" || nil === "1";
 }`,
   },
@@ -593,7 +699,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
 ): Read<T | undefined> {
   return (element, path, scope, options) => {
     const empty =
-      options.emptyScalars === "absent" &&
+      options.given.emptyScalars === "absent" &&
       getChildren(element).every(isXmlText) &&
       /^[ \\t\\r\\n]*$/.test(textOf(element)) &&
       !Object.keys(getAttributes(element)).some((raw) => {
@@ -622,7 +728,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   element: XmlElement,
   path: string,
   read: Scalar<T>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T | undefined {
   const text = textOf(element);
   return text === ""
@@ -652,7 +758,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   path: string,
   name: string,
   read: Read<T>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
   let first: Child | undefined;
@@ -668,7 +774,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   }
   const tooMany = (): XmlDataError =>
     new XmlDataError(path, "expected at most one <" + localName(name) + ">, found " + count);
-  if (options.errors === "report") {
+  if (options.recovers && count > 1) {
     return firstReadable(
       children.filter((child) => is(child, name)).map((child) => ({ ...child, name })),
       path,
@@ -681,7 +787,14 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   if (count > 1) {
     throw tooMany();
   }
-  return read(first.element, path + "/" + localName(name), first.scope, options);
+  const { element, scope } = first;
+  const at = path + "/" + localName(name);
+  if (needed) {
+    return neededOne((inner) => read(element, at, scope, inner), at, name, options);
+  }
+  return options.recovers
+    ? kept((inner) => read(element, at, scope, inner), at, name, options)[0]
+    : read(element, at, scope, options);
 }`,
   },
   {
@@ -691,16 +804,20 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   path: string,
   name: string,
   read: Read<T>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T[] {
   const values: T[] = [];
   let index = 0;
   for (const child of children) {
     if (is(child, name)) {
       const at = path + "/" + localName(name) + "[" + index++ + "]";
-      values.push(
-        ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
-      );
+      if (options.recovers) {
+        values.push(
+          ...kept((inner) => read(child.element, at, child.scope, inner), at, name, options),
+        );
+      } else {
+        values.push(read(child.element, at, child.scope, options));
+      }
     }
   }
   return values;
@@ -712,13 +829,22 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
 ): T[] {
-  return named(children, readers).flatMap((child, index) => {
+  const values: T[] = [];
+  let index = 0;
+  for (const child of named(children, readers)) {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    const at = path + "/" + localName(child.name) + "[" + index + "]";
-    return kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options);
-  });
+    const at = path + "/" + localName(child.name) + "[" + index++ + "]";
+    if (options.recovers) {
+      values.push(
+        ...kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options),
+      );
+    } else {
+      values.push(read(child.element, at, child.scope, options));
+    }
+  }
+  return values;
 }`,
   },
   {
@@ -739,14 +865,24 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
   needed = false,
 ): T | undefined {
-  const names = Object.keys(readers);
   const found = named(children, readers);
+  const [only] = found;
+  if (only !== undefined && found.length === 1 && options.recovers) {
+    const { element, scope, name } = only;
+    const at = path + "/" + localName(name);
+    const readOnly = (inner: Reading): T =>
+      (readers[name] ?? fail(at, "no reader for " + name))(element, at, scope, inner);
+    return needed
+      ? neededOne(readOnly, at, name, options)
+      : kept(readOnly, at, name, options)[0];
+  }
+  const names = Object.keys(readers);
   const preferred =
     found.length > 1
-      ? found.filter((child) => options.preferElements?.includes(child.name) === true)
+      ? found.filter((child) => options.given.preferElements?.includes(child.name) === true)
       : found;
   const tooMany = (): XmlDataError =>
     new XmlDataError(
@@ -756,7 +892,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
         ", found " +
         found.length,
     );
-  if (options.errors === "report") {
+  if (options.recovers) {
     return firstReadable(
       [...preferred, ...found.filter((child) => !preferred.includes(child))],
       path,
@@ -790,7 +926,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   children: readonly Child[],
   path: string,
   readers: Readonly<Record<string, Read<T>>>,
-  options: XmlReadOptions,
+  options: Reading,
 ): (string | T)[] {
   let index = 0;
   let next = 0;
@@ -914,8 +1050,9 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   checkOptions(options);
   const [root] = adapter.parse(xml);
   const scope = scopeOf(root, XML_SCOPE);
-  return matches(root, scope, name, options)
-    ? read(root, "/" + localName(name), scope, options)
+  const reading = readingOf(options, scope);
+  return matches(root, scope, name, reading)
+    ? read(root, "/" + localName(name), scope, reading)
     : fail("/", "expected root <" + name + ">, got <" + getTagName(root) + ">");
 }`,
   },
