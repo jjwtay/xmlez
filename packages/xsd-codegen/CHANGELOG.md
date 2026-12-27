@@ -1,5 +1,20 @@
 # @xmlez/xsd-codegen
 
+## 0.20.0
+
+### Minor Changes
+
+- ebac6dc: With `roundTrip`, a `restriction` in `simpleContent` is written back as a restriction, with its facets, its enumeration and its inline simple type, and so is an attribute with `use="prohibited"`, in simple and in complex content. Before, `generateXsd` wrote an extension without them, which accepted other documents, and did not compile when the restriction declared an attribute again. The types have the new tag `@xsdProhibited` for this, and `@xsdFacets` and `simpleType=` on a type. Without `roundTrip` they are the same as before.
+
+  `generateXsd` reports these tags when they are on a type that it does not write as such a restriction.
+
+### Patch Changes
+
+- Updated dependencies [ebac6dc]
+  - @xmlez/xsd@0.20.0
+  - @xmlez/adapter@0.20.0
+  - @xmlez/adapter-fast-xml-parser@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes

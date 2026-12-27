@@ -1,5 +1,12 @@
 # @xmlez/adapter-domparser
 
+## 0.20.0
+
+### Patch Changes
+
+- e297398: An attribute named `__proto__` is kept. It was lost without an error, so a parser could not report it either. The changelog of 0.18.0 named `@xmlez/adapter-fast-xml-parser` as the only adapter that leaves it out, which was wrong: this one did too.
+- @xmlez/adapter@0.20.0
+
 ## 0.19.0
 
 ### Patch Changes

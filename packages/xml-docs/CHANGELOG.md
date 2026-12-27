@@ -1,5 +1,11 @@
 # @xmlez/xml-docs
 
+## 0.20.0
+
+### Patch Changes
+
+- @xmlez/adapter@0.20.0
+
 ## 0.19.0
 
 ### Patch Changes
