@@ -1,6 +1,8 @@
 /** The attribute names each kind of `@xsd*` tag accepts. */
 
-export const TYPE_KEYS = new Set(["abstract", "final", "block", "mixed"]);
+export const TYPE_KEYS = new Set(["abstract", "final", "block", "mixed", "simpleType"]);
+
+export const PROHIBITED_KEYS = new Set(["name", "ref", "form"]);
 
 export const ELEMENT_KEYS = new Set([
   "name",

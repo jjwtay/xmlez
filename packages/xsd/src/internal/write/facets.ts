@@ -20,6 +20,7 @@ const FACETS = new Set([
   "maxLength",
   "whiteSpace",
   "pattern",
+  "enumeration",
 ]);
 
 function facetOf(kind: string, value: string): Facet | undefined {
@@ -32,6 +33,7 @@ function facetOf(kind: string, value: string): Facet | undefined {
     case "maxExclusive":
     case "maxInclusive":
     case "pattern":
+    case "enumeration":
       return { kind, value };
     case "totalDigits":
     case "fractionDigits":

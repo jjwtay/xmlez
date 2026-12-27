@@ -1,10 +1,10 @@
 /** Writes attribute declarations, attribute group references and attribute wildcards. */
 
-import type { FieldModel } from "@xmlez/xml-docs";
+import type { FieldModel, TypeModel } from "@xmlez/xml-docs";
 import type { AnyAttribute, Attribute, AttributeDeclaration, AttributeGroup } from "../../model.js";
 import { readJsonTags } from "../json-schema/tags.js";
 import { tag, tags } from "./tags.js";
-import { ATTRIBUTE_KEYS } from "./keys.js";
+import { ATTRIBUTE_KEYS, PROHIBITED_KEYS } from "./keys.js";
 import { groupKey } from "./names.js";
 import type { DocumentBuilder } from "./builder.js";
 import { optional } from "./optional.js";
@@ -54,6 +54,40 @@ function attributeDeclaration(
       ? { simpleType: type.typeDefinition }
       : {}),
   };
+}
+
+/** The attributes of the base type that `@xsdProhibited` leaves out of a restriction. */
+export function prohibitedAttributes(
+  state: WriterState,
+  type: TypeModel,
+  document: DocumentBuilder,
+  context: string,
+): Attribute[] {
+  const texts = tags(type.annotations, "xsdProhibited");
+  if (texts.length > 0 && tag(type.annotations, "xsdRestriction") === undefined) {
+    state.warn(`${context}: @xsdProhibited needs @xsdRestriction`);
+    return [];
+  }
+  return texts.flatMap((text): Attribute[] => {
+    const attributes = state.parse(text, PROHIBITED_KEYS, context);
+    const ref = attributes.get("ref");
+    const name = attributes.get("name");
+    const form = attributes.get("form");
+    if (ref === undefined && name === undefined) {
+      state.warn(`${context}: @xsdProhibited needs a name or a ref`);
+      return [];
+    }
+    return [
+      {
+        kind: "attribute",
+        ...(ref === undefined
+          ? optional("name", name)
+          : { ref: state.rewrite(ref, document, context) }),
+        use: "prohibited",
+        ...optional("form", form === "qualified" || form === "unqualified" ? form : undefined),
+      },
+    ];
+  });
 }
 
 export function attributeDeclarations(

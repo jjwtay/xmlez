@@ -229,33 +229,34 @@ A schema says more than TypeScript can. These tags record the rest;
 the OGC KML schema comes back from TypeScript with the same components. A value
 with spaces or special characters is a JSON string: `doc="Some text"`.
 
-| Tag                               | On                     | Meaning                                                                                         |
-| --------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `@xsdSchema <location>`           | an empty type (holder) | Describes one schema document; the holder's comment is its documentation                        |
-| `@xsdTargetNamespace <uri> <pfx>` | holder                 | The document's namespace and prefix                                                             |
-| `@xsdPrefix <pfx> <uri>`          | holder                 | A prefix the tags use                                                                           |
-| `@xsdImport <uri> [location]`     | holder                 | An `xs:import`                                                                                  |
-| `@xsdAppinfo <text>`              | holder                 | An `xs:appinfo`                                                                                 |
-| `@xsdElement name=… k=v …`        | holder                 | A global element with no type of its own in TypeScript (`type=""`: no type)                     |
-| `@xsdAttribute name=… k=v …`      | holder                 | A global attribute: `type` or `simpleType`, `default`, `fixed`, `doc`                           |
-| `@xsdElement k=v …`               | type                   | The type is a global element: `type`, `substitutionGroup`, `abstract`, `default` …              |
-| `@xsdComplexType <QName>`         | type                   | The complex type's name                                                                         |
-| `@xsdContent <model>`             | type                   | The content model, in the grammar below                                                         |
-| `@xsdRestriction <QName>`         | type or alias          | Derives by restriction from the base                                                            |
-| `@xsdExtension <QName>`           | type                   | Derives by extension from the base, for a type that has the base's properties without `extends` |
-| `@xsdInherited`                   | property               | With `@xsdExtension`: the property comes from the base, and is not written again                |
-| `@xsdAnonymous`                   | type or alias          | Written inline where it is used (an alias, where `simpleType=` names it)                        |
-| `@xsdWrapper`                     | type                   | TypeScript only (no schema component); uses of it mean its base                                 |
-| `@xsdAttributes k=v …`            | holder, type, property | Schema, type (`abstract`, `mixed` …), attribute or element (`type`, `default`, `form` …)        |
-| `@xsdAttributeGroup <QName>`      | attribute property     | The attribute belongs to this attribute group                                                   |
-| `@xsdAttributeGroupDef <QName>`   | type                   | The type's attributes define the attribute group (it is not a complex type)                     |
-| `@xsdSimpleType <QName>`          | alias                  | The simple type's name                                                                          |
-| `@xsdEnumeration`                 | alias                  | With `@xsdRestriction`: the union's values are its enumeration                                  |
-| `@xsdFacets k=v …`                | alias                  | Facets, such as `minInclusive=0 pattern="[a-z]+"`                                               |
-| `@xsdList <QName>`                | alias                  | An `xs:list` of the item type                                                                   |
-| `@xsdListItem <alias>`            | alias                  | An `xs:list` of an inline item type, from an `@xsdAnonymous` alias                              |
-| `@xsdUnion <QName …>`             | alias                  | An `xs:union` of the member types                                                               |
-| `@xsdUnionMember <alias>`         | alias                  | An inline member of the union, from an `@xsdAnonymous` alias (repeatable)                       |
+| Tag                               | On                     | Meaning                                                                                                                                       |
+| --------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@xsdSchema <location>`           | an empty type (holder) | Describes one schema document; the holder's comment is its documentation                                                                      |
+| `@xsdTargetNamespace <uri> <pfx>` | holder                 | The document's namespace and prefix                                                                                                           |
+| `@xsdPrefix <pfx> <uri>`          | holder                 | A prefix the tags use                                                                                                                         |
+| `@xsdImport <uri> [location]`     | holder                 | An `xs:import`                                                                                                                                |
+| `@xsdAppinfo <text>`              | holder                 | An `xs:appinfo`                                                                                                                               |
+| `@xsdElement name=… k=v …`        | holder                 | A global element with no type of its own in TypeScript (`type=""`: no type)                                                                   |
+| `@xsdAttribute name=… k=v …`      | holder                 | A global attribute: `type` or `simpleType`, `default`, `fixed`, `doc`                                                                         |
+| `@xsdElement k=v …`               | type                   | The type is a global element: `type`, `substitutionGroup`, `abstract`, `default` …                                                            |
+| `@xsdComplexType <QName>`         | type                   | The complex type's name                                                                                                                       |
+| `@xsdContent <model>`             | type                   | The content model, in the grammar below                                                                                                       |
+| `@xsdRestriction <QName>`         | type or alias          | Derives by restriction from the base                                                                                                          |
+| `@xsdProhibited name=…`           | type                   | With `@xsdRestriction`: an attribute of the base that the type does not have (`use="prohibited"`); `ref=<QName>` for a reference, and `form=` |
+| `@xsdExtension <QName>`           | type                   | Derives by extension from the base, for a type that has the base's properties without `extends`                                               |
+| `@xsdInherited`                   | property               | With `@xsdExtension`: the property comes from the base, and is not written again                                                              |
+| `@xsdAnonymous`                   | type or alias          | Written inline where it is used (an alias, where `simpleType=` names it)                                                                      |
+| `@xsdWrapper`                     | type                   | TypeScript only (no schema component); uses of it mean its base                                                                               |
+| `@xsdAttributes k=v …`            | holder, type, property | Schema, type (`abstract`, `mixed` …), attribute or element (`type`, `default`, `form` …)                                                      |
+| `@xsdAttributeGroup <QName>`      | attribute property     | The attribute belongs to this attribute group                                                                                                 |
+| `@xsdAttributeGroupDef <QName>`   | type                   | The type's attributes define the attribute group (it is not a complex type)                                                                   |
+| `@xsdSimpleType <QName>`          | alias                  | The simple type's name                                                                                                                        |
+| `@xsdEnumeration`                 | alias                  | With `@xsdRestriction`: the union's values are its enumeration                                                                                |
+| `@xsdFacets k=v …`                | type or alias          | Facets, such as `minInclusive=0 pattern="[a-z]+"`; on a type, those of its simple content, with a tag for each `enumeration=`                 |
+| `@xsdList <QName>`                | alias                  | An `xs:list` of the item type                                                                                                                 |
+| `@xsdListItem <alias>`            | alias                  | An `xs:list` of an inline item type, from an `@xsdAnonymous` alias                                                                            |
+| `@xsdUnion <QName …>`             | alias                  | An `xs:union` of the member types                                                                                                             |
+| `@xsdUnionMember <alias>`         | alias                  | An inline member of the union, from an `@xsdAnonymous` alias (repeatable)                                                                     |
 
 `@xsdContent` writes a content model:
 
@@ -273,9 +274,33 @@ attributes (`element extra[type=xs:int default=2]`) it describes a local
 element that has no property of its own, such as one inside mixed content. An
 `all` group must be a type's whole content. Attributes, elements and text can
 name an `@xsdAnonymous` alias with `simpleType=` for an inline simple type.
+So can a type that restricts simple content, for the `xs:simpleType` in its
+restriction.
 `formatContent`, `parseContent`, `formatAttributes`, `parseAttributes` and
 `quote` read and write this syntax. Unknown attributes, unknown prefixes and
-malformed tags are reported as warnings.
+malformed tags are reported as warnings, and so are `@xsdProhibited`, `@xsdFacets`
+and `simpleType=` on a type that is not written as such a restriction.
+
+A type with `extends` that restricts simple content lists only the attributes
+that it declares itself, since it inherits the others:
+
+```ts
+/**
+ * @xsdComplexType Short
+ * @xsdRestriction Code
+ * @xsdFacets maxLength=5
+ * @xsdProhibited name=lang
+ */
+export interface Short extends Code {
+  /** @xmlAttribute */
+  space: string; // required here, and optional in Code
+}
+```
+
+These tags are for the schema only: a parser does not check the facets, and
+still reads the prohibited attribute, which `extends` has from the base.
+`fixed="true"` on a facet, its documentation, and the `xs:assertion` of XSD 1.1
+are not written back.
 
 ## Development
 

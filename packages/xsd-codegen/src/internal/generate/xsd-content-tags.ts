@@ -2,8 +2,10 @@
 
 import {
   type AllParticle,
+  type AttributeDeclaration,
   type ComplexType,
   type ContentParticle,
+  type Facet,
   type GroupParticle,
   type NestedParticle,
   type TypeDefParticle,
@@ -13,6 +15,7 @@ import {
 import { documentationOf } from "../text.js";
 import type { Context, Prop } from "./decl.js";
 import { elementEntries } from "./xsd-element-tags.js";
+import { anonymousSimpleType } from "./xsd-simple-tags.js";
 import type { GeneratorState } from "./state.js";
 
 /** A content model in the `@xsdContent` grammar; local elements name their properties. */
@@ -108,6 +111,34 @@ function contentOf(
   }
 }
 
+/** The facets of simple content, whose text has the type of the base: also its enumeration. */
+function facetTags(facets: readonly Facet[]): string[] {
+  return facets.flatMap((facet) =>
+    "value" in facet ? [`@xsdFacets ${formatAttributes([[facet.kind, String(facet.value)]])}`] : [],
+  );
+}
+
+/** The attributes of the base that a restriction leaves out, which are no properties. */
+function prohibitedTags(
+  state: GeneratorState,
+  declarations: readonly AttributeDeclaration[],
+  context: Context,
+): string[] {
+  return declarations.flatMap((declaration) => {
+    if (declaration.kind !== "attribute" || declaration.use !== "prohibited") {
+      return [];
+    }
+    const entries: [string, string][] =
+      declaration.ref === undefined
+        ? [["name", declaration.name ?? ""]]
+        : [["ref", state.qnameOf(declaration.ref, context.document)]];
+    if (declaration.form !== undefined) {
+      entries.push(["form", declaration.form]);
+    }
+    return [`@xsdProhibited ${formatAttributes(entries)}`];
+  });
+}
+
 /** The tags of a complex type: its attributes, derivation by restriction and content model. */
 export function complexXsd(
   state: GeneratorState,
@@ -130,9 +161,25 @@ export function complexXsd(
   if (mixed !== undefined) {
     entries.push(["mixed", String(mixed)]);
   }
+  const restriction = content?.derivation.kind === "restriction" ? content.derivation : undefined;
+  if (restriction !== undefined && "simpleType" in restriction && restriction.simpleType) {
+    entries.push([
+      "simpleType",
+      anonymousSimpleType(
+        state,
+        restriction.simpleType,
+        context.document,
+        `${context.owner}SimpleType`,
+      ),
+    ]);
+  }
   const tags = entries.length === 0 ? [] : [`@xsdAttributes ${formatAttributes(entries)}`];
-  if (content?.kind === "complexContent" && content.derivation.kind === "restriction") {
-    tags.push(`@xsdRestriction ${state.qnameOf(content.derivation.base, context.document)}`);
+  if (restriction !== undefined) {
+    tags.push(
+      `@xsdRestriction ${state.qnameOf(restriction.base, context.document)}`,
+      ...("facets" in restriction ? facetTags(restriction.facets ?? []) : []),
+      ...prohibitedTags(state, restriction.attributes ?? [], context),
+    );
   }
   const particle =
     content === undefined
