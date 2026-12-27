@@ -1,4 +1,5 @@
-# Turns the answers of kml-ts, gpx-ts, gml-ts, aixm-ts and wms-ts on a pull request into checks.
+# Turns the answers of the projects that use xmlez on a pull request into checks. The projects are
+# listed in scripts/sign-offs/answers.ts.
 name: Sign-offs
 
 # All of these run the workflow and the script of the default branch, never those of the pull

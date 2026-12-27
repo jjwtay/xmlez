@@ -125,6 +125,11 @@ describe("the checks", () => {
       "sign-off/gml-ts": "pending",
       "sign-off/aixm-ts": "pending",
       "sign-off/wms-ts": "pending",
+      "sign-off/wmts-ts": "pending",
+      "sign-off/avwx-ts": "pending",
+      "sign-off/wfs-ts": "pending",
+      "sign-off/cap-alerts-ts": "pending",
+      "sign-off/sld-ts": "pending",
     });
     expect(notices(fake)).toEqual([]);
   });
@@ -355,7 +360,9 @@ describe("the notice for the user", () => {
     const fake = fakeOf({ askedAt: LONG_AGO, ciAt: LONG_AGO });
     say(fake, answer("kml-ts"));
     await reviewAll(fake.request, NOW);
-    expect(notices(fake)[0]).toMatch(/stuck.*gpx-ts, gml-ts, aixm-ts, wms-ts/s);
+    expect(notices(fake)[0]).toMatch(
+      /stuck.*gpx-ts, gml-ts, aixm-ts, wms-ts, wmts-ts, avwx-ts, wfs-ts, cap-alerts-ts, sld-ts/s,
+    );
   });
 
   it.each([

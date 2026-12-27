@@ -59,16 +59,21 @@ fast-xml-parser, the faster sax, or the browser's own `DOMParser`.
 These libraries are built with xmlez: their types come from the published schemas
 with `xsd-codegen`, and their parsers from those types with `xml-docs`.
 
-| Library                                      | What it is for                                                                                  |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [kml-ts](https://jjwtay.github.io/kml-ts/)   | KML 2.2 and 2.3 for Google Earth and other maps, with Google's `gx` extensions, KMZ and GeoJSON |
-| [gpx-ts](https://jjwtay.github.io/gpx-ts/)   | GPX 1.0 and 1.1 tracks, routes and waypoints, with GeoJSON                                      |
-| [gml-ts](https://jjwtay.github.io/gml-ts/)   | GML 2, 3.1 and 3.2 features of any application schema, with GeoJSON                             |
-| [aixm-ts](https://jjwtay.github.io/aixm-ts/) | Aeronautical data in AIXM 5.1.1 and 5.2, and conversion to GeoJSON                              |
-| [wms-ts](https://jjwtay.github.io/wms-ts/)   | WMS 1.3.0 capabilities, request URLs and feature info                                           |
+| Library                                                  | What it is for                                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [kml-ts](https://jjwtay.github.io/kml-ts/)               | KML 2.2 and 2.3 for Google Earth and other maps, with Google's `gx` extensions, KMZ and GeoJSON |
+| [gpx-ts](https://jjwtay.github.io/gpx-ts/)               | GPX 1.0 and 1.1 tracks, routes and waypoints, with GeoJSON                                      |
+| [gml-ts](https://jjwtay.github.io/gml-ts/)               | GML 2, 3.1 and 3.2 features of any application schema, with GeoJSON                             |
+| [aixm-ts](https://jjwtay.github.io/aixm-ts/)             | Aeronautical data in AIXM 5.1.1 and 5.2, and conversion to GeoJSON                              |
+| [wms-ts](https://jjwtay.github.io/wms-ts/)               | WMS 1.0.0 to 1.3.0 capabilities, request URLs and feature info                                  |
+| [wmts-ts](https://jjwtay.github.io/wmts-ts/)             | WMTS 1.0.0 capabilities, tile URLs and tile grids                                               |
+| [avwx-ts](https://jjwtay.github.io/avwx-ts/)             | Aviation weather, such as METAR and TAF, in AWC XML and IWXXM, with GeoJSON and symbols         |
+| [wfs-ts](https://jjwtay.github.io/wfs-ts/)               | WFS capabilities, requests, filters and transactions                                            |
+| [cap-alerts-ts](https://jjwtay.github.io/cap-alerts-ts/) | Public alerts in CAP 1.2 and the feeds that list them, with GeoJSON                             |
+| [sld-ts](https://jjwtay.github.io/sld-ts/)               | Map styles in SLD 1.0.0 and 1.1.0: parsing, building, evaluation and legends                    |
 
 They have the same author as xmlez. Each change to the packages of xmlez is
-checked against all five before it is released.
+checked against all of them before it is released.
 
 ## What it is not
 
