@@ -580,6 +580,89 @@ export interface A {
     ]);
   });
 
+  it("writes a restriction of simple content from tags", async () => {
+    const result = await generateFrom(`
+/** @xmlNamespace urn:t t */
+export interface Code {
+  /** @xmlAttribute */
+  space?: string;
+  /** @xmlAttribute */
+  lang?: string;
+  /** @xmlText */
+  value: string;
+}
+
+/**
+ * @xmlNamespace urn:t t
+ * @xsdRestriction t:Code
+ * @xsdFacets maxLength=5
+ * @xsdFacets enumeration="a b"
+ * @xsdProhibited name=lang
+ */
+export interface Short extends Code {
+  /** @xmlAttribute */
+  space: string;
+}`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.documents[0]?.xml).toContain(`<xs:complexType name="Short">
+    <xs:simpleContent>
+      <xs:restriction base="t:Code">
+        <xs:maxLength value="5"/>
+        <xs:enumeration value="a b"/>
+        <xs:attribute name="space" type="xs:string" use="required"/>
+        <xs:attribute name="lang" use="prohibited"/>
+      </xs:restriction>
+    </xs:simpleContent>
+  </xs:complexType>`);
+  });
+
+  it("reports tags of a restriction that it cannot write", async () => {
+    const result = await generateFrom(`
+/**
+ * @xmlNamespace urn:t t
+ * @xsdProhibited name=lang
+ * @xsdFacets maxLength=5
+ * @xsdAttributes simpleType=Inline
+ */
+export interface Extended extends Base {
+  /** @xmlAttribute */
+  more?: string;
+}
+
+/**
+ * @xmlNamespace urn:t t
+ * @xsdRestriction t:Elements
+ * @xsdFacets maxLength=5
+ * @xsdProhibited form=qualified
+ */
+export interface Fewer extends Elements {}
+
+/** @xmlNamespace urn:t t */
+export interface Base {
+  /** @xmlText */
+  value: string;
+}
+
+/** @xmlNamespace urn:t t */
+export interface Elements {
+  e?: string;
+}
+
+/**
+ * @xsdAnonymous
+ * @maxLength 3
+ */
+export type Inline = string;`);
+    expect(result.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      "type Extended: @xsdProhibited needs @xsdRestriction",
+      "type Extended: @xsdFacets needs @xsdRestriction and simple content",
+      "type Extended: simpleType= needs @xsdRestriction and simple content",
+      "type Fewer: @xsdProhibited needs a name or a ref",
+      "type Fewer: @xsdFacets needs @xsdRestriction and simple content",
+    ]);
+    expect(result.documents[0]?.xml).not.toContain("prohibited");
+  });
+
   it("writes schemas that load", async () => {
     const set = await load((await generateFrom(LIBRARY)).documents);
     expect(set.diagnostics).toEqual([]);

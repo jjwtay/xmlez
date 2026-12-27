@@ -197,7 +197,8 @@ the [JSON Schema](#json-schema) tags, which are written by default.
 With `roundTrip: true` (`--round-trip`), the declarations also carry
 [`@xsd*` tags](../xsd#xsd-tags) for what TypeScript cannot say: content
 models, schema type names, attribute groups, defaults, global elements without
-a declaration of their own, and one empty holder type per schema document.
+a declaration of their own, the facets and prohibited attributes of restrictions
+in `simpleContent`, and one empty holder type per schema document.
 `generateXsd` from `@xmlez/xsd` then writes the schema back:
 
 ```ts
@@ -809,6 +810,9 @@ generate an xml-docs parser:
   (mixed content, a DTD with entities)
 - [W3C `xml:` attributes](https://www.w3.org/2001/xml.xsd) (global attributes,
   an attribute group; it declares no elements, so there is no parser)
+
+The unqualified datatypes of [UBL 2.1](https://docs.oasis-open.org/ubl/UBL-2.1.html),
+which restrict simple content, come back with the same components too.
 
 Twenty KML files written by other projects (from the test data of
 [libkml](https://github.com/libkml/libkml) and
