@@ -38,6 +38,9 @@ npm run version     # apply pending changesets: versions, changelogs, lockfile
 npm run release     # npm run check, then publish what is not on npm yet
 ```
 
+What counts as a breaking change, and when one can be released, is in
+[Versions](https://github.com/jjwtay/xmlez#versions).
+
 Packages are published with only `dist`. In this repository each package's
 `exports` also has an `@xmlez/source` condition pointing at its TypeScript
 source, so that tests never need a build; `scripts/source-condition.ts`
