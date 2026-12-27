@@ -12,7 +12,18 @@ import process from "node:process";
 
 const OWNER = "jjwtay";
 const REPOSITORY = "xmlez";
-const PROJECTS = ["kml-ts", "gpx-ts", "gml-ts", "aixm-ts", "wms-ts"];
+const PROJECTS = [
+  "kml-ts",
+  "gpx-ts",
+  "gml-ts",
+  "aixm-ts",
+  "wms-ts",
+  "wmts-ts",
+  "avwx-ts",
+  "wfs-ts",
+  "cap-alerts-ts",
+  "sld-ts",
+];
 
 const COMMON = `
   number title url body createdAt updatedAt lastEditedAt
