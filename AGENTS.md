@@ -102,6 +102,10 @@ A change to a published package under `packages/*` reaches `main` through a pull
 
 Never write an answer for a project, set a `sign-off/*` check by hand, or change `sign-offs.yml` or its scripts to get a pull request through.
 
+## Versions
+
+Before 1.0.0 is decided, no changeset is `major`: the packages are one `fixed` group, so one would release all of them as 1.0.0. Say in the issue whether a change is breaking by the section on versions in the root README. Put a change of behavior that is no bug fix behind an option that is off by default.
+
 ## Strict Test-Driven Development (TDD) Workflow
 
 Every feature, bug fix, or refactor **must** follow the **Red-Green-Refactor** cycle:

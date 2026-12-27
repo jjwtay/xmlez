@@ -41,6 +41,27 @@ with `xsd-codegen`, and their parsers from those types with `xml-docs`.
 They have the same author as xmlez. Each change to the packages of xmlez is
 checked against all of them before it is released.
 
+## Versions
+
+All `@xmlez/*` packages have the same version. A breaking change waits for the next major version, also before 1.0: `0.21.0` does not break what works with `0.20.0`, and the first release that may is `1.0.0`.
+
+These changes are breaking:
+
+- An export, an option, a value of an option or a flag of a command is removed or renamed, or a default changes.
+- An exported type changes so that code stops compiling, such as a new required member of `XmlAdapter`, which also breaks adapters written by others. So does a new or stricter conformance case that such an adapter fails.
+- A parser or builder that an earlier version generated no longer compiles or runs with the new `@xmlez/adapter`.
+- A document gives other values, errors or reports, is accepted or rejected differently, or is written as other XML.
+- For the same input and options, the generators write types that existing code no longer compiles with, or code that behaves differently. Additions, such as another exported type, are not breaking.
+- A higher minimum version of Node.js or TypeScript, a browser that is no longer supported, or a new required peer dependency.
+
+These are not:
+
+- A bug fix: a change towards XML, XML Schema or the documented behavior, also when it changes types, values, errors or written XML. It is no reason to stop a parser or builder that an earlier version generated from compiling or running: that stays breaking.
+- A new export or option, and a new value of a union, such as another value of `errors` or another reason of a report. A `switch` over all values, or code that passes the value on to a narrower type, may have to allow for it.
+- Newly generated code that needs a newer `@xmlez/adapter`, and a new runtime dependency of a package.
+
+The changelog says so when a fix or a new value can affect existing code.
+
 ## Getting started
 
 ```sh
