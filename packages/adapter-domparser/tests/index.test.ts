@@ -35,6 +35,19 @@ describe("domParserAdapter conformance", () => {
   }
 });
 
+it("keeps an attribute named __proto__, also on a nested element", () => {
+  const xml = '<a __proto__="x" b="1"><c __proto__="y"/></a>';
+  const document = adapter.parse(xml);
+  expect(document).toEqual([
+    {
+      a: [{ c: [], ":@": { "@___proto__": "y" } }],
+      ":@": { "@___proto__": "x", "@_b": "1" },
+    },
+  ]);
+  expect(adapter.parse(adapter.serialize(document))).toEqual(document);
+  expect(adapter.serialize(document)).toContain('<c __proto__="y"');
+});
+
 describe("createDomParserAdapter", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

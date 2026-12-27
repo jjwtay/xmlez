@@ -54,7 +54,17 @@ function convertElement(element: DomElementLike): XmlElement {
   }
   const attributes: Record<string, string> = {};
   for (const attribute of items(element.attributes)) {
-    attributes[attribute.name] = attribute.value;
+    if (attribute.name === "__proto__") {
+      // Assigning it would set the prototype, which a string cannot do: the value would be lost.
+      Object.defineProperty(attributes, attribute.name, {
+        value: attribute.value,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    } else {
+      attributes[attribute.name] = attribute.value;
+    }
   }
   const children: XmlNode[] = [];
   let pendingText = "";
