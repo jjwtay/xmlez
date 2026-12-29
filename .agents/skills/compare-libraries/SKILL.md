@@ -35,10 +35,13 @@ It installs the newest version of each library without running install scripts, 
 | ----------- | -------------------------------------------------------------------------------------- |
 | **read**    | Every value of the valid documents is somewhere in the object                          |
 | **kept**    | Reading and writing gives the same document: names, namespaces, order, text and values |
+| **copied**  | The same for a `structuredClone` of the object, of the cases that are kept             |
 | **noticed** | Documents that are not valid give an error or a report                                 |
 | **types**   | The generated TypeScript compiles with `strict`                                        |
 | **size**    | One GPX schema bundled for a browser                                                   |
 | **speed**   | A GPX track of 10,000 points, in Node.js                                               |
+
+A `-` for **kept** means that the library cannot write. A `-` for **copied** next to a number for **kept** means that nothing was judged, since the objects are instances of classes, which `structuredClone` turns into plain objects. Show **copied** next to **kept**: a full score can belong to a library that keeps few cases.
 
 `scripts/cases.mjs` has the schemas and documents, and `scripts/judge.mjs` decides. The numbers are in `results/summary.json` of the directory, and the generated code in `generated/`.
 
@@ -70,7 +73,7 @@ Known limits, to say in the report where they matter:
 Keep it short, with the result first:
 
 1. One or two sentences: where xmlez stands, and the most important thing that it lacks.
-2. A table with a row for each library: version, read, kept, noticed, types, speed and size.
+2. A table with a row for each library: version, read, kept, copied, noticed, types, speed and size.
 3. Where others are better than xmlez, before where xmlez is better. Judge us as strictly as the others.
 4. What changed since the last time, and which libraries are new.
 5. What was not measured, and results that you did not check.

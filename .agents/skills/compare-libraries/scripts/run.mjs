@@ -12,7 +12,7 @@ import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 
 import { casesOf, largeDocument, MEASURED } from "./cases.mjs";
-import { changeOf, missingFrom } from "./judge.mjs";
+import { changeOf, hasClass, missingFrom } from "./judge.mjs";
 import { takeWarnings, tools } from "./tools.mjs";
 
 const [name, part] = process.argv.slice(2);
@@ -51,6 +51,28 @@ async function load(entry) {
   return import(pathToFileURL(file).href);
 }
 
+/** What is wrong with the document that is written for a value, if anything. */
+function changeIn(library, xml, value) {
+  try {
+    const change = changeOf(xml, library.write(value));
+    return change === undefined ? "ok" : `changed ${change}`.slice(0, 300);
+  } catch (error) {
+    return `error: ${messageOf(error)}`;
+  }
+}
+
+/** The same for a copy of a value that is kept, where a copy can be made. */
+function judgeCopy(library, xml, value) {
+  if (hasClass(value)) {
+    return "not judged";
+  }
+  try {
+    return changeIn(library, xml, structuredClone(value));
+  } catch (error) {
+    return `error: ${messageOf(error)}`;
+  }
+}
+
 /** What is wrong with what was read and written, if anything. */
 function judge(library, xml) {
   let value;
@@ -58,19 +80,16 @@ function judge(library, xml) {
     value = library.read(xml);
   } catch (error) {
     const read = `error: ${messageOf(error)}`;
-    return { read, kept: library.write === undefined ? "cannot write" : read };
+    const kept = library.write === undefined ? "cannot write" : read;
+    return { read, kept, copied: "not judged" };
   }
   const missing = missingFrom(xml, value);
   const read = missing === undefined ? "ok" : `lost ${JSON.stringify(missing)}`;
   if (library.write === undefined) {
-    return { read, kept: "cannot write" };
+    return { read, kept: "cannot write", copied: "not judged" };
   }
-  try {
-    const change = changeOf(xml, library.write(value));
-    return { read, kept: change === undefined ? "ok" : `changed ${change}`.slice(0, 300) };
-  } catch (error) {
-    return { read, kept: `error: ${messageOf(error)}` };
-  }
+  const kept = changeIn(library, xml, value);
+  return { read, kept, copied: kept === "ok" ? judgeCopy(library, xml, value) : "not judged" };
 }
 
 /** Whether the library throws or reports something for a document that is not valid. */
@@ -89,6 +108,15 @@ function isNoticed(library, xml) {
 /** The first problem of several documents. */
 const worst = (verdicts) => verdicts.find((verdict) => verdict !== "ok") ?? "ok";
 
+/** What a copy loses in a case that is kept, so that no loss is counted twice. */
+function copiedOf(kept, verdicts) {
+  if (kept !== "ok") {
+    return "not judged";
+  }
+  // A loss in one document counts, also when another one is not judged.
+  return worst(verdicts.toSorted((a, b) => (a === "not judged") - (b === "not judged")));
+}
+
 async function runCase(entry) {
   const directory = directoryOf(entry);
   rmSync(directory, { recursive: true, force: true });
@@ -102,7 +130,15 @@ async function runCase(entry) {
     library = await load(entry);
   } catch (error) {
     const verdict = `not generated: ${messageOf(error)}`;
-    return { read: verdict, kept: verdict, noticed: {}, files: [], warnings: takeWarnings() };
+    const copied = "not judged";
+    return {
+      read: verdict,
+      kept: verdict,
+      copied,
+      noticed: {},
+      files: [],
+      warnings: takeWarnings(),
+    };
   }
   const verdicts = entry.valid.map((xml) => judge(library, xml));
   const read = worst(verdicts.map((verdict) => verdict.read));
@@ -111,9 +147,14 @@ async function runCase(entry) {
   const noticed = Object.fromEntries(
     Object.entries(entry.invalid).map(([what, xml]) => [what, canRead && isNoticed(library, xml)]),
   );
+  const kept = worst(verdicts.map((verdict) => verdict.kept));
   return {
     read,
-    kept: worst(verdicts.map((verdict) => verdict.kept)),
+    kept,
+    copied: copiedOf(
+      kept,
+      verdicts.map((verdict) => verdict.copied),
+    ),
     noticed,
     files,
     warnings: takeWarnings(),

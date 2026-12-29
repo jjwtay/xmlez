@@ -51,6 +51,8 @@
     "xsd-assembler": "Merges XSD files",
     "xsd-lookup": "Looks things up in XSD files",
     "@sinete/schemas": "For one format",
+    "esocial-ts": "For one format",
+    "@ontologies/xsd": "The names of the XSD datatypes, for RDF",
     "nimloth": "Only validates and queries",
     "beresta": "A native module without typed objects",
     "monaco-xsd-code-completion": "For an editor"

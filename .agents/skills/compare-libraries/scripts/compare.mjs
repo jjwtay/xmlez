@@ -169,15 +169,17 @@ writeFileSync(path.join(work, "results/summary.json"), `${JSON.stringify(summary
 
 /** The verdicts of a library as one list, to count them and to compare them with the last time. */
 function verdictsOf({ cases: results, types: broken }, name) {
-  return Object.entries(results[name] ?? {}).flatMap(([title, { read, kept, noticed, files }]) => [
-    { kind: "read", title: `${title}: read`, verdict: read },
-    { kind: "kept", title: `${title}: kept`, verdict: kept },
-    ...Object.entries(noticed).map(([what, isNoticed]) => ({
+  return Object.entries(results[name] ?? {}).flatMap(([title, result]) => [
+    { kind: "read", title: `${title}: read`, verdict: result.read },
+    { kind: "kept", title: `${title}: kept`, verdict: result.kept },
+    // Runs before 2026-12-29 do not have it.
+    { kind: "copied", title: `${title}: copied`, verdict: result.copied ?? "not judged" },
+    ...Object.entries(result.noticed).map(([what, isNoticed]) => ({
       kind: "noticed",
       title: `${what}: noticed`,
       verdict: isNoticed ? "ok" : "not noticed",
     })),
-    ...(files.length === 0
+    ...(result.files.length === 0
       ? []
       : [
           {
@@ -191,16 +193,27 @@ function verdictsOf({ cases: results, types: broken }, name) {
   ]);
 }
 
+/** Neither right nor wrong. */
+const isOpen = (verdict) => verdict === "cannot write" || verdict === "not judged";
+
+/** Whether to list a verdict as changed. What was or is not judged is no news, but a loss is. */
+function isChange(kind, was, is) {
+  if (kind !== "copied") {
+    return was !== is;
+  }
+  const before = was === undefined || isOpen(was) ? "ok" : was;
+  return !isOpen(is) && is !== before;
+}
+
 const kilobytes = (bytes) => (bytes === undefined ? "-" : (bytes / 1000).toFixed(1));
 console.log("Versions:", JSON.stringify(versions));
 console.log("\nRight, of all cases:");
 for (const name of names) {
   const verdicts = verdictsOf(summary, name);
-  const scores = ["read", "kept", "noticed", "types"].map((kind) => {
-    const entries = verdicts.filter((entry) => entry.kind === kind);
-    const isMissing = entries.every(({ verdict }) => verdict === "cannot write");
+  const scores = ["read", "kept", "copied", "noticed", "types"].map((kind) => {
+    const entries = verdicts.filter((entry) => entry.kind === kind && !isOpen(entry.verdict));
     const right = entries.filter(({ verdict }) => verdict === "ok").length;
-    return `${kind} ${isMissing ? "-" : `${right}/${entries.length}`}`.padEnd(15);
+    return `${kind} ${entries.length === 0 ? "-" : `${right}/${entries.length}`}`.padEnd(15);
   });
   console.log(" ", name.padEnd(16), scores.join(" "));
 }
@@ -208,7 +221,7 @@ console.log("\nWhat is not right:");
 for (const name of names) {
   console.log(`  ${name}`);
   for (const { title, verdict } of verdictsOf(summary, name)) {
-    if (verdict !== "ok" && verdict !== "cannot write") {
+    if (verdict !== "ok" && !isOpen(verdict)) {
       console.log(`    ${title}: ${verdict}`);
     }
   }
@@ -243,8 +256,8 @@ if (existsSync(previous)) {
       continue;
     }
     const old = new Map(verdictsOf(before, name).map(({ title, verdict }) => [title, verdict]));
-    for (const { title, verdict } of verdictsOf(summary, name)) {
-      if (old.get(title) !== verdict) {
+    for (const { kind, title, verdict } of verdictsOf(summary, name)) {
+      if (isChange(kind, old.get(title), verdict)) {
         changes.push(`${name}, ${title}: ${old.get(title) ?? "not compared"} -> ${verdict}`);
       }
     }
