@@ -1,13 +1,13 @@
 {
-  "date": "2026-12-25",
+  "date": "2026-12-29",
   "node": "v24.11.1",
   "ours": "published",
   "versions": {
-    "@xmlez/xml-docs": "0.18.0",
+    "@xmlez/xml-docs": "0.20.0",
     "xsd-to-zod": "1.0.1",
     "@cerios/xml-poto-codegen": "2.4.0",
-    "xenever": "0.8.1",
-    "@abapify/ts-xsd": "0.4.94",
+    "xenever": "0.8.2",
+    "@abapify/ts-xsd": "0.4.220",
     "fast-xml-parser": "5.12.2",
     "@cerios/xml-poto": "2.7.0"
   },
@@ -16,6 +16,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "a missing element": true,
           "a missing attribute": true,
@@ -31,6 +32,7 @@
       "facets": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "an unknown enumeration": true,
           "a pattern": false,
@@ -42,6 +44,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -49,6 +52,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": [
@@ -58,6 +62,7 @@
       "mixed content": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -65,6 +70,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -72,6 +78,7 @@
       "xsi:type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -79,6 +86,7 @@
       "nillable": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -86,6 +94,7 @@
       "wildcards": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -93,6 +102,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -100,13 +110,15 @@
       "lists and unions": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
       },
       "long numbers": {
-        "read": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
-        "kept": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
+        "read": "ok",
+        "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -114,6 +126,7 @@
       "empty values": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -121,6 +134,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -128,6 +142,7 @@
       "groups": {
         "read": "ok",
         "kept": "changed /r/v: became {urn:a}k",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": [
@@ -137,6 +152,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -144,6 +160,7 @@
       "text with attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -151,6 +168,7 @@
       "dates": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -158,6 +176,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -165,6 +184,7 @@
       "Maven 4.0.0": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -172,6 +192,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -181,6 +202,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "a missing element": true,
           "a missing attribute": true,
@@ -196,6 +218,7 @@
       "facets": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "an unknown enumeration": true,
           "a pattern": false,
@@ -207,6 +230,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -214,6 +238,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": [
@@ -223,6 +248,7 @@
       "mixed content": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -230,6 +256,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -237,6 +264,7 @@
       "xsi:type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -244,6 +272,7 @@
       "nillable": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -251,6 +280,7 @@
       "wildcards": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -258,6 +288,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -265,13 +296,15 @@
       "lists and unions": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
       },
       "long numbers": {
-        "read": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
-        "kept": "error: /r/i: 12345678901234567890 cannot be read exactly as a number",
+        "read": "ok",
+        "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -279,6 +312,7 @@
       "empty values": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -286,6 +320,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -293,6 +328,7 @@
       "groups": {
         "read": "ok",
         "kept": "changed /r/v: became {urn:a}k",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": [
@@ -302,6 +338,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -309,6 +346,7 @@
       "text with attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -316,6 +354,7 @@
       "dates": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -323,6 +362,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -330,6 +370,7 @@
       "Maven 4.0.0": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -337,6 +378,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts", "parser.ts"],
         "warnings": []
@@ -346,6 +388,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "a missing element": true,
           "a missing attribute": true,
@@ -361,6 +404,7 @@
       "facets": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "an unknown enumeration": true,
           "a pattern": true,
@@ -372,6 +416,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -379,6 +424,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "ok",
+        "copied": "changed /r/n: became {urn:a}p",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -386,6 +432,7 @@
       "mixed content": {
         "read": "lost \"one\"",
         "kept": "changed /r: \"one\" became \"one three five\"",
+        "copied": "not judged",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": [
@@ -395,6 +442,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "ok",
+        "copied": "changed /r/circle: became {urn:a}shape",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -402,6 +450,7 @@
       "xsi:type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -409,6 +458,7 @@
       "nillable": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -416,6 +466,7 @@
       "wildcards": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -423,6 +474,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -430,6 +482,7 @@
       "lists and unions": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -437,6 +490,7 @@
       "long numbers": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -444,6 +498,7 @@
       "empty values": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -451,6 +506,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -458,6 +514,7 @@
       "groups": {
         "read": "ok",
         "kept": "ok",
+        "copied": "changed /r/v: became {urn:a}k",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -465,6 +522,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -472,6 +530,7 @@
       "text with attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -479,6 +538,7 @@
       "dates": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -486,6 +546,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -493,6 +554,7 @@
       "Maven 4.0.0": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -500,6 +562,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["generated/schema.zod.ts"],
         "warnings": []
@@ -509,6 +572,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {
           "a missing element": true,
           "a missing attribute": true,
@@ -524,6 +588,7 @@
       "facets": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {
           "an unknown enumeration": true,
           "a pattern": true,
@@ -535,6 +600,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "changed /r/p: became {}p",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -542,6 +608,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -549,6 +616,7 @@
       "mixed content": {
         "read": "error: Choice group 'choice1' in 'R': only one of [b, i] may be set, but [b, i] are set",
         "kept": "error: Choice group 'choice1' in 'R': only one of [b, i] may be set, but [b, i] are set",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": [
@@ -558,6 +626,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "changed /r/circle: became {}circle",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -565,6 +634,7 @@
       "xsi:type": {
         "read": "ok",
         "kept": "changed /r/e: attributes [[\"{http://www.w3.org/2001/XMLSchema-instance}type\",\"{urn:a}More\"]] became []",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -572,6 +642,7 @@
       "nillable": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -579,6 +650,7 @@
       "wildcards": {
         "read": "ok",
         "kept": "changed not well-formed: 5:14: unbound namespace prefix: \"o\".",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -586,6 +658,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -593,6 +666,7 @@
       "lists and unions": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -600,6 +674,7 @@
       "long numbers": {
         "read": "lost \"12345678901234567890\"",
         "kept": "changed /r/i: \"12345678901234567890\" became \"12345678901234567000\"",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -607,6 +682,7 @@
       "empty values": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -614,6 +690,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -621,6 +698,7 @@
       "groups": {
         "read": "ok",
         "kept": "changed /r/k: became {}k",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -628,6 +706,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -635,6 +714,7 @@
       "text with attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -642,6 +722,7 @@
       "dates": {
         "read": "ok",
         "kept": "ok",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -649,6 +730,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "changed /gpx/wpt/extensions: added <{}hr>",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -656,6 +738,7 @@
       "Maven 4.0.0": {
         "read": "ok",
         "kept": "changed /project/properties: added <{http://maven.apache.org/POM/4.0.0}java.version>",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": [
@@ -687,6 +770,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "changed /urlset/url: added <{http://www.sitemaps.org/schemas/sitemap/0.9}loc>",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -696,6 +780,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {
           "a missing element": true,
           "a missing attribute": true,
@@ -711,6 +796,7 @@
       "facets": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {
           "an unknown enumeration": true,
           "a pattern": true,
@@ -722,6 +808,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -729,6 +816,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -736,6 +824,7 @@
       "mixed content": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -743,6 +832,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -750,6 +840,7 @@
       "xsi:type": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -757,6 +848,7 @@
       "nillable": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -764,6 +856,7 @@
       "wildcards": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -771,6 +864,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -778,6 +872,7 @@
       "lists and unions": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -785,6 +880,7 @@
       "long numbers": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -792,6 +888,7 @@
       "empty values": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -799,6 +896,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -806,6 +904,7 @@
       "groups": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -813,6 +912,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -820,6 +920,7 @@
       "text with attributes": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -827,6 +928,7 @@
       "dates": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -834,6 +936,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -841,6 +944,7 @@
       "Maven 4.0.0": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -848,6 +952,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "cannot write",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -857,6 +962,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "a missing element": false,
           "a missing attribute": false,
@@ -872,6 +978,7 @@
       "facets": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "an unknown enumeration": false,
           "a pattern": false,
@@ -883,6 +990,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -890,6 +998,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -897,6 +1006,7 @@
       "mixed content": {
         "read": "lost \"one\"",
         "kept": "changed /r: \"one\" became <{urn:a}b>",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -904,6 +1014,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "changed /r/square: became {urn:a}circle",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -911,6 +1022,7 @@
       "xsi:type": {
         "read": "lost \"3\"",
         "kept": "changed /r/e: attributes [[\"{http://www.w3.org/2001/XMLSchema-instance}type\",\"{urn:a}More\"]] became []",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -918,6 +1030,7 @@
       "nillable": {
         "read": "ok",
         "kept": "changed /r/n: attributes [[\"{http://www.w3.org/2001/XMLSchema-instance}nil\",\"1\"]] became []",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -925,6 +1038,7 @@
       "wildcards": {
         "read": "lost \"v\"",
         "kept": "changed not well-formed: 2:45: unbound namespace prefix: \"o\".",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -932,6 +1046,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -939,6 +1054,7 @@
       "lists and unions": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -946,6 +1062,7 @@
       "long numbers": {
         "read": "lost \"12345678901234567890\"",
         "kept": "changed /r/i: \"12345678901234567890\" became \"12345678901234567000\"",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -953,6 +1070,7 @@
       "empty values": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -960,6 +1078,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -967,6 +1086,7 @@
       "groups": {
         "read": "ok",
         "kept": "changed /r/v: became {urn:a}k",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -974,6 +1094,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -981,6 +1102,7 @@
       "text with attributes": {
         "read": "lost \"m\"",
         "kept": "changed /r/p: attributes [[\"{}unit\",\"m\"]] became []",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -988,6 +1110,7 @@
       "dates": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -995,6 +1118,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -1002,6 +1126,7 @@
       "Maven 4.0.0": {
         "read": "lost \"21\"",
         "kept": "changed /project/properties: lost <{http://maven.apache.org/POM/4.0.0}java.version>",
+        "copied": "not judged",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -1009,6 +1134,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": ["types.ts"],
         "warnings": []
@@ -1018,6 +1144,7 @@
       "sequence and attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "a missing element": false,
           "a missing attribute": false,
@@ -1033,6 +1160,7 @@
       "facets": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {
           "an unknown enumeration": false,
           "a pattern": false,
@@ -1044,6 +1172,7 @@
       "repeated choice": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1051,6 +1180,7 @@
       "element twice in a sequence": {
         "read": "ok",
         "kept": "changed /r/n: became {urn:a}p",
+        "copied": "not judged",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1058,6 +1188,7 @@
       "mixed content": {
         "read": "lost \"one\"",
         "kept": "changed /r: \"one\" became <{urn:a}b>",
+        "copied": "not judged",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1065,6 +1196,7 @@
       "substitution group": {
         "read": "ok",
         "kept": "changed /r/square: became {urn:a}circle",
+        "copied": "not judged",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1072,6 +1204,7 @@
       "xsi:type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1079,6 +1212,7 @@
       "nillable": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1086,6 +1220,7 @@
       "wildcards": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1093,6 +1228,7 @@
       "recursive type": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1100,6 +1236,7 @@
       "lists and unions": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1107,6 +1244,7 @@
       "long numbers": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1114,6 +1252,7 @@
       "empty values": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1121,6 +1260,7 @@
       "text that looks like a number": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1128,6 +1268,7 @@
       "groups": {
         "read": "ok",
         "kept": "changed /r/v: became {urn:a}k",
+        "copied": "not judged",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1135,6 +1276,7 @@
       "unqualified elements": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1142,6 +1284,7 @@
       "text with attributes": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1149,6 +1292,7 @@
       "dates": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1156,6 +1300,7 @@
       "GPX 1.1": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1163,6 +1308,7 @@
       "Maven 4.0.0": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1170,6 +1316,7 @@
       "Sitemap": {
         "read": "ok",
         "kept": "ok",
+        "copied": "ok",
         "noticed": {},
         "files": [],
         "warnings": []
@@ -1188,22 +1335,22 @@
   "size": {
     "xmlez": {
       "read": {
-        "bytes": 15330,
-        "gzip": 5402
+        "bytes": 15441,
+        "gzip": 5416
       },
       "both": {
-        "bytes": 25441,
-        "gzip": 8214
+        "bytes": 25552,
+        "gzip": 8225
       }
     },
     "xmlez-sax": {
       "read": {
-        "bytes": 15330,
-        "gzip": 5402
+        "bytes": 15441,
+        "gzip": 5416
       },
       "both": {
-        "bytes": 25441,
-        "gzip": 8214
+        "bytes": 25552,
+        "gzip": 8225
       }
     },
     "xsd-to-zod": {
@@ -1228,12 +1375,12 @@
     },
     "xenever": {
       "read": {
-        "bytes": 95418,
-        "gzip": 31139
+        "bytes": 95424,
+        "gzip": 31148
       }
     },
     "ts-xsd": {
-      "error": "Build failed with 2 errors: node_modules/@abapify/ts-xsd/dist/runner-BZNOc_YZ.mjs:2:75: ERROR: Could not resolve \"node:fs\" node_modules/@abapify/ts-xsd/dist/runner-BZNOc_YZ.mjs:3:71: ERROR: Could not "
+      "error": "Build failed with 2 errors: node_modules/@abapify/ts-xsd/dist/runner-B8VMZbMt.mjs:2:75: ERROR: Could not resolve \"node:fs\" node_modules/@abapify/ts-xsd/dist/runner-B8VMZbMt.mjs:3:71: ERROR: Could not "
     },
     "fast-xml-parser": {
       "read": {
@@ -1250,43 +1397,43 @@
     "xmlez": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 144,
-      "writeMs": 154
+      "readMs": 110,
+      "writeMs": 109
     },
     "xmlez-sax": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 54,
-      "writeMs": 95
+      "readMs": 41,
+      "writeMs": 70
     },
     "xsd-to-zod": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 370,
-      "writeMs": 159
+      "readMs": 264,
+      "writeMs": 115
     },
     "xml-poto": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 189,
-      "writeMs": 164
+      "readMs": 137,
+      "writeMs": 114
     },
     "xenever": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 192
+      "readMs": 131
     },
     "ts-xsd": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 321,
-      "writeMs": 218
+      "readMs": 282,
+      "writeMs": 199
     },
     "fast-xml-parser": {
       "megabytes": 1.1,
       "isComplete": true,
-      "readMs": 103,
-      "writeMs": 42
+      "readMs": 75,
+      "writeMs": 33
     }
   }
 }

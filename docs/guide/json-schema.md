@@ -15,8 +15,11 @@ In a project with a `tsconfig.json`:
 
 ```sh
 npm install --save-dev ts-json-schema-generator
-npx ts-json-schema-generator --path src/library.ts --type Library --out library.schema.json
+npx ts-json-schema-generator --path src/library.ts --type Library --no-ref-encode --out src/library.schema.json
 ```
+
+`--no-ref-encode` keeps references to generic types and to names such as `Straße`
+as they are. Ajv reads both forms, but [Zod](#validate-with-zod) only this one.
 
 For the `src/library.ts` from the [tutorial](/guide/xsd-to-parser):
 
@@ -65,7 +68,8 @@ For the `src/library.ts` from the [tutorial](/guide/xsd-to-parser):
 | `default` and `fixed`                                             | `@default`, `@const`                                                    |
 
 Tags are left out where they would reject values the XML Schema allows, so
-the JSON Schema never checks more than the XSD. The
+the JSON Schema never checks more than the XSD, except that JSON has no `INF`,
+`-INF` and `NaN`, which validators can reject. The
 [xsd-codegen reference](/packages/xsd-codegen#json-schema) lists the
 exceptions, such as patterns with XML-only escapes.
 
@@ -88,6 +92,64 @@ if (!validate(library)) {
   console.error(validate.errors);
 }
 ```
+
+## Validate with Zod
+
+Use Ajv when you only want to check documents: it follows JSON Schema more
+closely, and handles large schemas. Use [Zod](https://zod.dev) when your
+application works with Zod schemas already. With Zod 4.6, time the first checks:
+they can take seconds with a schema of about a hundred types.
+
+Zod reads the same file with `fromJSONSchema`, which 4.2.1 has and 4.1.13 does not:
+
+```ts
+import * as z from "zod";
+
+import type { Library } from "./library.js";
+import schema from "./library.schema.json" with { type: "json" };
+import { parseLibrary } from "./library.xml.js";
+
+export const LibrarySchema = z.fromJSONSchema(
+  schema as z.core.JSONSchema.JSONSchema,
+) as z.ZodType<Library>;
+
+const library = parseLibrary(xml, adapter);
+const result = LibrarySchema.safeParse(library);
+if (!result.success) {
+  console.error(result.error.issues); // book.0.pages: Too small: expected number to be >=1
+}
+```
+
+Some things to know:
+
+- **Slow first checks.** With Zod 4.6, up to 4.6.7, the first checks against a
+  recursive schema can take seconds with about a hundred definitions, and may not
+  finish with a few hundred. Zod 4.5.4 does not have this. Time them with a
+  document of your own, use Zod 4.5, or use Ajv.
+- **Keep the object of the parser, and not `result.data`.** That is a copy, with
+  `@default` values filled in, and a plain object also for an instance of a class.
+  When it is written as XML, it can have elements and attributes that the document
+  did not have, and they can change what it means: a value that would be inherited
+  is then set to its default.
+- **Some valid values are rejected:** `bigint`, from
+  [`--numbers exact`](/packages/xsd-codegen#exact-numbers); `INF`, `-INF` and
+  `NaN`, which `new Ajv()` rejects too, unless it has `strictNumbers: false`; and
+  some text with characters such as emoji, since Zod runs patterns without the `u`
+  flag. For the same reason, a pattern can accept a wrong value.
+- **A wrong `fixed` value can be accepted**, for an element or attribute with a
+  named type: Zod ignores what stands beside a `$ref`. Ajv checks it.
+- **Errors inside a union**, which are choices and substitution groups, can have
+  only the path of the union. The details are in the `errors` of the issue. For a
+  wrong value deep inside nested choices they can be very large, so do not log or
+  serialize the whole error.
+- **The type is a cast.** Without it, Zod gives `unknown`. The compiler does not
+  notice when the JSON Schema is out of date, so generate it together with the
+  types.
+- **It checks the object, not the document.** Elements in the wrong order are not
+  noticed. [`onReport`](/packages/xml-docs#reports) tells about unknown ones.
+- **It is stricter than reading.** Documents in use can break the rules of their
+  schema, so it can be better to report the result than to reject the document.
+- **Zod calls `fromJSONSchema` "semi-experimental"**: its behavior can change.
 
 ## And back to XSD
 

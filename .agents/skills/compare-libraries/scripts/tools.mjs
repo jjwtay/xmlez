@@ -67,8 +67,13 @@ function xmlezName(code, { uri, name }) {
 /** xmlez, with one of its adapters in Node.js. In a browser it uses the DOMParser. */
 const xmlezWith = (nodeAdapter, nodePackage) => ({
   packages: ["@xmlez/xml-docs", "@xmlez/xsd-codegen"],
-  async generate(directory) {
-    await command("@xmlez/xsd-codegen/dist/bin.js", ["schema.xsd", "--out", "types.ts"], directory);
+  async generate(directory, { isPrecise }) {
+    const options = isPrecise ? ["--numbers", "exact"] : [];
+    await command(
+      "@xmlez/xsd-codegen/dist/bin.js",
+      ["schema.xsd", "--out", "types.ts", ...options],
+      directory,
+    );
     await command("@xmlez/xml-docs/dist/bin.js", ["types.ts", "--out", "parser.ts"], directory);
     return ["types.ts", "parser.ts"];
   },

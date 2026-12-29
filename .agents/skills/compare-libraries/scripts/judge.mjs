@@ -133,6 +133,25 @@ function valuesOf(element, values = new Set()) {
   return values;
 }
 
+const PLAIN = new Set([null, ...[Object, Array, Date, Map, Set].map((type) => type.prototype)]);
+
+/**
+ * Whether there is an instance of a class in a value. `structuredClone` does not fail
+ * for one: it gives a plain object, which says nothing about the library.
+ */
+export function hasClass(value, seen = new Set()) {
+  if (typeof value !== "object" || value === null || seen.has(value)) {
+    return false;
+  }
+  seen.add(value);
+  if (!PLAIN.has(Object.getPrototypeOf(value))) {
+    return true;
+  }
+  const isCollection = value instanceof Map || value instanceof Set;
+  const members = isCollection ? [...value.entries()].flat() : Object.values(value);
+  return members.some((member) => hasClass(member, seen));
+}
+
 /** Every text, number and so on in an object, also in a Map or a Date. */
 function collect(value, texts, seen = new Set()) {
   if (value instanceof Date) {
