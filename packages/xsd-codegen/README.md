@@ -137,6 +137,10 @@ xsd-codegen [options] <schema>
       --numbers <native|exact>
                          Whether numbers are all number, or bigint and string
                          where number would lose digits (default: native)
+      --ordered <type>   Keep the order of a type's elements in one array where
+                         separate properties lose it. The type is named as
+                         {namespace}local, or local in no namespace; * is every
+                         type that loses an order (repeatable)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -158,8 +162,8 @@ $ npx xml-docs src/order.ts --out src/order.xml.ts
 Wrote src/order.xml.ts
 ```
 
-Exit codes: `0` success, `1` an unreadable schema, warnings with `--strict`
-or out-of-date output, `2` usage error. Relative paths are resolved against
+Exit codes: `0` success, `1` an unreadable schema, a type that `--ordered`
+cannot order, warnings with `--strict` or out-of-date output, `2` usage error. Relative paths are resolved against
 the working directory; `npx` and npm scripts run from the package root.
 
 ## API
@@ -190,6 +194,9 @@ export class Ebook extends Book {
 With `numbers: "exact"` (`--numbers exact`), integers are `bigint` and decimals
 are strings where a `number` would lose digits. See
 [Exact numbers](#exact-numbers).
+
+With `ordered: ["{urn:example}Glossary"]` (`--ordered`), types keep the order of
+elements that separate properties lose. See [Ordered types](#ordered-types).
 
 With `jsonSchema: false` (`--no-json-schema`), the declarations leave out
 the [JSON Schema](#json-schema) tags, which are written by default.
@@ -427,6 +434,61 @@ are written back. There is a warning for this:
 ```text
 complexType "Entry": the order of an element with more than one place in the content is not kept: "a"
 ```
+
+The option [`ordered`](#ordered-types) makes one array of all three elements.
+
+### Ordered types
+
+When a sequence repeats, or an element has more than one place in it, each
+element has a property of its own by default, and their order is lost: `k v k v`
+is written as `k k v v`. There is a [warning](#diagnostics) for this. With
+`ordered`, or `--ordered` on the command line, the types that you name keep it:
+
+```bash
+npx xsd-codegen glossary.xsd --out src/glossary.ts --ordered "{urn:example}Glossary"
+```
+
+Only the elements whose order is lost go into an array, `items`, as those of a
+repeated choice do. The others keep their properties. For the content
+`title`, `(term, definition?)+`, `source`:
+
+```ts
+export interface Glossary {
+  readonly title: string;
+  readonly items: readonly (GlossaryTerm | GlossaryDefinition)[]; // term, definition, term, …
+  readonly source: string;
+}
+```
+
+An element with more than one place takes everything between its places into the
+array: `p`, `n` and `p` for the content `id, p, n, p, end`. When the order can be
+kept without an array, by declaring the properties in another order, there is
+none.
+
+**It has a price.** To find the terms, you filter `items` by `kind`. The types also
+say less: that an element is required, or how often it occurs, is not said for the
+elements in the array. That is why it is off by default, and chosen for each type.
+
+**Names.** A type is named as `{namespace}local`, or `local` in no namespace, and
+an element with an anonymous type by the name of the element. `"*"` stands for
+every type that loses an order and can keep it. Prefer names: with `"*"`, a new
+version of a schema can turn properties into an array. It is an error to name a
+type that is unknown, that has no order to keep, or whose order cannot be kept.
+
+**Extensions** of an ordered type inherit the array. One that adds an element of
+the array again has an array of its own, which also holds what is between, and is
+written without `extends`. An element of an extension that is named `items` gets
+the name `itemsElement`, as it does beside a repeated choice.
+
+When only the extension is named, it is ordered as far as its own content is
+concerned: `(a, b)+` in an extension of `(k, v)+` becomes an array, and the base
+type keeps its warning. When the order is lost in the base type, an error says
+which type to name. A **restriction** has content of its own, so it is not ordered
+with its base type. Name it too.
+
+**What cannot be ordered** is a part with an `xs:any`. It keeps its properties and
+its warning, also in an extension that would need one in the array. `ordered`
+cannot be used together with `roundTrip`.
 
 ### `xsi:type` and `xsi:nil` in unions
 
@@ -708,7 +770,8 @@ generation continues:
   [its text is not modelled](#text-of-mixed-types);
 - repeated choices with a sequence or `any` among their branches, or with an
   element that is on its own before them: the relative order of the elements is
-  not kept;
+  not kept. The option [`ordered`](#ordered-types) keeps this order, and those
+  of the next two;
 - repeated sequences of more than one element, or of an element and an `any`,
   such as `(term, definition)*`: each element gets an array of its own, so the
   types do not say which `definition` belongs to which `term`, and all terms

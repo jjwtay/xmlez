@@ -6,10 +6,15 @@ import { settleNamespace } from "./complex.js";
 import { warnSharedKinds } from "./kinds.js";
 import { warnContentOrder } from "./order-warnings.js";
 import { withNilType } from "./member-types.js";
+import { inSchemaOrder } from "./ordered-arrays.js";
 import { addProp, mergedProp, sameAttribute, sameElement } from "./props.js";
 import { keepNilAttributes } from "./nil-attributes.js";
 import { moveWildcardLast } from "./wildcards.js";
 import type { GeneratorState } from "./state.js";
+
+/** Whether a property is for elements, other than the list of a type with mixed content. */
+const isElementOrWildcard = (prop: Prop): boolean =>
+  (prop.tag === "element" && prop.text !== true) || prop.tag === "any";
 
 /** Whether an extension's property is the base type's, declared again: a wildcard or an attribute. */
 function isRedeclared(own: Prop, inherited: Prop): boolean {
@@ -177,9 +182,17 @@ export function settleInherited(state: GeneratorState): void {
     settled.set(decl, decl.props);
     const parent = decl.extends === undefined ? undefined : byName.get(decl.extends);
     const base = parent === undefined ? [] : settle(parent);
+    const ordered = decl.source?.ordered;
     if (base.length > 0) {
-      const props = besideBase(decl.props, base);
-      decl.props = props ?? withBase(state, decl.props, base);
+      const props = ordered?.isStandalone === true ? undefined : besideBase(decl.props, base);
+      decl.props =
+        props ??
+        withBase(
+          state,
+          decl.props,
+          // It has the elements of its base types already.
+          ordered?.isStandalone === true ? base.filter((prop) => !isElementOrWildcard(prop)) : base,
+        );
       if (props === undefined) {
         delete decl.extends;
         if (decl.root === undefined && decl.source !== undefined) {
@@ -187,6 +200,9 @@ export function settleInherited(state: GeneratorState): void {
         }
       }
       describeAgain(state, decl, props === undefined);
+    }
+    if (ordered !== undefined) {
+      decl.props = inSchemaOrder(decl.props, ordered.order);
     }
     if (decl.source !== undefined) {
       const { context } = decl.source;

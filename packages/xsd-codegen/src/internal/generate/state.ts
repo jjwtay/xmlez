@@ -109,6 +109,12 @@ export class GeneratorState {
     }
   >();
 
+  /** Types that lose an order of their elements. */
+  readonly losesOrder = new Set<ComplexType>();
+
+  /** For ordered types that lose an order in a base type: the name of that one. */
+  readonly baseToName = new Map<ComplexType, string>();
+
   usesXmlNode = false;
 
   /** While above zero, diagnostics are suppressed (when re-reading inherited attributes). */
@@ -130,6 +136,8 @@ export class GeneratorState {
     readonly openGroups: boolean,
     /** Whether numbers keep every digit. */
     readonly numbers: "native" | "exact",
+    /** Types that keep the order of their elements in arrays. */
+    readonly ordered: ReadonlySet<ComplexType>,
     resolver: (state: GeneratorState) => Resolver,
     /** The originals of `xs:redefine`, which have a name of their own in `set`. */
     readonly separated: Omit<SeparatedSet, "set">,

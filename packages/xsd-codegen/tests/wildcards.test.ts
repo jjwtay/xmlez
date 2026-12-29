@@ -49,7 +49,9 @@ describe("the order of a wildcard among elements", () => {
   });
 
   it.each<CodegenStyle>(["type", "class"])("is kept with style %s", async (style) => {
-    expect(await written(schemaOf(sequence(A, ANY, B)), ["a x:p b"], style)).toEqual(["a x:p b"]);
+    expect(await written(schemaOf(sequence(A, ANY, B)), ["a x:p b"], { style })).toEqual([
+      "a x:p b",
+    ]);
   });
 
   it.each<CodegenStyle>(["interface", "type", "class"])(
@@ -57,7 +59,7 @@ describe("the order of a wildcard among elements", () => {
     async (style) => {
       const anyAttribute = `<xs:anyAttribute namespace="##other"/>`;
       const xsd = extending(sequence(A, ANY) + anyAttribute, sequence(ANY, B) + anyAttribute);
-      expect(await written(xsd, ["a x:p b"], style)).toEqual(["a x:p b"]);
+      expect(await written(xsd, ["a x:p b"], { style })).toEqual(["a x:p b"]);
     },
   );
 

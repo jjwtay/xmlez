@@ -1,8 +1,9 @@
 /** The declarations and properties the generator builds before printing them. */
 
-import type { ComplexType, SchemaDocument } from "@xmlez/xsd";
+import type { ComplexType, Element, SchemaDocument } from "@xmlez/xsd";
 import type { SimpleInfo } from "../simple.js";
 import type { Occurs } from "./occurs.js";
+import type { OrderedContent } from "./ordered-parts.js";
 
 type PropTag = "kind" | "type" | "nil" | "attribute" | "text" | "element" | "any" | "anyAttribute";
 
@@ -72,6 +73,8 @@ export interface Prop {
 export interface Source {
   readonly node: ComplexType;
   readonly context: Context;
+  /** With `ordered`: which of its elements are in arrays. */
+  readonly ordered?: OrderedContent | undefined;
 }
 
 export interface ObjectDecl {
@@ -113,6 +116,16 @@ export interface Context {
   /** Prefix for names of anonymous types. */
   readonly owner: string;
   readonly order: number;
+  /** With `ordered`: the arrays that elements of the type's content are in. */
+  readonly ordered?: ReadonlyMap<Element, OrderedArray> | undefined;
+}
+
+/** An array that keeps the order of the elements in it, for the option `ordered`. */
+export interface OrderedArray {
+  readonly nodes: readonly { readonly node: Element; readonly context: Context }[];
+  readonly optional: boolean;
+  /** Whether the type has the property already. */
+  isAdded: boolean;
 }
 
 export const ANY_TYPE = "AnyType";

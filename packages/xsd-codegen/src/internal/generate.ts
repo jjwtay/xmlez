@@ -1,4 +1,9 @@
-import { type LoadSchemaSetOptions, type SchemaSet, loadSchemaSet } from "@xmlez/xsd";
+import {
+  type ComplexType,
+  type LoadSchemaSetOptions,
+  type SchemaSet,
+  loadSchemaSet,
+} from "@xmlez/xsd";
 import type { CodegenOptions, CodegenResult } from "../types.js";
 import { isComplexElement } from "./generate/substitution.js";
 import { elementContent } from "./generate/complex.js";
@@ -6,13 +11,15 @@ import { ensureAnonymous, ensureElement, ensureType } from "./generate/declarati
 import { addAttributeGroups, addHolders } from "./generate/holders.js";
 import { settleInherited } from "./generate/inherited.js";
 import { settleMixedText } from "./generate/mixed-text.js";
+import { EVERY, checkOrdered, typesNamed, typesToOrder } from "./generate/ordered-types.js";
 import { separateOriginals } from "./generate/originals.js";
 import { print } from "./generate/print.js";
 import { GeneratorState, UNNAMED } from "./generate/state.js";
 
-/** The names that a run gave. */
-interface Named {
-  readonly names: ReadonlySet<string>;
+/** What a run gave, and what it knew. */
+interface Attempt {
+  readonly code: string;
+  readonly state: GeneratorState;
 }
 
 /** Builds every declaration, in document order, and prints the module. */
@@ -58,10 +65,18 @@ function run(state: GeneratorState): string {
  * @param set - A schema set from `loadSchemaSet`.
  * @param options - The declaration style, and which tags to write.
  * @returns The module's code, and warnings.
+ * @throws When `ordered` names a type that is unknown, or that it cannot order.
  */
 export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): CodegenResult {
+  const names = options.ordered ?? [];
+  if (names.length > 0 && options.roundTrip === true) {
+    throw new Error("ordered cannot be used together with roundTrip");
+  }
   const { set: separated, ...originals } = separateOriginals(set);
-  const attempt = (othersNames: ReadonlySet<string> | undefined): CodegenResult & Named => {
+  const attempt = (
+    othersNames: ReadonlySet<string> | undefined,
+    ordered: ReadonlySet<ComplexType>,
+  ): Attempt => {
     const state = new GeneratorState(
       separated,
       options.style ?? "interface",
@@ -72,6 +87,7 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
       options.nilAttributes === "keep",
       options.openGroups ?? false,
       options.numbers ?? "native",
+      ordered,
       (self) => ({
         type: (key) => ensureType(self, key),
         element: (key) => ensureElement(self, key),
@@ -81,16 +97,29 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
       originals,
       othersNames,
     );
-    return { code: run(state), diagnostics: state.diagnostics, names: state.names };
+    return { code: run(state), state };
   };
+  const named = typesNamed(separated, names);
+  // Which types lose an order is known when they are generated without the option.
+  const losesOrder =
+    names.length === 0 ? new Set<ComplexType>() : attempt(undefined, new Set()).state.losesOrder;
+  let ordered = typesToOrder(separated, names, named, originals.originals, losesOrder);
+  // An extension can lose an order that it had, when its base type is ordered.
+  for (let size = names.includes(EVERY) ? 0 : ordered.size; size < ordered.size;) {
+    size = ordered.size;
+    ordered = new Set([...ordered, ...attempt(undefined, ordered).state.losesOrder]);
+  }
   // The originals of xs:redefine are named last. Inline types get their names
   // while generating, so it takes a first run to know all of the others.
   const others =
     originals.originals.size === 0
       ? new Set<string>()
-      : new Set([...attempt(undefined).names].filter((name) => !name.includes(UNNAMED)));
-  const { code, diagnostics } = attempt(others);
-  return { code, diagnostics };
+      : new Set(
+          [...attempt(undefined, ordered).state.names].filter((name) => !name.includes(UNNAMED)),
+        );
+  const { code, state } = attempt(others, ordered);
+  checkOrdered(state, named, losesOrder);
+  return { code, diagnostics: state.diagnostics };
 }
 
 /**
