@@ -13,6 +13,7 @@ export const PROJECTS = [
   "wfs-ts",
   "cap-alerts-ts",
   "sld-ts",
+  "shapefile-ts",
 ] as const;
 
 export type Project = (typeof PROJECTS)[number];

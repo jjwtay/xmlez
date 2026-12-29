@@ -130,6 +130,7 @@ describe("the checks", () => {
       "sign-off/wfs-ts": "pending",
       "sign-off/cap-alerts-ts": "pending",
       "sign-off/sld-ts": "pending",
+      "sign-off/shapefile-ts": "pending",
     });
     expect(notices(fake)).toEqual([]);
   });
@@ -361,7 +362,7 @@ describe("the notice for the user", () => {
     say(fake, answer("kml-ts"));
     await reviewAll(fake.request, NOW);
     expect(notices(fake)[0]).toMatch(
-      /stuck.*gpx-ts, gml-ts, aixm-ts, wms-ts, wmts-ts, avwx-ts, wfs-ts, cap-alerts-ts, sld-ts/s,
+      /stuck.*gpx-ts, gml-ts, aixm-ts, wms-ts, wmts-ts, avwx-ts, wfs-ts, cap-alerts-ts, sld-ts, shapefile-ts/s,
     );
   });
 

@@ -158,5 +158,6 @@ parseBook(`<book id="b1"><title>Dune</title><year>soon</year><authors/></book>`,
 | [wfs-ts](https://jjwtay.github.io/wfs-ts/)               | WFS capabilities, requests, filters and transactions                                            |
 | [cap-alerts-ts](https://jjwtay.github.io/cap-alerts-ts/) | Public alerts in CAP 1.2 and the feeds that list them, with GeoJSON                             |
 | [sld-ts](https://jjwtay.github.io/sld-ts/)               | Map styles in SLD 1.0.0 and 1.1.0: parsing, building, evaluation and legends                    |
+| [shapefile-ts](https://jjwtay.github.io/shapefile-ts/)   | Shapefiles, with their metadata of ArcGIS, FGDC and ISO 19139 in XML, and GeoJSON               |
 
 </div>
