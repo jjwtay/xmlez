@@ -1,4 +1,7 @@
-# xmlez
+<h1 align="center">
+  <!-- One image with its own background: a <picture> follows the color scheme of the system, which can differ from the theme of GitHub. -->
+  <img src="docs/public/logo-banner.svg" alt="xmlez" height="120">
+</h1>
 
 TypeScript monorepo (npm workspaces) of XML tooling.
 
