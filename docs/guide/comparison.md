@@ -132,9 +132,11 @@ is [in the repository](https://github.com/jjwtay/xmlez/tree/main/.agents/skills/
   xsd-to-zod, xml-poto and xenever check patterns and ranges. xsd-to-zod can
   also validate a document with libxml2.
 - **Order in repeated sequences.** For a sequence that repeats as a whole, or an
-  element with more than one place in a sequence, xsd-codegen warns that the
-  order is not kept, and the document that is written can be invalid. xsd-to-zod
-  keeps the order when you write the object that it read. The order is not in the
+  element with more than one place in a sequence, xsd-codegen by default warns
+  that the order is not kept, and the document that is written can be invalid. The
+  option [`ordered`](/packages/xsd-codegen#ordered-types) keeps it for the types
+  that you name, in one array. xsd-to-zod keeps the order without an option, when
+  you write the object that it read. The order is not in the
   object itself, so adding or removing items can lose it, and so does copying the
   object that holds them, such as with `structuredClone` or a spread.
 - **Long integers and decimals.** xsd-to-zod and xenever can read them exactly

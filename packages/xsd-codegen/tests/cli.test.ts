@@ -241,6 +241,39 @@ describe("xsd-codegen", () => {
     });
   });
 
+  describe("--ordered", () => {
+    const PAIRS_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" targetNamespace="urn:p=1">
+      <xs:complexType name="Pairs"><xs:sequence maxOccurs="unbounded">
+        <xs:element name="k" type="xs:string"/><xs:element name="v" type="xs:string"/>
+      </xs:sequence></xs:complexType>
+    </xs:schema>`;
+
+    it("orders the types that it names, and can be repeated", async () => {
+      const project = await createTestProject({ "p.xsd": PAIRS_XSD });
+      const args = ["p.xsd", "-o", "p.ts", "--strict"];
+      expect((await run(project, args)).code).toBe(1);
+      const name = "{urn:p=1}Pairs";
+      expect(await run(project, [...args, "--ordered", name, "--ordered", "*"])).toEqual({
+        code: 0,
+        stdout: "Wrote p.ts",
+        stderr: "",
+      });
+      expect(await readFile(project.file("p.ts"), "utf8")).toContain(
+        "readonly items: readonly (PairsK | PairsV)[];",
+      );
+    });
+
+    it("fails for a name without effect, and writes nothing", async () => {
+      const project = await createTestProject({ "p.xsd": PAIRS_XSD });
+      expect(await run(project, ["p.xsd", "-o", "p.ts", "--ordered", "Pairs"])).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: 'xsd-codegen: ordered: the schema has no type "Pairs"',
+      });
+      await expect(readFile(project.file("p.ts"), "utf8")).rejects.toThrow("ENOENT");
+    });
+  });
+
   it("fails when the schema cannot be loaded", async () => {
     const project = await noteProject();
     const result = await run(project, ["nope.xsd", "-o", "nope.ts"]);
@@ -255,6 +288,10 @@ describe("xsd-codegen", () => {
     [
       ["a.xsd", "-o", "x.ts", "--style", "struct"],
       "--style must be interface, type or class, got 'struct'",
+    ],
+    [
+      ["a.xsd", "-o", "x.ts", "--ordered", "T", "--round-trip"],
+      "--ordered cannot be used together with --round-trip",
     ],
     [["--nope"], "Unknown option '--nope'"],
   ])("rejects %j", async (args, message) => {

@@ -80,6 +80,20 @@ export interface CodegenOptions {
    * @defaultValue `"native"`
    */
   readonly numbers?: "native" | "exact";
+  /**
+   * Types that keep the order of their elements where separate properties lose
+   * it, by Clark name (`"{namespace}local"`, or `"local"` in no namespace). An
+   * element with a type of its own is named by its own name. `"*"` stands for
+   * every type that loses an order and can keep it.
+   *
+   * Such a type has one array, `items`, for the elements whose order is lost,
+   * as for a repeated choice; the elements around them keep their properties.
+   * It is an error to name a type that is unknown, has no order to keep, or
+   * cannot keep it, and to use this together with `roundTrip`.
+   *
+   * @defaultValue `[]`
+   */
+  readonly ordered?: readonly string[];
 }
 
 /** A schema construct the generated types cannot represent exactly. */

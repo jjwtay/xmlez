@@ -18,6 +18,7 @@ import { elementValueType } from "./type-refs.js";
 import { typedUnion } from "./xsi-type.js";
 import { listAware } from "./list-values.js";
 import { warnSharedKinds } from "./kinds.js";
+import { addArray, isInArray, isOneProperty } from "./ordered-arrays.js";
 import { globalMember } from "./member-types.js";
 import { choiceMembers, elementMembers } from "./unions.js";
 import { moveWildcardLast } from "./wildcards.js";
@@ -49,12 +50,17 @@ export function readParticle(
       }
       break;
     case "choice": {
-      const members =
-        occurs.max > 1 && particle.particles.length > 1
-          ? choiceMembers(state, particle, context, groups)
-          : undefined;
+      const isRepeated =
+        occurs.max > 1 &&
+        particle.particles.length > 1 &&
+        !(
+          context.ordered !== undefined &&
+          (isInArray(state, particle, context.document, context.ordered, groups) ||
+            isOneProperty(state, particle, context.document, groups))
+        );
+      const members = isRepeated ? choiceMembers(state, particle, context, groups) : undefined;
       // A union needs two members: one alone is read as an ordinary element below.
-      if (occurs.max > 1 && particle.particles.length > 1 && members?.length !== 1) {
+      if (isRepeated && members?.length !== 1) {
         const union: Prop | undefined = members && {
           name: "items",
           tag: "element",
@@ -69,7 +75,8 @@ export function readParticle(
           }
           break;
         }
-        if (!state.warnedChoices.has(context.label)) {
+        // An extension can read the content of its base type again, without diagnostics.
+        if (state.quiet === 0 && !state.warnedChoices.has(context.label)) {
           state.warnedChoices.add(context.label);
           const withSequence = particle.particles.some((child) => child.kind === "sequence");
           state.warn(
@@ -103,9 +110,15 @@ export function readParticle(
       }
       break;
     }
-    case "element":
-      elementParticle(state, particle, occurs, context, props);
+    case "element": {
+      const array = context.ordered?.get(particle);
+      if (array === undefined) {
+        elementParticle(state, particle, occurs, context, props);
+      } else {
+        addArray(state, array, context, props);
+      }
       break;
+    }
     case "any":
       if (!props.some((prop) => prop.tag === "any")) {
         state.usesXmlNode = true;

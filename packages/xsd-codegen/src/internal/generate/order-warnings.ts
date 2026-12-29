@@ -1,36 +1,18 @@
 /** Warnings for elements that are written in another order than a document can have them. */
 
 import { clarkName, splitClarkName } from "@xmlez/xsd";
-import { type Step, contentOrderOf } from "./content-order.js";
+import { type Step, contentOrderOf, placesOf } from "./content-order.js";
 import type { Prop, Source } from "./decl.js";
 import type { GeneratorState } from "./state.js";
 
-/**
- * The place of each step's property among those of a type and its base types,
- * in the order they are written in; `undefined` for a step without one.
- */
-function placesOf(
-  steps: readonly Step[],
-  written: readonly Prop[],
-): readonly (number | undefined)[] {
-  const places = new Map<string, number>();
-  for (const [index, prop] of written.entries()) {
-    if (prop.tag !== "element") {
-      continue;
-    }
-    for (const { namespace, xmlName = "" } of prop.members ?? [prop]) {
-      const element = clarkName(namespace, xmlName);
-      places.set(element, places.get(element) ?? index);
-    }
-  }
-  const wildcard = written.findIndex((prop) => prop.tag === "any");
-  return steps.map(({ names, elements }) =>
-    names === undefined
-      ? wildcard
-      : elements
-          .map((element) => places.get(element))
-          .reduce((a, b) => (a === undefined || (b !== undefined && b < a) ? b : a), undefined),
-  );
+/** Whether several properties read the elements of a step, which is a repeated choice then. */
+function isSplit({ elements, nodes }: Step, props: readonly Prop[]): boolean {
+  const reads = (prop: Prop): boolean =>
+    prop.tag === "element" &&
+    (prop.members ?? [prop]).some(({ namespace, xmlName = "" }) =>
+      elements.includes(clarkName(namespace, xmlName)),
+    );
+  return nodes.length > 1 && props.filter(reads).length > 1;
 }
 
 /** The names of a step for the elements that other steps have too. */
@@ -56,7 +38,7 @@ const listOf = (names: ReadonlySet<string>): string =>
  */
 export function warnContentOrder(
   state: GeneratorState,
-  { node, context }: Source,
+  { node, context, ordered }: Source,
   written: readonly Prop[],
   base: readonly Prop[],
 ): void {
@@ -68,7 +50,11 @@ export function warnContentOrder(
     const [first, second] = [basePlaces[before], basePlaces[after]];
     return first !== undefined && second !== undefined && first > second;
   };
-  let repeated: "sequence" | "choice" | undefined;
+  // An ordered type reads the content of its base types itself, when it cannot extend them.
+  const isSplitHere =
+    ordered?.isStandalone === true &&
+    steps.slice(0, inherited).some((step) => isSplit(step, written) && !isSplit(step, base));
+  let repeated: "sequence" | "choice" | undefined = isSplitHere ? "choice" : undefined;
   /** Pairs of places whose order a repetition loses already. */
   const lost = new Set<string>();
   const late: { readonly before: number; readonly after: number }[] = [];
@@ -95,6 +81,9 @@ export function warnContentOrder(
   }
   // A repeated choice that is not one array has its warning already.
   const isWarned = state.warnedChoices.has(context.label);
+  if (repeated !== undefined || isWarned || late.length > 0) {
+    state.losesOrder.add(node);
+  }
   if (repeated !== undefined && !isWarned) {
     state.warn(context, `the order of elements in a repeated ${repeated} is not kept`);
   }
@@ -114,6 +103,12 @@ export function warnContentOrder(
     // One of the two is written where the same element is elsewhere: before
     // here, or in the place of an extension that declares it again.
     const isEarlier = places.indexOf(places[after]) < after;
+    if (ordered !== undefined && isEarlier && steps[after]?.names === undefined) {
+      // The wildcard has another place, before this one. Types that are not
+      // ordered have no warning for it.
+      steps[before]?.names?.forEach((name) => afterWildcard.add(name));
+      continue;
+    }
     for (const name of sharedNames(steps, isEarlier ? after : before)) {
       severalPlaces.add(name);
     }

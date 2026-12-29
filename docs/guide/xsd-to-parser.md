@@ -207,7 +207,9 @@ Wrote src/order.ts
 
 Warnings about the order of elements mean that a document can be written back
 with its elements in another order, and that it may then not be valid. See
-[which content models give one](/packages/xsd-codegen#diagnostics).
+[which content models give one](/packages/xsd-codegen#diagnostics). Pass
+`--ordered <type>` to keep the order of a type's elements in one array; see
+[ordered types](/packages/xsd-codegen#ordered-types).
 
 A schema set whose namespaces reuse element names (KML's `kml:altitudeMode` and
 `gx:altitudeMode`) gets a warning that two elements of a union share a kind.

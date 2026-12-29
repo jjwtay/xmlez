@@ -5,7 +5,7 @@ import { generate } from "@xmlez/xml-docs";
 import { XSD_NAMESPACE } from "@xmlez/xsd";
 import { expect } from "vitest";
 
-import { generateTypesFromXsd, type CodegenStyle } from "@xmlez/xsd-codegen";
+import { generateTypesFromXsd, type CodegenOptions } from "@xmlez/xsd-codegen";
 
 import { STRICT_OPTIONS, createTestProject } from "./helpers.js";
 
@@ -36,16 +36,16 @@ export const extending = (base: string, own: string): string =>
     `<xs:complexType name="Base">${base}</xs:complexType>`,
   );
 
-export const generateFrom = (xsd: string, style: CodegenStyle = "interface") =>
-  generateTypesFromXsd("r.xsd", { adapter, load: () => xsd, style });
+export const generateFrom = (xsd: string, options: CodegenOptions = {}) =>
+  generateTypesFromXsd("r.xsd", { ...options, adapter, load: () => xsd });
 
 /** Reads documents given as names (`a x:p b`) and gives the names in the order they are written. */
 export async function written(
   xsd: string,
   documents: readonly string[],
-  style?: CodegenStyle,
+  options?: CodegenOptions,
 ): Promise<readonly string[]> {
-  const project = await createTestProject({ "r.ts": (await generateFrom(xsd, style)).code });
+  const project = await createTestProject({ "r.ts": (await generateFrom(xsd, options)).code });
   const parser = generate({
     files: [project.file("r.ts")],
     outFile: project.file("r.xml.ts"),
@@ -63,5 +63,8 @@ export async function written(
   });
 }
 
-export const warningsOf = async (xsd: string): Promise<readonly string[]> =>
-  (await generateFrom(xsd)).diagnostics.map((diagnostic) => diagnostic.message);
+export const warningsOf = async (
+  xsd: string,
+  options?: CodegenOptions,
+): Promise<readonly string[]> =>
+  (await generateFrom(xsd, options)).diagnostics.map((diagnostic) => diagnostic.message);

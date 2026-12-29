@@ -146,7 +146,9 @@ describe("an element on its own and in a union", () => {
       expect(await propertiesOf(xsd)).toBe(properties);
       expect(await warningsOf(xsd)).toEqual(warnings);
       for (const style of STYLES) {
-        expect(await written(xsd, Object.keys(documents), style)).toEqual(Object.values(documents));
+        expect(await written(xsd, Object.keys(documents), { style })).toEqual(
+          Object.values(documents),
+        );
       }
     },
   );

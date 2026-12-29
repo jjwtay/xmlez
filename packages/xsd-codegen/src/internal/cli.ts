@@ -48,14 +48,18 @@ Options:
       --numbers <native|exact>
                          Whether numbers are all number, or bigint and string
                          where number would lose digits (default: native)
+      --ordered <type>   Keep the order of a type's elements in one array where
+                         separate properties lose it. The type is named as
+                         {namespace}local, or local in no namespace; * is every
+                         type that loses an order (repeatable)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
   -h, --help             Show this help
   -v, --version          Show the version
 
-Exit codes: 0 success, 1 unreadable schema, warnings with --strict or
-out-of-date output, 2 usage error.
+Exit codes: 0 success, 1 unreadable schema, a type that cannot be ordered,
+warnings with --strict or out-of-date output, 2 usage error.
 
 Then generate a parser with: xml-docs <out> --out <parser>`;
 
@@ -148,6 +152,7 @@ function parse(args: readonly string[]) {
         "nil-attributes": { type: "string" },
         "open-groups": { type: "boolean" },
         numbers: { type: "string" },
+        ordered: { type: "string", multiple: true },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -193,6 +198,11 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
     throw new UsageError(`--numbers must be native or exact, got '${numbers}'`);
   }
 
+  const ordered = values.ordered ?? [];
+  if (ordered.length > 0 && values["round-trip"] === true) {
+    throw new UsageError("--ordered cannot be used together with --round-trip");
+  }
+
   const readUrl = io.readUrl ?? fetchText;
   const location = URL_LOCATION.test(schema) ? schema : path.resolve(io.cwd, schema);
   let result;
@@ -207,6 +217,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       nilAttributes,
       openGroups: values["open-groups"] === true,
       numbers,
+      ordered,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)

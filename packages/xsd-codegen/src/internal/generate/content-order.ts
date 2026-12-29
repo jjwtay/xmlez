@@ -10,10 +10,17 @@ import {
   type TypeDefParticle,
   clarkName,
 } from "@xmlez/xsd";
+import type { Prop } from "./decl.js";
 import { type Occurs, occursOf, times } from "./occurs.js";
 import type { GeneratorState } from "./state.js";
 
-type Particle = TypeDefParticle | GroupParticle | NestedParticle | AllParticle;
+export type Particle = TypeDefParticle | GroupParticle | NestedParticle | AllParticle;
+
+/** An element of the schema, and the document that it is in. */
+export interface ElementNode {
+  readonly node: Element;
+  readonly document: SchemaDocument;
+}
 
 /** Something that one property reads: an element, a repeated choice of elements, or a wildcard. */
 export interface Step {
@@ -21,6 +28,8 @@ export interface Step {
   readonly names: readonly string[] | undefined;
   /** The elements that can be here: with the substitutes, and without abstract elements. */
   readonly elements: readonly string[];
+  /** The elements of the schema: more than one for a repeated choice. */
+  readonly nodes: readonly ElementNode[];
 }
 
 /** Steps that can come before others. Both are ranges in the list of steps, without their ends. */
@@ -31,16 +40,28 @@ export interface Precedence {
   readonly repeated: "sequence" | "choice" | undefined;
 }
 
+/** The content that a type has itself, among that of the types it extends. */
+export interface Level {
+  readonly node: ComplexType;
+  readonly document: SchemaDocument;
+  /** The name of the type, for one that others extend. */
+  readonly key: string | undefined;
+  /** Its first step. */
+  readonly start: number;
+}
+
 export interface ContentOrder {
   /** In the order of the schema, those of base types first. */
   readonly steps: Step[];
   readonly precedences: Precedence[];
   /** The number of steps that come from base types. */
   inherited: number;
+  /** The types whose content this is, base types first. */
+  readonly levels: Level[];
 }
 
 /** An element's step, or `undefined` for an element that gets no property. */
-function elementStep(
+export function elementStep(
   state: GeneratorState,
   node: Element,
   document: SchemaDocument,
@@ -51,7 +72,7 @@ function elementStep(
       form === "qualified" ? document.targetNamespace : undefined,
       node.name ?? "",
     );
-    return { names: [key], elements: [key] };
+    return { names: [key], elements: [key], nodes: [{ node, document }] };
   }
   const key = state.set.resolveQName(node.ref, document);
   if (key === undefined) {
@@ -61,11 +82,13 @@ function elementStep(
     const element = state.set.elements.get(member);
     return element !== undefined && element.node.abstract !== true;
   });
-  return elements.length === 0 ? undefined : { names: [key], elements };
+  return elements.length === 0
+    ? undefined
+    : { names: [key], elements, nodes: [{ node, document }] };
 }
 
 /** The particle of a group that is referred to, unless it is missing or inside of itself. */
-function groupContent(
+export function groupContent(
   state: GeneratorState,
   particle: Extract<Particle, { readonly kind: "group" }>,
   document: SchemaDocument,
@@ -123,7 +146,7 @@ function addParticle(
   const isRepeated = occurs.max > 1;
   switch (particle.kind) {
     case "any":
-      steps.push({ names: undefined, elements: [] });
+      steps.push({ names: undefined, elements: [], nodes: [] });
       break;
     case "element": {
       const step = elementStep(state, particle, document);
@@ -158,6 +181,7 @@ function addParticle(
           steps.push({
             names: union.flatMap((step) => step.names ?? []),
             elements: union.flatMap((step) => step.elements),
+            nodes: union.flatMap((step) => step.nodes),
           });
         }
         break;
@@ -188,6 +212,7 @@ function addType(
   document: SchemaDocument,
   order: ContentOrder,
   seen: ReadonlySet<ComplexType>,
+  name?: string,
 ): void {
   const content = node.content;
   if (content?.kind === "simpleContent") {
@@ -197,11 +222,12 @@ function addType(
     const key = state.set.resolveQName(content.derivation.base, document);
     const base = key === undefined ? undefined : state.set.types.get(key);
     if (base?.node.kind === "complexType" && !seen.has(base.node)) {
-      addType(state, base.node, base.document, order, new Set([...seen, base.node]));
+      addType(state, base.node, base.document, order, new Set([...seen, base.node]), key);
     }
   }
   const inherited = order.steps.length;
   order.inherited = inherited;
+  order.levels.push({ node, document, key: name, start: inherited });
   const particle = content === undefined ? node.particle : content.derivation.particle;
   if (particle === undefined) {
     return;
@@ -223,7 +249,35 @@ export function contentOrderOf(
   node: ComplexType,
   document: SchemaDocument,
 ): ContentOrder {
-  const order: ContentOrder = { steps: [], precedences: [], inherited: 0 };
+  const order: ContentOrder = { steps: [], precedences: [], inherited: 0, levels: [] };
   addType(state, node, document, order, new Set([node]));
   return order;
+}
+
+/**
+ * The place of each step's property among those of a type and its base types,
+ * in the order they are written in; `undefined` for a step without one.
+ */
+export function placesOf(
+  steps: readonly Step[],
+  written: readonly Prop[],
+): readonly (number | undefined)[] {
+  const places = new Map<string, number>();
+  for (const [index, prop] of written.entries()) {
+    if (prop.tag !== "element") {
+      continue;
+    }
+    for (const { namespace, xmlName = "" } of prop.members ?? [prop]) {
+      const element = clarkName(namespace, xmlName);
+      places.set(element, places.get(element) ?? index);
+    }
+  }
+  const wildcard = written.findIndex((prop) => prop.tag === "any");
+  return steps.map(({ names, elements }) =>
+    names === undefined
+      ? wildcard
+      : elements
+          .map((element) => places.get(element))
+          .reduce((a, b) => (a === undefined || (b !== undefined && b < a) ? b : a), undefined),
+  );
 }
