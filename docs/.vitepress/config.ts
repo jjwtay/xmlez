@@ -47,6 +47,9 @@ const sidebar: DefaultTheme.Sidebar = [
   { text: "API reference", collapsed: true, items: apiItems },
 ];
 
+/** The published site. Link previews need the absolute URL of their image. */
+const SITE = "https://jjwtay.github.io/xmlez/";
+
 export default defineConfig({
   title: "xmlez",
   titleTemplate: ":title · xmlez",
@@ -58,6 +61,8 @@ export default defineConfig({
   srcExclude: ["scripts/**", "tests/**", "README.md"],
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}logo.svg` }],
+    ["meta", { property: "og:image", content: `${SITE}social.png` }],
+    ["meta", { name: "twitter:card", content: "summary_large_image" }],
     ["meta", { name: "theme-color", content: "#5b5bd6" }],
     ["meta", { property: "og:title", content: "xmlez · Typed XML for TypeScript" }],
   ],
@@ -82,7 +87,9 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: "/logo.svg",
+    // Switched by the theme of the site itself, not that of the system.
+    logo: { light: "/logo-wordmark.svg", dark: "/logo-wordmark-dark.svg", alt: "xmlez" },
+    siteTitle: false,
     nav: [
       { text: "Guide", link: "/guide/introduction", activeMatch: "/guide/" },
       { text: "Packages", items: packageNavItems, activeMatch: "/packages/" },
