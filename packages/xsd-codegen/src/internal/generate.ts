@@ -11,7 +11,14 @@ import { ensureAnonymous, ensureElement, ensureType } from "./generate/declarati
 import { addAttributeGroups, addHolders } from "./generate/holders.js";
 import { settleInherited } from "./generate/inherited.js";
 import { settleMixedText } from "./generate/mixed-text.js";
-import { EVERY, checkOrdered, typesNamed, typesToOrder } from "./generate/ordered-types.js";
+import { orderedMessage } from "./generate/ordered-advice.js";
+import {
+  EVERY,
+  type OrderProblem,
+  orderProblem,
+  typesNamed,
+  typesToOrder,
+} from "./generate/ordered-types.js";
 import { separateOriginals } from "./generate/originals.js";
 import { print } from "./generate/print.js";
 import { GeneratorState, UNNAMED } from "./generate/state.js";
@@ -20,6 +27,11 @@ import { GeneratorState, UNNAMED } from "./generate/state.js";
 interface Attempt {
   readonly code: string;
   readonly state: GeneratorState;
+}
+
+/** What the names in the option `ordered` gave, and the first that cannot be ordered. */
+interface OrderedAttempt extends Attempt {
+  readonly problem: OrderProblem | undefined;
 }
 
 /** Builds every declaration, in document order, and prints the module. */
@@ -99,26 +111,32 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
     );
     return { code: run(state), state };
   };
-  const named = typesNamed(separated, names);
   // Which types lose an order is known when they are generated without the option.
   const losesOrder =
     names.length === 0 ? new Set<ComplexType>() : attempt(undefined, new Set()).state.losesOrder;
-  let ordered = typesToOrder(separated, names, named, originals.originals, losesOrder);
-  // An extension can lose an order that it had, when its base type is ordered.
-  for (let size = names.includes(EVERY) ? 0 : ordered.size; size < ordered.size;) {
-    size = ordered.size;
-    ordered = new Set([...ordered, ...attempt(undefined, ordered).state.losesOrder]);
+  const attemptWith = (orderedNames: readonly string[]): OrderedAttempt => {
+    const named = typesNamed(separated, orderedNames);
+    let ordered = typesToOrder(separated, orderedNames, named, originals.originals, losesOrder);
+    // An extension can lose an order that it had, when its base type is ordered.
+    for (let size = orderedNames.includes(EVERY) ? 0 : ordered.size; size < ordered.size;) {
+      size = ordered.size;
+      ordered = new Set([...ordered, ...attempt(undefined, ordered).state.losesOrder]);
+    }
+    // The originals of xs:redefine are named last. Inline types get their names
+    // while generating, so it takes a first run to know all of the others.
+    const others =
+      originals.originals.size === 0
+        ? new Set<string>()
+        : new Set(
+            [...attempt(undefined, ordered).state.names].filter((name) => !name.includes(UNNAMED)),
+          );
+    const result = attempt(others, ordered);
+    return { ...result, problem: orderProblem(result.state, named, losesOrder) };
+  };
+  const { code, state, problem } = attemptWith(names);
+  if (problem !== undefined) {
+    throw new Error(orderedMessage(names, problem, (more) => attemptWith(more).problem));
   }
-  // The originals of xs:redefine are named last. Inline types get their names
-  // while generating, so it takes a first run to know all of the others.
-  const others =
-    originals.originals.size === 0
-      ? new Set<string>()
-      : new Set(
-          [...attempt(undefined, ordered).state.names].filter((name) => !name.includes(UNNAMED)),
-        );
-  const { code, state } = attempt(others, ordered);
-  checkOrdered(state, named, losesOrder);
   return { code, diagnostics: state.diagnostics };
 }
 
