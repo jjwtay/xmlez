@@ -483,8 +483,8 @@ the name `itemsElement`, as it does beside a repeated choice.
 When only the extension is named, it is ordered as far as its own content is
 concerned: `(a, b)+` in an extension of `(k, v)+` becomes an array, and the base
 type keeps its warning. When the order is lost in the base type, an error says
-which type to name. A **restriction** has content of its own, so it is not ordered
-with its base type. Name it too.
+which type to name, or that naming it would not help. A **restriction** has
+content of its own, so it is not ordered with its base type. Name it too.
 
 **What cannot be ordered** is a part with an `xs:any`. It keeps its properties and
 its warning, also in an extension that would need one in the array. `ordered`

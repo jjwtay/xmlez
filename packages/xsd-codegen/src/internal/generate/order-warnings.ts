@@ -103,9 +103,8 @@ export function warnContentOrder(
     // One of the two is written where the same element is elsewhere: before
     // here, or in the place of an extension that declares it again.
     const isEarlier = places.indexOf(places[after]) < after;
-    if (ordered !== undefined && isEarlier && steps[after]?.names === undefined) {
-      // The wildcard has another place, before this one. Types that are not
-      // ordered have no warning for it.
+    if (isEarlier && steps[after]?.names === undefined) {
+      // The wildcard has another place, before this one.
       steps[before]?.names?.forEach((name) => afterWildcard.add(name));
       continue;
     }

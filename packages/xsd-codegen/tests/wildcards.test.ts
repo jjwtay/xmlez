@@ -63,6 +63,15 @@ describe("the order of a wildcard among elements", () => {
     },
   );
 
+  it("has a warning for an element between the wildcards of a base type and its extension", async () => {
+    const content = sequence(ANY, `<xs:element name="a" type="xs:string" maxOccurs="2"/>`);
+    const xsd = extending(content, content);
+    expect(await written(xsd, ["a x:p a"])).toEqual(["x:p a a"]);
+    expect(await warningsOf(xsd)).toEqual([
+      `element "r": the order of an xs:any and the elements that can follow it is not kept: "a"`,
+    ]);
+  });
+
   it("does not matter in xs:all, which gives no warning", async () => {
     expect(await warningsOf(schemaOf(all(A, ANY, B)))).toEqual([]);
     expect(await warningsOf(schemaOf(all(ANY, A, B, ANY)))).toEqual([]);

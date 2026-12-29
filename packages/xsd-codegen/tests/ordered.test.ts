@@ -99,6 +99,30 @@ const failure = async (xsd: string, options: CodegenOptions): Promise<string> =>
   return "no error";
 };
 
+/** A schema whose types `T0`, `T1`, … each extend the one before with a content. */
+const chain = (...contents: readonly string[]): string =>
+  schemaOf(
+    `<xs:complexContent><xs:extension base="t:T${contents.length - 1}"/></xs:complexContent>`,
+    contents
+      .map((own, index) =>
+        index === 0
+          ? `<xs:complexType name="T0">${own}</xs:complexType>`
+          : extension(`T${index}`, `T${index - 1}`, own),
+      )
+      .join(""),
+  );
+const T = (index: number): string => `{urn:t}T${index}`;
+
+/** The errors for the type at an index, with that of its base type. */
+const advice = (index: number, base: number): string =>
+  `ordered: "${T(index)}" loses its order in its base type: name "${T(base)}"`;
+const wildcardIn = (index: number): string =>
+  `ordered: the order of "${T(index)}" cannot be kept, since an xs:any is part of it`;
+const wildcardInBase = (index: number, base: number): string =>
+  `ordered: the order of "${T(index)}" cannot be kept, since that of its base type "${T(base)}" cannot: an xs:any is part of it`;
+const nothingInBase = (index: number, base: number): string =>
+  `ordered: the order of "${T(index)}" cannot be kept, since its base type "${T(base)}" has no order to keep`;
+
 const PLACES = "the order of an element with more than one place in the content is not kept";
 const REPEATED = "the order of elements in a repeated sequence is not kept";
 
@@ -497,6 +521,78 @@ describe("a type that is named", () => {
     ],
   ])("is an error when it %s", async (_label, xsd, options, message) => {
     expect(await failure(xsd, options)).toBe(message);
+  });
+});
+
+describe("the advice to name a base type", () => {
+  const KV_ANY = seq(KV, ANY);
+  const K_ANY = many(sequence(el("k"), ANY));
+
+  it.each<[string, readonly string[], string]>([
+    ["an xs:any follows the base type's part", [KV_ANY, seq("k")], wildcardIn(1)],
+    ["a type is between them", [KV_ANY, seq("x"), seq("k")], wildcardIn(2)],
+    ["a part is between them", [KV_ANY, many(seq("m", "n")), seq("k", "m")], wildcardIn(2)],
+    ["the xs:any is its own", [KV, seq(ANY, "k")], wildcardIn(1)],
+    ["the base type repeats an xs:any", [K_ANY, seq("z")], wildcardInBase(1, 0)],
+    ["the base type is around an xs:any", [seq("a", ANY, "a+"), seq("b?")], wildcardInBase(1, 0)],
+    ["the xs:any is in between", [KV, seq(ANY, "k"), seq("k")], wildcardInBase(2, 1)],
+    [
+      "the base type has a repeated choice",
+      [seq("v"), many(alt("k", "v")), seq("n", "v")],
+      nothingInBase(2, 1),
+    ],
+    [
+      "the base type has a choice that can be left out",
+      [seq("c", "c"), seq(any(alt("c+", "a+")), "d"), seq("d*", "c*")],
+      nothingInBase(2, 1),
+    ],
+    [
+      "only a base type loses an order",
+      [seq("v"), many(alt("k", "v")), seq("n", "v"), seq("z")],
+      nothingInBase(3, 1),
+    ],
+  ])("is not given when it does not help: %s", async (_label, contents, message) => {
+    const xsd = chain(...contents);
+    expect(await warningsOf(xsd)).not.toEqual([]);
+    expect(await failure(xsd, { ordered: [T(contents.length - 1)] })).toBe(message);
+  });
+
+  it.each<[string, readonly string[], string, readonly number[]]>([
+    ["with two types", [KV, seq("k")], advice(1, 0), [0, 1]],
+    ["with three types", [KV, seq("x"), seq("k")], advice(2, 0), [0, 2]],
+    [
+      "with an xs:any after the part",
+      [KV_ANY, seq("k", many(seq("p", "q")))],
+      advice(1, 0),
+      [0, 1],
+    ],
+    [
+      "with an xs:any in the extension",
+      [seq(alt(alt("b", "c"), seq("a", "a")), "b+"), sequence(ANY)],
+      advice(1, 0),
+      [0, 1],
+    ],
+  ])("is given where it helps: %s", async (_label, contents, message, names) => {
+    const xsd = chain(...contents);
+    expect(await failure(xsd, { ordered: [T(contents.length - 1)] })).toBe(message);
+    await expect(generateFrom(xsd, { ordered: names.map(T) })).resolves.toBeDefined();
+  });
+
+  it("is about the type that it does not help, when several are named", async () => {
+    const xsd = schemaOf(
+      seq("r"),
+      `<xs:complexType name="B1">${many(seq("a", "b"))}</xs:complexType>
+      ${extension("D", "B1", seq("c", "a"))}
+      <xs:complexType name="B2">${K_ANY}</xs:complexType>
+      ${extension("E", "B2", seq("z"))}`,
+    );
+    const [D, E] = ["{urn:t}D", "{urn:t}E"];
+    const message = `ordered: the order of "${E}" cannot be kept, since that of its base type "{urn:t}B2" cannot: an xs:any is part of it`;
+    expect(await failure(xsd, { ordered: [D, E] })).toBe(message);
+    expect(await failure(xsd, { ordered: [E, D] })).toBe(message);
+    expect(await failure(xsd, { ordered: [D] })).toBe(
+      `ordered: "${D}" loses its order in its base type: name "{urn:t}B1"`,
+    );
   });
 });
 

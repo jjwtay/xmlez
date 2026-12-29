@@ -1,4 +1,4 @@
-/** The types that the option `ordered` names, and the errors for those it cannot order. */
+/** The types that the option `ordered` names, and the problems of those it cannot order. */
 
 import type { ComplexType, SchemaDocument, SchemaSet } from "@xmlez/xsd";
 import { contentOrderOf } from "./content-order.js";
@@ -14,14 +14,30 @@ interface NamedType {
   readonly document: SchemaDocument;
 }
 
-const noOrder = (name: string): Error =>
-  new Error(`ordered: "${name}" has no order to keep: the generated types keep it already`);
+/** Why a type that is named cannot be ordered. */
+export type OrderProblem =
+  | {
+      /** The order is lost in a base type, which is not named. */
+      readonly kind: "base";
+      readonly name: string;
+      readonly base: string;
+      /** Whether the type or one of its base types loses an order without the option. */
+      readonly losesOrder: boolean;
+    }
+  | {
+      /** An `xs:any` is part of the order, or there is no order to keep. */
+      readonly kind: "wildcard" | "nothing";
+      readonly name: string;
+    };
+
+export const noOrderMessage = (name: string): string =>
+  `ordered: "${name}" has no order to keep: the generated types keep it already`;
 
 function typeNamed(set: SchemaSet, name: string): NamedType {
   const type = set.types.get(name);
   if (type !== undefined) {
     if (type.node.kind === "simpleType") {
-      throw noOrder(name);
+      throw new Error(noOrderMessage(name));
     }
     return { name, node: type.node, document: type.document };
   }
@@ -72,12 +88,15 @@ export function typesToOrder(
   return result;
 }
 
-/** Throws for a type that is named without effect: `losesOrder` has the types that lose an order without the option. */
-export function checkOrdered(
+/**
+ * The first type that is named without effect, if there is one: `losesOrder`
+ * has the types that lose an order without the option.
+ */
+export function orderProblem(
   state: GeneratorState,
   named: readonly NamedType[],
   losesOrder: ReadonlySet<ComplexType>,
-): void {
+): OrderProblem | undefined {
   for (const { name, node, document } of named) {
     const bases = contentOrderOf(state, node, document).levels.filter(
       (level) => level.node !== node && losesOrder.has(level.node),
@@ -88,19 +107,18 @@ export function checkOrdered(
         ? undefined
         : bases.findLast((level) => !state.ordered.has(level.node))?.key);
     if (base !== undefined) {
-      throw new Error(`ordered: "${name}" loses its order in its base type: name "${base}"`);
+      return { kind: "base", name, base, losesOrder: losesOrder.has(node) || bases.length > 0 };
     }
     if (!losesOrder.has(node)) {
       if (bases.length === 0) {
-        throw noOrder(name);
+        return { kind: "nothing", name };
       }
     } else if (
       state.losesOrder.has(node) &&
       orderedContentOf(state, node, document)?.parts.length === 0
     ) {
-      throw new Error(
-        `ordered: the order of "${name}" cannot be kept, since an xs:any is part of it`,
-      );
+      return { kind: "wildcard", name };
     }
   }
+  return undefined;
 }
