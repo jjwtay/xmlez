@@ -88,20 +88,20 @@ shapes. Others read XML too, and some of them write it:
 | **xmlez**                                                              | Annotated types, a parser and a builder | Yes   | Yes    | Enumerations only          |
 
 This is from December 2026, with xsd-to-zod 1.0.1, xml-poto 2.7.0, xenever
-0.8.1, ts-xsd 0.4.94 and xmlez 0.18.0, and small schemas and documents of our
+0.8.2, ts-xsd 0.4.220 and xmlez 0.20.0, and small schemas and documents of our
 own. They all develop quickly, so check their documentation as well.
 
 Speed and size, for the GPX 1.1 schema:
 
 | Library                              | Reading | Writing | Code for reading, in a browser |
 | ------------------------------------ | ------- | ------- | ------------------------------ |
-| **xmlez** with sax                   | 54 ms   | 95 ms   | 5 kB, with the `DOMParser`     |
-| **xmlez** with fast-xml-parser       | 144 ms  | 154 ms  | 5 kB, with the `DOMParser`     |
-| xml-poto                             | 189 ms  | 164 ms  | 40 kB                          |
-| xenever                              | 192 ms  | -       | 31 kB                          |
-| ts-xsd                               | 321 ms  | 218 ms  | Fails: it imports `node:fs`    |
-| xsd-to-zod                           | 370 ms  | 159 ms  | 150 kB                         |
-| fast-xml-parser alone, without types | 103 ms  | 42 ms   | 22 kB                          |
+| **xmlez** with sax                   | 45 ms   | 74 ms   | 5 kB, with the `DOMParser`     |
+| **xmlez** with fast-xml-parser       | 108 ms  | 115 ms  | 5 kB, with the `DOMParser`     |
+| xml-poto                             | 147 ms  | 123 ms  | 40 kB                          |
+| xenever                              | 155 ms  | -       | 31 kB                          |
+| ts-xsd                               | 288 ms  | 209 ms  | Fails: it imports `node:fs`    |
+| xsd-to-zod                           | 309 ms  | 129 ms  | 150 kB                         |
+| fast-xml-parser alone, without types | 80 ms   | 35 ms   | 22 kB                          |
 
 The times are for a track of 1.1 MB in Node.js 24, on one computer. They change
 from run to run, so differences of less than about 15% say nothing. The sizes are
@@ -132,7 +132,10 @@ is [in the repository](https://github.com/jjwtay/xmlez/tree/main/.agents/skills/
   also validate a document with libxml2.
 - **Order in repeated sequences.** For a sequence that repeats as a whole, or an
   element with more than one place in a sequence, xsd-codegen warns that the
-  order is not kept. xsd-to-zod keeps it.
+  order is not kept, and the document that is written can be invalid. xsd-to-zod
+  keeps the order when you write the object that it read. The order is not in the
+  object itself, so adding or removing items can lose it, and so does copying the
+  object that holds them, such as with `structuredClone` or a spread.
 - **Long integers and decimals.** xsd-to-zod and xenever can read them exactly
   with what they generate from a schema. By default, types from xsd-codegen use `number`: an
   integer that it cannot hold exactly is an error, and a decimal is rounded. In
