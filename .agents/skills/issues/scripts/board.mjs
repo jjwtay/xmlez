@@ -23,6 +23,7 @@ const PROJECTS = [
   "wfs-ts",
   "cap-alerts-ts",
   "sld-ts",
+  "shapefile-ts",
 ];
 
 const COMMON = `

@@ -73,6 +73,7 @@ These projects have xmlez at their core, and review changes through GitHub issue
 - [`wfs-ts`](https://github.com/jjwtay/wfs-ts)
 - [`cap-alerts-ts`](https://github.com/jjwtay/cap-alerts-ts)
 - [`sld-ts`](https://github.com/jjwtay/sld-ts)
+- [`shapefile-ts`](https://github.com/jjwtay/shapefile-ts)
 
 Every new issue needs a response **and** a sign-off from **each of them** before it is implemented, whoever opened it and however small or internal the fix looks:
 
