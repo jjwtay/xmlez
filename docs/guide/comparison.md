@@ -58,7 +58,8 @@ XML: attribute prefixes, text keys and the one-or-many problem all show up
 in it, and namespaces and element order are usually lost before validation
 starts. Writing XML back needs a second mapping. With xmlez you describe the
 document once, as the interface you wanted anyway, and can still generate a
-[JSON Schema](/guide/json-schema) from it to validate values after parsing.
+[JSON Schema](/guide/json-schema) from it to validate values after parsing. Zod
+[can read that schema](/guide/json-schema#validate-with-zod) too.
 
 ### Decorators on classes
 
