@@ -407,11 +407,12 @@ function choice<T>(
   readers: Readonly<Record<string, Read<T>>>,
   options: Reading,
 ): T[] {
+  const found = named(children, readers);
+  const starts = pathStarts(found);
   const values: T[] = [];
-  let index = 0;
-  for (const child of named(children, readers)) {
+  for (const child of found) {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    const at = path + "/" + localName(child.name) + "[" + index++ + "]";
+    const at = pathIn(found, child, path, starts);
     if (options.recovers) {
       values.push(
         ...kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options),
@@ -581,6 +582,56 @@ function rootOf<T>(
   return matches(root, scope, name, reading)
     ? read(root, "/" + localName(name), scope, reading)
     : fail("/", "expected root <" + name + ">, got <" + getTagName(root) + ">");
+}
+
+function pathAmong(found: readonly Child[], child: Child, path: string): string {
+  const { name } = child;
+  const local = localName(name);
+  let index = 0;
+  for (const other of found) {
+    if (other === child) {
+      break;
+    }
+    if (other.name === name || (other.name.endsWith(local) && localName(other.name) === local)) {
+      index++;
+    }
+  }
+  return path + "/" + local + "[" + index + "]";
+}
+
+interface PathStart {
+  readonly name: string;
+  readonly local: string;
+  readonly start: string;
+  next: number;
+}
+
+function nextPath(starts: PathStart[], name: string, path: string): string {
+  let next = starts.find((start) => start.name === name);
+  if (next === undefined) {
+    const local = localName(name);
+    next = starts.find((start) => start.local === local);
+    if (next === undefined) {
+      next = { name, local, start: path + "/" + local + "[", next: 0 };
+      starts.push(next);
+    }
+  }
+  return next.start + next.next++ + "]";
+}
+
+function pathStarts(found: readonly Child[]): PathStart[] | undefined {
+  return found.length > 8 ? [] : undefined;
+}
+
+function pathIn(
+  found: readonly Child[],
+  child: Child,
+  path: string,
+  starts: PathStart[] | undefined,
+): string {
+  return starts === undefined
+    ? pathAmong(found, child, path)
+    : nextPath(starts, child.name, path);
 }
 
 function undeclaredPrefix(name: string, scope: Scope): string | undefined {

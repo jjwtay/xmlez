@@ -263,7 +263,9 @@ for example with the `default` of a `switch`.
 - `path` is where the content is, as in an `XmlDataError`:
   `/kml/Placemark/@foo` for an attribute, and the element around it for text.
   Elements that are left out get an index when there are several with the same
-  name: `/kml/Placemark/roll[1]`.
+  name: `/kml/Placemark/roll[1]`. An element in an array always has one. It
+  counts the elements with the same name from 0, also in an array of different
+  elements: after two `<a>`, the first `<n>` is `/r/n[0]`.
 - `name` is the name as types have it, `{namespace-uri}name`, or `name` when it
   has no namespace. With a prefix that the document does not declare, it is the
   name as written, such as `gx:Track`, and the message says so. Text has none.

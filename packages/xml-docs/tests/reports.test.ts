@@ -193,7 +193,7 @@ describe("onReport", () => {
         "unknownAttribute /r/tags/item[0]/@d d",
       ],
     ],
-    ["what is in the members of a union", '<s/><t c="1"/>', ["unknownAttribute /r/t[1]/@c c"]],
+    ["what is in the members of a union", '<s/><t c="1"/>', ["unknownAttribute /r/t[0]/@c c"]],
     [
       "an element in mixed content, but not its text",
       "<mixed>a<s/>b<c/></mixed>",

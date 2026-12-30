@@ -265,7 +265,7 @@ const LEFT_OUT: readonly Case[] = [
     "a member of a repeated union",
     "<note/><slot><v:vendor/></slot>",
     { choices: [{ kind: "note" }] },
-    ["unknownElement /feature/slot[1]/vendor"],
+    ["unknownElement /feature/slot[0]/vendor"],
   ],
   [
     "a type that xsi:type names",

@@ -3,6 +3,7 @@
 import type { Helper } from "./context.js";
 import { DECLARATION_HELPERS } from "./declaration-helpers.js";
 import { OPEN_GROUP_HELPERS } from "./open-group-helpers.js";
+import { PATH_HELPERS } from "./path-helpers.js";
 import { PREFIX_HELPERS } from "./prefix-helpers.js";
 import { RECOVERY_HELPERS } from "./recovery-helpers.js";
 import { REPORT_HELPERS } from "./report-helpers.js";
@@ -831,11 +832,12 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   readers: Readonly<Record<string, Read<T>>>,
   options: Reading,
 ): T[] {
+  const found = named(children, readers);
+  const starts = pathStarts(found);
   const values: T[] = [];
-  let index = 0;
-  for (const child of named(children, readers)) {
+  for (const child of found) {
     const read = readers[child.name] ?? fail(path, "no reader for " + child.name);
-    const at = path + "/" + localName(child.name) + "[" + index++ + "]";
+    const at = pathIn(found, child, path, starts);
     if (options.recovers) {
       values.push(
         ...kept((inner) => read(child.element, at, child.scope, inner), at, child.name, options),
@@ -928,20 +930,21 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   readers: Readonly<Record<string, Read<T>>>,
   options: Reading,
 ): (string | T)[] {
-  let index = 0;
+  const found = named(children, readers);
+  const starts = pathStarts(found);
   let next = 0;
   return getChildren(element).flatMap((node): readonly (string | T)[] => {
     if (isXmlText(node)) {
       return [node["#text"]];
     }
-    const child = children[next++];
-    const name = child && nameIn(child, readers);
-    const read = name === undefined ? undefined : readers[name];
-    if (child === undefined || name === undefined || read === undefined) {
+    const child = found[next];
+    const read = child && readers[child.name];
+    if (child?.element !== node || read === undefined) {
       return [];
     }
-    const at = path + "/" + localName(name) + "[" + index++ + "]";
-    return kept((inner) => read(node, at, child.scope, inner), at, name, options);
+    next++;
+    const at = pathIn(found, child, path, starts);
+    return kept((inner) => read(node, at, child.scope, inner), at, child.name, options);
   });
 }`,
   },
@@ -1068,6 +1071,7 @@ function defined(members: Readonly<Record<string, unknown>>): object {
   return createElement(name, { "xsi:nil": "true" }, []);
 }`,
   },
+  ...PATH_HELPERS,
   ...REPORT_HELPERS,
   ...RECOVERY_HELPERS,
   ...OPEN_GROUP_HELPERS,
