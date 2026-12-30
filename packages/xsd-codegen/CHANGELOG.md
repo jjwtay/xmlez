@@ -1,5 +1,19 @@
 # @xmlez/xsd-codegen
 
+## 0.21.0
+
+### Minor Changes
+
+- e0511fb: Add the option `ordered` (`--ordered <type>`), for types whose elements lose their order: those with a sequence that repeats, such as `(term, definition)*`, or an element with more than one place. The types that it names have one array, `items`, for the elements whose order is lost, as for a repeated choice, and documents are written back in their order. `"*"` stands for every type that loses an order and can keep it. When a type loses its order in a base type, an error says which type to name too, if that helps. Without the option, the types and the warnings are the same as before.
+
+### Patch Changes
+
+- c8a8b39: Give a warning when an element between two places of an `xs:any` is written after the second one, such as when a base type and its extension both have an `xs:any` and the same element. The order was lost without a warning. The generated code is the same, but `--strict` now fails for such a schema.
+- Updated dependencies [730a1f6]
+  - @xmlez/xsd@0.21.0
+  - @xmlez/adapter@0.21.0
+  - @xmlez/adapter-fast-xml-parser@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes
