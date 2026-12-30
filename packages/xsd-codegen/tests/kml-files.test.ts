@@ -51,7 +51,7 @@ const OUT_OF_ORDER: Readonly<Record<string, readonly string[]>> = {
 /** Why each file in `invalid/` is rejected. */
 const INVALID: Readonly<Record<string, { readonly path: string; readonly reason: string }>> = {
   "libkml-all-arrays.kml": {
-    path: "/kml/Folder/Folder[12]/Style[0]/ListStyle/maxSnippetLines",
+    path: "/kml/Folder/Folder[1]/Style[0]/ListStyle/maxSnippetLines",
     reason: 'expected a number, got ""',
   },
   "togeojson-twopoints.kml": {

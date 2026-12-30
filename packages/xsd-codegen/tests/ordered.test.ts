@@ -12,6 +12,7 @@ import {
   extending,
   generateFrom,
   mixedSchemaOf,
+  moduleOf,
   schemaOf,
   sequence,
   warningsOf,
@@ -611,6 +612,18 @@ describe("the types of published schemas", () => {
     expect(await expectKept(xsd, [R], ["Identifier BoundingBox Identifier"])).toBe(
       "WGS84BoundingBox[]? items(Identifier|BoundingBox)",
     );
+  });
+});
+
+describe("the path of an error", () => {
+  it("has the index of the element among those with its name", async () => {
+    const xsd = schemaOf(many(seq("k", `<xs:element name="n" type="xs:int"/>`)));
+    const module = await moduleOf(xsd, { ordered: [R] });
+    const parse = (content: string) =>
+      module.fn("parseR")(`<r xmlns="urn:t">${content}</r>`, adapter);
+    const pair = "<k>a</k><n>1</n>";
+    expect(() => parse("<k>a</k><n>oops</n>")).toThrow('/r/n[0]: expected a number, got "oops"');
+    expect(() => parse(`${pair.repeat(6)}<k>a</k><n>oops</n>`)).toThrow("/r/n[6]: expected");
   });
 });
 

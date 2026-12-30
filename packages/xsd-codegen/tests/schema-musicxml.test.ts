@@ -48,7 +48,7 @@ describe("MusicXML", () => {
     ["41g-PartNoId", "/score-partwise/part[0]/@id: missing required value"],
     [
       "75b-Accordion",
-      '/score-partwise/part[0]/measure[0]/direction[1]/direction-type[0]/accordion-registration/accordion-middle: expected a number, got ""',
+      '/score-partwise/part[0]/measure[0]/direction[0]/direction-type[0]/accordion-registration/accordion-middle: expected a number, got ""',
     ],
   ])("rejects the invalid %s, naming the place", async (name, message) => {
     const file = `musicxml/invalid/${name}.invalid.musicxml`;

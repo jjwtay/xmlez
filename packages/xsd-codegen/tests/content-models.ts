@@ -7,7 +7,7 @@ import { expect } from "vitest";
 
 import { generateTypesFromXsd, type CodegenOptions } from "@xmlez/xsd-codegen";
 
-import { STRICT_OPTIONS, createTestProject } from "./helpers.js";
+import { STRICT_OPTIONS, createTestProject, type LoadedModule } from "./helpers.js";
 
 export const element = (name: string): string =>
   `<xs:element name="${name}" type="xs:string" minOccurs="0"/>`;
@@ -39,12 +39,8 @@ export const extending = (base: string, own: string): string =>
 export const generateFrom = (xsd: string, options: CodegenOptions = {}) =>
   generateTypesFromXsd("r.xsd", { ...options, adapter, load: () => xsd });
 
-/** Reads documents given as names (`a x:p b`) and gives the names in the order they are written. */
-export async function written(
-  xsd: string,
-  documents: readonly string[],
-  options?: CodegenOptions,
-): Promise<readonly string[]> {
+/** The generated parser and builder for a schema. */
+export async function moduleOf(xsd: string, options?: CodegenOptions): Promise<LoadedModule> {
   const project = await createTestProject({ "r.ts": (await generateFrom(xsd, options)).code });
   const parser = generate({
     files: [project.file("r.ts")],
@@ -54,7 +50,16 @@ export async function written(
   expect(parser.diagnostics).toEqual([]);
   await project.write("r.xml.ts", parser.code);
   expect(project.typeErrors(["r.ts", "r.xml.ts"])).toEqual([]);
-  const module = await project.load("r.xml.ts");
+  return project.load("r.xml.ts");
+}
+
+/** Reads documents given as names (`a x:p b`) and gives the names in the order they are written. */
+export async function written(
+  xsd: string,
+  documents: readonly string[],
+  options?: CodegenOptions,
+): Promise<readonly string[]> {
+  const module = await moduleOf(xsd, options);
   return documents.map((names) => {
     const children = names.split(" ").map((name) => `<${name}/>`);
     const xml = `<r xmlns="urn:t" xmlns:x="urn:x">${children.join("")}</r>`;
