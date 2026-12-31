@@ -408,11 +408,13 @@ is the same, but the reports tell a valid extension from an error:
 - **Another error in the same element** has a report of its own, such as a wrong
   attribute beside the unknown member.
 - **Where one element is allowed and there are more,** one with only an unknown
-  member does not count: the next is read, and there is no `tooMany` for it.
+  member does not count when it comes before the one that is read: the next is
+  read, and neither is `tooMany`. After it, it is `tooMany` like any other.
 - **A property with a `@default`** still gets it, with the reason `defaultUsed`
   after the `unknownElement`.
 
-With `errors: "ignore"`, which has no reports, the option changes nothing.
+With `errors: "ignore"`, which has no reports, the same is read with and without
+the option. Only the error of a document that is rejected can be another one.
 
 ## Write options
 
