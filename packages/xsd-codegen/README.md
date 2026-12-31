@@ -141,6 +141,11 @@ xsd-codegen [options] <schema>
                          separate properties lose it. The type is named as
                          {namespace}local, or local in no namespace; * is every
                          type that loses an order (repeatable)
+      --xml-default <type>/<element>=<JSON>
+                         What the parser fills in for a required element, or
+                         an attribute as <type>/@<attribute>, that is missing
+                         or cannot be read, with its option errors. The type is
+                         named as for --ordered (repeatable)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
@@ -163,8 +168,9 @@ Wrote src/order.xml.ts
 ```
 
 Exit codes: `0` success, `1` an unreadable schema, a type that `--ordered`
-cannot order, warnings with `--strict` or out-of-date output, `2` usage error. Relative paths are resolved against
-the working directory; `npx` and npm scripts run from the package root.
+cannot order, a name that cannot have an `--xml-default`, warnings with
+`--strict` or out-of-date output, `2` usage error. Relative paths are resolved
+against the working directory; `npx` and npm scripts run from the package root.
 
 ## API
 
@@ -197,6 +203,10 @@ are strings where a `number` would lose digits. See
 
 With `ordered: ["{urn:example}Glossary"]` (`--ordered`), types keep the order of
 elements that separate properties lose. See [Ordered types](#ordered-types).
+
+With `xmlDefaults: { "{urn:example}Provider/contact": {} }` (`--xml-default`), a
+parser can fill in what a damaged document does not have. See
+[Defaults for damaged documents](#defaults-for-damaged-documents).
 
 With `jsonSchema: false` (`--no-json-schema`), the declarations leave out
 the [JSON Schema](#json-schema) tags, which are written by default.
@@ -589,6 +599,59 @@ A program can then read such documents with the read option
 element with the unknown member. The types are the same with and without the
 option, and so is what a parser does by default. References that are optional or
 repeated get no tag, since an unknown member is left out there already.
+
+### Defaults for damaged documents
+
+With the read option [`errors: "report"`](../xml-docs#documents-with-errors), a
+required element that is missing takes the object around it along, with all that
+can be read in it. `xmlDefaults` names what to fill in instead:
+
+```ts
+const { code } = await generateTypesFromXsd("service.xsd", {
+  adapter,
+  load,
+  xmlDefaults: {
+    "{urn:example}Provider/contact": {},
+    "{urn:example}Provider/name": "",
+    "{urn:example}Provider/@id": "",
+  },
+});
+```
+
+```bash
+npx xsd-codegen service.xsd --out src/service.ts --xml-default "{urn:example}Provider/contact={}"
+```
+
+Each of these properties gets the tag
+[`@xmlDefault`](../xml-docs#defaults-for-damaged-documents), also with
+`jsonSchema: false`. The value is JSON of the property's type, which `xml-docs`
+checks when it generates the parser. An integer that `number` would round can be a
+`bigint`.
+
+**A default that fits the type can still be invalid by the schema,** and it is
+written with the document: `{ "phone": [] }` fits a type that needs at least one
+`phone`, and `""` fits an `xs:QName`.
+
+**Names** have the type and then the element, or the attribute with an `@`. The
+type is named as for [`ordered`](#ordered-types): `{namespace}local`, or `local` in
+no namespace, and a global element with an anonymous type by the name of the
+element. The anonymous type of a local element cannot be named. When a type has two
+elements with the same name, the namespace tells them apart:
+`{urn:example}Provider/{urn:other}name`, or `{urn:example}Provider/{}name` for the
+one in no namespace.
+
+**Extensions** have the defaults of the type that they extend, so name the type that
+declares the element. An extension that is written without `extends` has copies of
+the properties. A copy that is no longer required, that is repeated or that is a
+union of object types gets no default, and there is no message for it.
+
+**A restriction** has properties of its own, so the defaults of its base type do not
+count for it. Name it too.
+
+**It is an error** to name what the schema does not have, what a base type declares,
+and an element or attribute that is optional, repeated or a union of object types. A
+union is also what a reference to a substitution group with several members gives,
+and an element whose type others extend.
 
 ### Wildcards
 

@@ -48,6 +48,8 @@ export interface AttributeField extends FieldBase {
   /** Set only by the property's own `@xmlNamespace`: attributes are not in their type's namespace. */
   readonly namespace: Namespace | undefined;
   readonly type: ScalarType;
+  /** The JSON of `@xmlDefault`: what to fill in for a value that is missing or cannot be read. */
+  readonly xmlDefault?: string;
 }
 
 /** The element's text content (`@xmlText`). */
@@ -59,6 +61,8 @@ export interface TextField extends FieldBase {
 /** A child element, or repeated child elements when `repeated`. */
 export interface ElementField extends FieldBase {
   readonly kind: "element";
+  /** The JSON of `@xmlDefault`: what to fill in for a value that is missing or cannot be read. */
+  readonly xmlDefault?: string;
   /** `@xmlOpenGroup`: other schemas can add members, for the `unknownMembers` read option. */
   readonly openGroup?: true;
   readonly xmlName: string;
@@ -93,6 +97,8 @@ export interface ChoiceField extends FieldBase {
   /** Mixed content: text nodes are items too, as strings (`(string | A | B)[]`). */
   readonly text: boolean;
   readonly members: readonly ChoiceMember[];
+  /** As for an {@link ElementField}, only when the members are one type and its `@xmlNil` type. */
+  readonly xmlDefault?: string;
 }
 
 /** A member type of a {@link ChoiceField}, with the element it is read from. */
@@ -243,6 +249,24 @@ export const XSI_NAMESPACE: Namespace = {
   uri: "http://www.w3.org/2001/XMLSchema-instance",
   prefix: "xsi",
 };
+
+/** A field whose value can be filled in, with the JSON of its `@xmlDefault`. */
+export type FilledField = (AttributeField | ElementField | ChoiceField) & {
+  readonly xmlDefault?: string;
+};
+
+/** Whether a union is for one element: a type, and the type for the element with `xsi:nil="true"`. */
+export function isForOneElement({ members, repeated, text }: ChoiceField): boolean {
+  const [first, second] = members;
+  return (
+    !repeated &&
+    !text &&
+    members.length === 2 &&
+    first?.xmlName === second?.xmlName &&
+    first?.namespace?.uri === second?.namespace?.uri &&
+    members.some((member) => member.nil !== undefined)
+  );
+}
 
 export interface QualifiedName {
   readonly local: string;

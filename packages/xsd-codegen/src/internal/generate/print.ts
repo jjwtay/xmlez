@@ -101,6 +101,7 @@ function propTags(
     ...(prop.simple === undefined ? [] : numberTags(prop.simple.info)),
     // Only a single value that has to be there can be missing.
     ...(prop.openGroup === true && !prop.optional && !prop.array ? ["@xmlOpenGroup"] : []),
+    ...(prop.xmlDefault === undefined ? [] : [`@xmlDefault ${prop.xmlDefault}`]),
   ];
 }
 

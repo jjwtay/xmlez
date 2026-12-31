@@ -14,6 +14,7 @@ import { exportedNames } from "./extract/declarations.js";
 import { describe } from "./extract/describe.js";
 import { reportNilAlone } from "./extract/nil-members.js";
 import { collect } from "./extract/collect.js";
+import { reportWrongDefaults } from "./extract/xml-defaults.js";
 import { Extraction } from "./extract/state.js";
 
 /** Collects the files' exported types, describes those in use, and checks them together. */
@@ -113,6 +114,8 @@ function run(state: Extraction): ExtractResult {
       state.report(node, `Prefixed name "${rootName}" cannot be used in a namespace`);
     }
   }
+
+  reportWrongDefaults(state);
 
   const [firstFile] = state.files;
   if (

@@ -1,6 +1,12 @@
 /** Emits a type's reader function. */
 
-import { type FieldModel, type TypeModel, XSI_NAMESPACE, elementNamesOf } from "../model.js";
+import {
+  type FieldModel,
+  type FilledField,
+  type TypeModel,
+  XSI_NAMESPACE,
+  elementNamesOf,
+} from "../model.js";
 import { defaultOf } from "./defaults.js";
 import {
   declaredAttributes,
@@ -79,7 +85,46 @@ function elementsOf(field: FieldModel): readonly string[] {
   return elementNamesOf(field).map(({ namespace, local }) => readName(namespace, local));
 }
 
-/** A single value that has to be there, or else its `@default` when errors are reported. */
+/** The types of a field for one element, for a call that reads or makes an object of them. */
+function objectTypes(field: FilledField, context: EmitContext): readonly string[] {
+  if (field.kind === "choice") {
+    return field.members.map((member) => context.typeRef(member.typeName));
+  }
+  if (field.kind === "attribute" || field.type.kind !== "object") {
+    return [];
+  }
+  return [
+    context.typeRef(field.type.name),
+    ...(field.nil === undefined ? [] : [context.typeRef(field.nil.typeName)]),
+    ...(field.nillable ? ["null"] : []),
+  ];
+}
+
+/** `read`, or else what fills it in when errors are reported: an `@xmlDefault` or `@default`. */
+function filled(
+  field: FilledField,
+  read: string,
+  value: string,
+  place: string,
+  canBeUnknown: boolean,
+  context: EmitContext,
+): string {
+  // The members of a union that can be filled in are for the same element.
+  const [{ local, namespace } = { local: "", namespace: undefined }] =
+    field.kind === "attribute"
+      ? [{ local: field.xmlName, namespace: field.namespace }]
+      : elementNamesOf(field);
+  const path = `path + ${JSON.stringify(field.kind === "choice" ? `/${local}` : place)}`;
+  const name = nameOf(readName(namespace, local), context);
+  const types = objectTypes(field, context);
+  if (types.length === 0) {
+    return `orDefault((options) => ${read}, ${path}, ${name}, ${value}, options)`;
+  }
+  const helper = canBeUnknown ? "orFilledUnlessKnown" : "orFilled";
+  return `${helper}<${types.join(" | ")}>((options) => ${read}, ${path}, ${name}, () => (${value}), options)`;
+}
+
+/** A single value that has to be there, or else its default when errors are reported. */
 function requiredField(
   field: FieldModel,
   single: string,
@@ -88,14 +133,19 @@ function requiredField(
   open?: { readonly members: readonly string[]; readonly consumed: readonly string[] },
 ): string {
   const path = place === "" ? "path" : `path + ${JSON.stringify(place)}`;
-  const value = defaultOf(field);
+  const value = defaultOf(field, context);
   const read =
     open === undefined
       ? `required(${single}, ${path})`
       : openMember(single, path, open.members, open.consumed, value !== undefined, context);
-  return value === undefined || (field.kind !== "attribute" && field.kind !== "element")
-    ? read
-    : `orDefault((options) => ${read}, ${path}, ${nameOf(readName(field.namespace, field.xmlName), context)}, ${value}, options)`;
+  if (
+    value === undefined ||
+    (field.kind !== "attribute" && field.kind !== "element" && field.kind !== "choice")
+  ) {
+    return read;
+  }
+  const canBeUnknown = open !== undefined || takesAlong(field, context.openTypes);
+  return filled(field, read, value, place, canBeUnknown, context);
 }
 
 /** What a nil type says with its property for `@xmlNil`, and its writer writes by itself. */

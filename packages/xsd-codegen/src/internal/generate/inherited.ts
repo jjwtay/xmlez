@@ -107,7 +107,7 @@ function besideBase(props: readonly Prop[], base: readonly Prop[]): Prop[] | und
 
 /** The properties of an extension that is written without `extends`: the base type's, then its own. */
 function withBase(state: GeneratorState, props: readonly Prop[], base: readonly Prop[]): Prop[] {
-  const all = base.map((prop) => ({ ...prop }));
+  const all = base.map((prop): Prop => ({ ...prop, copyOf: prop }));
   /** What only the base type has. */
   const inherited = new Set<Prop>(all);
   for (const own of props) {
@@ -117,6 +117,8 @@ function withBase(state: GeneratorState, props: readonly Prop[], base: readonly 
       if (added !== own) {
         // What is in a union has its tags in the content model.
         added.xsd = added.members === undefined ? own.xsd : undefined;
+        // Both types declare it.
+        added.copyOf = undefined;
       }
       continue;
     }

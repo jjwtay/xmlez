@@ -26,12 +26,15 @@ function valueTags(prop: Prop): string {
 function widened(first: Prop, others: readonly Prop[]): Prop {
   const optional = first.optional || others.some((other) => other.optional);
   const isSameType = others.every((other) => other.type === first.type);
+  // Types that extend another have the same property.
+  const copyOf = others.every((other) => other === first) ? first : undefined;
   if (isSameType && others.every((other) => valueTags(other) === valueTags(first))) {
-    return { ...first, optional };
+    return { ...first, optional, copyOf };
   }
   return {
     ...first,
     optional,
+    copyOf,
     type: isSameType ? first.type : "string",
     simple: undefined,
     defaultValue: undefined,

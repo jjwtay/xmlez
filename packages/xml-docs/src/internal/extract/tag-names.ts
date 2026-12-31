@@ -21,6 +21,7 @@ export const PROPERTY_TAGS: ReadonlySet<string> = new Set([
   "xmlInteger",
   "xmlDecimal",
   "xmlOpenGroup",
+  "xmlDefault",
 ]);
 
 /** Tags that decide how a property maps to XML; at most one per property. */

@@ -241,6 +241,42 @@ describe("xsd-codegen", () => {
     });
   });
 
+  describe("--xml-default", () => {
+    const XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" xmlns="urn:a=b" targetNamespace="urn:a=b">
+  <xs:complexType name="C"><xs:attribute name="n" type="xs:string"/></xs:complexType>
+  <xs:complexType name="T"><xs:sequence>
+    <xs:element name="c" type="C"/>
+    <xs:element name="s" type="xs:string"/>
+    <xs:element name="i" type="xs:integer"/>
+  </xs:sequence></xs:complexType>
+</xs:schema>`;
+
+    it("passes the defaults on, any number of them", async () => {
+      const project = await createTestProject({ "a.xsd": XSD });
+      const defaults = [
+        '{urn:a=b}T/c={ "n": "x=y" }',
+        '{urn:a=b}T/s=""',
+        "{urn:a=b}T/i=9007199254740993",
+      ].flatMap((value) => ["--xml-default", value]);
+      const args = ["a.xsd", "-o", "a.ts", "--numbers", "exact", ...defaults];
+      const result = await run(project, args);
+      expect(result).toEqual({ code: 0, stdout: "Wrote a.ts", stderr: "" });
+      const code = await readFile(project.file("a.ts"), "utf8");
+      expect(code).toContain('@xmlDefault {"n":"x=y"}');
+      expect(code).toContain('@xmlDefault ""');
+      expect(code).toContain("@xmlDefault 9007199254740993");
+    });
+
+    it("exits with 1 for a name that does not fit", async () => {
+      const project = await createTestProject({ "a.xsd": XSD });
+      expect(await run(project, ["a.xsd", "-o", "a.ts", "--xml-default", "T/c={}"])).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: 'xsd-codegen: xmlDefaults: the schema has no type "T"',
+      });
+    });
+  });
+
   describe("--ordered", () => {
     const PAIRS_XSD = `<xs:schema xmlns:xs="${XSD_NAMESPACE}" targetNamespace="urn:p=1">
       <xs:complexType name="Pairs"><xs:sequence maxOccurs="unbounded">
@@ -288,6 +324,14 @@ describe("xsd-codegen", () => {
     [
       ["a.xsd", "-o", "x.ts", "--style", "struct"],
       "--style must be interface, type or class, got 'struct'",
+    ],
+    [
+      ["a.xsd", "-o", "x.ts", "--xml-default", "{urn:a=b}T/c"],
+      "--xml-default must be <type>/<element>=<JSON>, got '{urn:a=b}T/c'",
+    ],
+    [
+      ["a.xsd", "-o", "x.ts", "--xml-default", "T/c=x"],
+      "--xml-default must be <type>/<element>=<JSON>, got 'T/c=x'",
     ],
     [
       ["a.xsd", "-o", "x.ts", "--ordered", "T", "--round-trip"],

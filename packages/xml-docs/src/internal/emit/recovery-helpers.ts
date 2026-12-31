@@ -121,6 +121,46 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
 }`,
   },
   {
+    // A required object with an @xmlDefault, whose `value` makes a new one each time.
+    name: "orFilled",
+    code: `function orFilled<T>(
+  read: (options: Reading) => T,
+  path: string,
+  name: string,
+  value: () => T,
+  options: Reading,
+): T {
+  if (!options.recovers) {
+    return read(options);
+  }
+  const result = attempt(read, options);
+  if ("value" in result) {
+    return result.value;
+  }
+  reportError("defaultUsed", result.error, path, name, options);
+  return value();
+}`,
+  },
+  {
+    // The same for an object that an unknown member can leave out. That is a value
+    // here, and not an error, so that the reports of the unknown elements stay.
+    name: "orFilledUnlessKnown",
+    code: `function orFilledUnlessKnown<T>(
+  read: (options: Reading) => T | UnknownMemberError,
+  path: string,
+  name: string,
+  value: () => T,
+  options: Reading,
+): T | UnknownMemberError {
+  const result = orFilled<T | UnknownMemberError>(read, path, name, value, options);
+  if (!options.recovers || !(result instanceof UnknownMemberError)) {
+    return result;
+  }
+  reportError("defaultUsed", result, path, name, options);
+  return value();
+}`,
+  },
+  {
     // The first element that can be read, where at most one is expected. The
     // elements after it are the ones too many, or not the preferred one. When
     // none can be read and a value is needed, the first error is thrown. An

@@ -22,20 +22,16 @@ import {
 import { separateOriginals } from "./generate/originals.js";
 import { print } from "./generate/print.js";
 import { GeneratorState, UNNAMED } from "./generate/state.js";
-
-/** What a run gave, and what it knew. */
-interface Attempt {
-  readonly code: string;
-  readonly state: GeneratorState;
-}
+import { addXmlDefaults } from "./generate/xml-defaults.js";
 
 /** What the names in the option `ordered` gave, and the first that cannot be ordered. */
-interface OrderedAttempt extends Attempt {
+interface OrderedAttempt {
+  readonly state: GeneratorState;
   readonly problem: OrderProblem | undefined;
 }
 
-/** Builds every declaration, in document order, and prints the module. */
-function run(state: GeneratorState): string {
+/** Builds every declaration, in document order. */
+function build(state: GeneratorState): void {
   const components = [...state.set.elements.values(), ...state.set.types.values()].toSorted(
     (a, b) => state.orderOf(a.node) - state.orderOf(b.node),
   );
@@ -61,7 +57,6 @@ function run(state: GeneratorState): string {
   }
   settleMixedText(state);
   settleInherited(state);
-  return print(state);
 }
 
 /**
@@ -77,7 +72,8 @@ function run(state: GeneratorState): string {
  * @param set - A schema set from `loadSchemaSet`.
  * @param options - The declaration style, and which tags to write.
  * @returns The module's code, and warnings.
- * @throws When `ordered` names a type that is unknown, or that it cannot order.
+ * @throws When `ordered` names a type that is unknown, or that it cannot order, and when
+ *   `xmlDefaults` names what is unknown, or what cannot have a default.
  */
 export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): CodegenResult {
   const names = options.ordered ?? [];
@@ -88,7 +84,7 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
   const attempt = (
     othersNames: ReadonlySet<string> | undefined,
     ordered: ReadonlySet<ComplexType>,
-  ): Attempt => {
+  ): GeneratorState => {
     const state = new GeneratorState(
       separated,
       options.style ?? "interface",
@@ -109,35 +105,35 @@ export function generateTypes(set: SchemaSet, options: CodegenOptions = {}): Cod
       originals,
       othersNames,
     );
-    return { code: run(state), state };
+    build(state);
+    return state;
   };
   // Which types lose an order is known when they are generated without the option.
   const losesOrder =
-    names.length === 0 ? new Set<ComplexType>() : attempt(undefined, new Set()).state.losesOrder;
+    names.length === 0 ? new Set<ComplexType>() : attempt(undefined, new Set()).losesOrder;
   const attemptWith = (orderedNames: readonly string[]): OrderedAttempt => {
     const named = typesNamed(separated, orderedNames);
     let ordered = typesToOrder(separated, orderedNames, named, originals.originals, losesOrder);
     // An extension can lose an order that it had, when its base type is ordered.
     for (let size = orderedNames.includes(EVERY) ? 0 : ordered.size; size < ordered.size;) {
       size = ordered.size;
-      ordered = new Set([...ordered, ...attempt(undefined, ordered).state.losesOrder]);
+      ordered = new Set([...ordered, ...attempt(undefined, ordered).losesOrder]);
     }
     // The originals of xs:redefine are named last. Inline types get their names
     // while generating, so it takes a first run to know all of the others.
     const others =
       originals.originals.size === 0
         ? new Set<string>()
-        : new Set(
-            [...attempt(undefined, ordered).state.names].filter((name) => !name.includes(UNNAMED)),
-          );
-    const result = attempt(others, ordered);
-    return { ...result, problem: orderProblem(result.state, named, losesOrder) };
+        : new Set([...attempt(undefined, ordered).names].filter((name) => !name.includes(UNNAMED)));
+    const state = attempt(others, ordered);
+    return { state, problem: orderProblem(state, named, losesOrder) };
   };
-  const { code, state, problem } = attemptWith(names);
+  const { state, problem } = attemptWith(names);
   if (problem !== undefined) {
     throw new Error(orderedMessage(names, problem, (more) => attemptWith(more).problem));
   }
-  return { code, diagnostics: state.diagnostics };
+  addXmlDefaults(state, options.xmlDefaults ?? {});
+  return { code: print(state), diagnostics: state.diagnostics };
 }
 
 /**

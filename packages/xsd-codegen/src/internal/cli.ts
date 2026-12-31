@@ -52,14 +52,20 @@ Options:
                          separate properties lose it. The type is named as
                          {namespace}local, or local in no namespace; * is every
                          type that loses an order (repeatable)
+      --xml-default <type>/<element>=<JSON>
+                         What the parser fills in for a required element, or
+                         an attribute as <type>/@<attribute>, that is missing
+                         or cannot be read, with its option errors. The type is
+                         named as for --ordered (repeatable)
       --check            Exit with 1 if the output is out of date instead of
                          writing it
       --strict           Exit with 1 and write nothing when there are warnings
   -h, --help             Show this help
   -v, --version          Show the version
 
-Exit codes: 0 success, 1 unreadable schema, a type that cannot be ordered,
-warnings with --strict or out-of-date output, 2 usage error.
+Exit codes: 0 success, 1 unreadable schema, a type that cannot be ordered, a
+name that cannot have a default, warnings with --strict or out-of-date output,
+2 usage error.
 
 Then generate a parser with: xml-docs <out> --out <parser>`;
 
@@ -136,6 +142,29 @@ function pairs(
   return result;
 }
 
+/**
+ * Reads repeated `<type>/<element>=<JSON>` options. The first `=` outside the
+ * braces of a namespace separates them, since JSON can contain one too.
+ */
+function defaults(values: readonly string[] | undefined): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const value of values ?? []) {
+    const [, name, json] = /^((?:\{[^{}]*\}|[^{}=])+)=(.*)$/s.exec(value) ?? [];
+    if (name === undefined || json === undefined) {
+      throw new UsageError(`--xml-default must be <type>/<element>=<JSON>, got '${value}'`);
+    }
+    try {
+      const parsed: unknown = JSON.parse(json);
+      // JSON.parse rounds an integer that number does not have.
+      result[name] =
+        /^\s*-?[0-9]+\s*$/.test(json) && !Number.isSafeInteger(parsed) ? BigInt(json) : parsed;
+    } catch {
+      throw new UsageError(`--xml-default must be <type>/<element>=<JSON>, got '${value}'`);
+    }
+  }
+  return result;
+}
+
 function parse(args: readonly string[]) {
   try {
     return parseArgs({
@@ -153,6 +182,7 @@ function parse(args: readonly string[]) {
         "open-groups": { type: "boolean" },
         numbers: { type: "string" },
         ordered: { type: "string", multiple: true },
+        "xml-default": { type: "string", multiple: true },
         check: { type: "boolean" },
         strict: { type: "boolean" },
         help: { type: "boolean", short: "h" },
@@ -203,6 +233,8 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
     throw new UsageError("--ordered cannot be used together with --round-trip");
   }
 
+  const xmlDefaults = defaults(values["xml-default"]);
+
   const readUrl = io.readUrl ?? fetchText;
   const location = URL_LOCATION.test(schema) ? schema : path.resolve(io.cwd, schema);
   let result;
@@ -218,6 +250,7 @@ async function run(args: readonly string[], io: CliIo): Promise<number> {
       openGroups: values["open-groups"] === true,
       numbers,
       ordered,
+      xmlDefaults,
       load: (target) =>
         URL_LOCATION.test(target)
           ? readUrl(target)
