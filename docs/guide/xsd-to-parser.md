@@ -170,6 +170,11 @@ is then left out and reported, instead of rejecting the document. With
 `errors: "ignore"`, it is left out without a report. See
 [Documents with errors](/packages/xml-docs#documents-with-errors).
 
+A required element that is missing takes the object around it along. Pass
+`--xml-default "<type>/<element>=<JSON>"` to `xsd-codegen` to say what to fill in
+instead; see
+[defaults for damaged documents](/packages/xsd-codegen#defaults-for-damaged-documents).
+
 ## 5. Keep it up to date
 
 Both generators have `--check`, which exits with 1 instead of writing when

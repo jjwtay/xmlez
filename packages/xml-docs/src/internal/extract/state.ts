@@ -3,7 +3,7 @@
 import type { Node, SourceFile } from "typescript/ast";
 import type { Checker, Program, Project, Symbol as TsSymbol } from "typescript/sync";
 import type { XmlDocsDiagnostic } from "../../types.js";
-import type { AliasModel, Namespace, TypeModel } from "../model.js";
+import type { AliasModel, FilledField, Namespace, TypeModel } from "../model.js";
 import type { ExtractOptions } from "./options.js";
 
 function diagnosticAt(
@@ -49,6 +49,12 @@ export class Extraction {
 
   /** The properties that have a type with `@xmlNil` on its own, by the type's name. */
   readonly nilAlone: { readonly name: string; readonly node: Node }[] = [];
+
+  /** The properties with `@xmlDefault`, to check when all types are known. */
+  readonly xmlDefaults: {
+    readonly field: FilledField & { readonly xmlDefault: string };
+    readonly node: Node;
+  }[] = [];
 
   constructor(
     readonly program: Program,

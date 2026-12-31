@@ -94,6 +94,32 @@ export interface CodegenOptions {
    * @defaultValue `[]`
    */
   readonly ordered?: readonly string[];
+  /**
+   * What a parser fills in for a required element or attribute that is missing
+   * or cannot be read, with the read option `errors: "report"` or `"ignore"`:
+   * JSON of its type, written as the tag `@xmlDefault`. A `bigint` can stand
+   * for an integer that `number` would round.
+   *
+   * A name has the type and then the element, or the attribute with an `@`:
+   * `"{namespace}Type/element"` or `"{namespace}Type/@attribute"`, without
+   * braces in no namespace. An element with a type of its own is named by its
+   * own name, as for `ordered`. The type is the one that declares it, and the
+   * types that extend that one have the default too. A type that restricts
+   * another is named itself.
+   *
+   * It is an error to name what the schema does not have, and an element or
+   * attribute that is optional, repeated or a union of object types.
+   *
+   * @defaultValue `{}`
+   * @example
+   * ```ts
+   * const xmlDefaults = {
+   *   "{urn:example}Provider/contact": {},
+   *   "{urn:example}Provider/@id": "",
+   * };
+   * ```
+   */
+  readonly xmlDefaults?: Readonly<Record<string, unknown>>;
 }
 
 /** A schema construct the generated types cannot represent exactly. */

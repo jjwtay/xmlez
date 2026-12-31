@@ -203,10 +203,11 @@ export interface XmlReadOptions {
    * - Where one element is expected and there are more, the first that can be
    *   read is kept, with those of `preferElements` before the others.
    * - A required attribute or element that is missing or cannot be read gets
-   *   the value of its `@default` tag. Without one, the object that needs it is
-   *   left out, and at the root the document is rejected after all.
+   *   the value of its `@xmlDefault` tag, or else of its `@default`. Without
+   *   either, the object that needs it is left out, and at the root the document
+   *   is rejected after all.
    *
-   * What is returned always matches the types. An optional value never gets its
+   * What is returned always matches the types. An optional value never gets a
    * default, and neither does the text of an element. A document that is not
    * well-formed is rejected with either.
    *
@@ -247,7 +248,8 @@ export interface XmlReadOptions {
    * With `errors: "report"`, which leaves such an element out by itself, this
    * option changes the reports: each unknown element is reported as
    * `"unknownElement"`, and the element around it is not reported as
-   * `"invalid"`. A required property with a `@default` still gets it.
+   * `"invalid"`. A required property with an `@xmlDefault` or a `@default` still
+   * gets it.
    *
    * @defaultValue `"error"`
    *
@@ -279,7 +281,7 @@ export interface XmlReadOptions {
  * - `"tooMany"`: an element was left out because one before it was read, and
  *   the type has one.
  * - `"defaultUsed"`: a required value is missing or cannot be read, and is the
- *   one of its `@default` tag.
+ *   one of its `@xmlDefault` or `@default` tag.
  */
 export type XmlReadReportReason =
   | "unknownElement"

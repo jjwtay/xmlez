@@ -314,15 +314,16 @@ an optional `note` and `gift` (a boolean), and `item` elements with a required
 - **More elements than one:** the first that can be read is kept, with those of
   [`preferElements`](#preferred-elements) before the others.
 - **A required attribute or element** that is missing or cannot be read gets the
-  value of its `@default` tag. Without one, the object that needs it is left out.
-  If that object is required too, so is the one around it, and at the root the
-  document is rejected.
-- **An optional value never gets its default,** so that you can see that it was
+  value of its [`@xmlDefault`](#defaults-for-damaged-documents) tag, or else of
+  its `@default`. Without either, the object that needs it is left out. If that
+  object is required too, so is the one around it, and at the root the document is
+  rejected.
+- **An optional value never gets a default,** so that you can see that it was
   not there. The `@default` of an `@xmlText` property is never used either: an
   optional element would become its default.
-- **A `@default`** has to be JSON of the property's type, such as `1`, `"a"` or
-  `[1,2]`, as [`@xmlez/xsd-codegen`](../xsd-codegen) writes it. Others are
-  ignored, and so is `@const`.
+- **A `@default`** has to be JSON of the property's type, which is a simple one,
+  such as `1`, `"a"` or `[1,2]`, as [`@xmlez/xsd-codegen`](../xsd-codegen) writes
+  it. Others are ignored, and so is `@const`.
 - **An element with an unknown `xsi:type`** is left out.
 - XML that is not well-formed is still an `XmlParseError`.
 
@@ -342,6 +343,60 @@ parseOrder(xml, adapter, { errors: "ignore" });
 The option needs `onReport`, so that nothing is lost unnoticed: without it, the
 parse function throws a `TypeError`. The reports from inside an element come when
 that element is kept, so most of them come late.
+
+### Defaults for damaged documents
+
+One missing element can take much with it. Here, `provider` is optional and its
+`contact` is required, so a document without the contact loses the name too:
+
+```xml
+<service><provider><name>The city</name></provider></service>
+```
+
+`@xmlDefault` says what to fill in, as JSON of the property's type:
+
+```ts
+export interface Provider {
+  readonly name: string;
+  /** @xmlDefault {} */
+  readonly contact: Contact;
+}
+
+export interface Contact {
+  readonly phone?: string;
+}
+```
+
+With `errors: "report"` or `"ignore"`, the provider is then
+`{ name: "The city", contact: {} }`, and the report is `defaultUsed` for
+`/service/provider/contact`. With `errors: "throw"`, the document is still
+rejected.
+
+The tag is for a required attribute, or a required property for one element, with
+a simple type or one object type. The option
+[`xmlDefaults`](../xsd-codegen#defaults-for-damaged-documents) of
+`@xmlez/xsd-codegen` writes it in generated types.
+
+- **An object that is there but cannot be read** is replaced as a whole, with what
+  could be read in it.
+- **Classes and kinds:** the default for a class is an instance of it, and an
+  `@xmlKind` that is left out is filled in, at every depth. Each result has
+  objects and arrays of its own.
+- **An element that can be nil** can have `null` as its default, or, with an
+  [`@xmlNil`](#attributes-of-nil-elements) type, an object with `"nil": true`. An
+  element with `xsi:nil="true"` in the document is a value, and is not replaced.
+- **A default has to fit the type,** or the generator says where it does not. An
+  integer in an object has to be a safe one, since JSON would round it; a `bigint`
+  on its own keeps every digit.
+- **Write an `@` as `\u0040`, and a backtick as `\u0060`:** a comment can end the
+  tag at either.
+
+**A default that fits the type can still be invalid by the schema,** and it is
+written with the document. Tags for JSON Schema, such as `@minItems 1`, are not
+checked: `{ "phones": [] }` fits a type whose `phones` needs at least one.
+
+`@default` is another thing: the value that the schema declares, which is in the
+JSON Schema too. When a property has both, the parser uses `@xmlDefault`.
 
 ### Unknown members
 
@@ -410,8 +465,8 @@ is the same, but the reports tell a valid extension from an error:
 - **Where one element is allowed and there are more,** one with only an unknown
   member does not count when it comes before the one that is read: the next is
   read, and neither is `tooMany`. After it, it is `tooMany` like any other.
-- **A property with a `@default`** still gets it, with the reason `defaultUsed`
-  after the `unknownElement`.
+- **A property with an `@xmlDefault` or a `@default`** still gets it, with the
+  reason `defaultUsed` after the `unknownElement`.
 
 With `errors: "ignore"`, which has no reports, the same is read with and without
 the option. Only the error of a document that is rejected can be another one.
@@ -467,6 +522,7 @@ generated modules. The document means the same with any prefixes.
 | `@xmlInteger`              | property                          | On a `number`, an array of them, or `number` with string literals: an integer that `number` would change is an error. See [Integers](#integers).                                                                                                                                                                    |
 | `@xmlDecimal`              | property                          | On a `string` or an array of them: the text has to be a decimal, and keeps its digits. The builder does not check the string. See [Decimals](#decimals).                                                                                                                                                            |
 | `@xmlOpenGroup`            | property                          | On a required property for one element, which other schemas can add members to: lets the read option `unknownMembers` leave out the type around an unknown one. Otherwise it changes nothing. See [Unknown members](#unknown-members).                                                                              |
+| `@xmlDefault json`         | property                          | On a required property for an attribute or one element: the value that `errors: "report"` and `"ignore"` fill in when it is missing or cannot be read. See [Defaults for damaged documents](#defaults-for-damaged-documents).                                                                                       |
 | `@xmlList [wrapper]`       | array property                    | A wrapper element containing one element per item: `<authors><author/>…</authors>`. Defaults to the property name.                                                                                                                                                                                                  |
 | `@xmlItem [name]`          | array property                    | With `@xmlList`: the item element name. Defaults to `item`.                                                                                                                                                                                                                                                         |
 | `@xmlIgnore`               | property                          | Not read or written.                                                                                                                                                                                                                                                                                                |

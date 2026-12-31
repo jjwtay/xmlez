@@ -18,6 +18,7 @@ import { baseOf, inheritedFirst } from "./inheritance.js";
 import { reportIgnoredTags } from "./ignored-tags.js";
 import { withNumberTags } from "./number-tags.js";
 import { withOpenGroup } from "./open-groups.js";
+import { withXmlDefault } from "./xml-defaults.js";
 import type { Extraction } from "./state.js";
 
 /** Tags that may appear on at most one property of a type. */
@@ -62,11 +63,14 @@ export function describe(state: Extraction, name: string, symbol: TsSymbol, node
     }
     const read = fieldOf(state, property, node, namespace, name);
     const at = declarationOf(state, property) ?? node;
-    const tagNames = new Set(
-      xmlTags(state, lastDeclared(state, property)).map((candidate) => candidate.name),
-    );
+    const tags = xmlTags(state, lastDeclared(state, property));
+    const tagNames = new Set(tags.map((candidate) => candidate.name));
     const numbered = read === undefined ? undefined : withNumberTags(state, read, tagNames, at);
-    const field = numbered === undefined ? undefined : withOpenGroup(state, numbered, tagNames, at);
+    const grouped =
+      numbered === undefined ? undefined : withOpenGroup(state, numbered, tagNames, at);
+    const defaultTag = tags.find((candidate) => candidate.name === "xmlDefault");
+    const field =
+      grouped === undefined ? undefined : withXmlDefault(state, grouped, defaultTag, at);
     if (field === undefined) {
       continue;
     }

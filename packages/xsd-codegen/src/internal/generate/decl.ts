@@ -67,6 +67,10 @@ export interface Prop {
   readonly fixedValue?: string | undefined;
   /** How often an element occurs. */
   occurs?: Occurs | undefined;
+  /** The property that this one is a copy of, where a type is written without the one it extends. */
+  copyOf?: Prop | undefined;
+  /** The JSON of `@xmlDefault`, for the option `xmlDefaults`. */
+  xmlDefault?: string;
 }
 
 /** The complex type that a declaration's properties were read from. */
