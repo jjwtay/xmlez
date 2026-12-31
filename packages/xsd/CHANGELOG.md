@@ -1,5 +1,13 @@
 # @xmlez/xsd
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies [f272ae9]
+  - @xmlez/xml-docs@0.22.0
+  - @xmlez/adapter@0.22.0
+
 ## 0.21.1
 
 ### Patch Changes
