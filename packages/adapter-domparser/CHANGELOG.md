@@ -1,5 +1,12 @@
 # @xmlez/adapter-domparser
 
+## 0.21.1
+
+### Patch Changes
+
+- Updated dependencies [ba5c374]
+  - @xmlez/adapter@0.21.1
+
 ## 0.21.0
 
 ### Patch Changes
