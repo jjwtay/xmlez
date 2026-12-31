@@ -837,6 +837,7 @@ function firstReadable<T>(
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
   let value: T | undefined;
+  let left: T | undefined;
   let failure: XmlDataError | undefined;
   for (const child of found) {
     const { name } = child;
@@ -854,17 +855,19 @@ function firstReadable<T>(
       continue;
     }
     const result = attempt((inner) => read(child, at, inner), options);
-    if ("value" in result) {
-      value = result.value;
-    } else {
+    if ("error" in result) {
       failure ??= result.error;
       reportError("invalid", result.error, at, name, options);
+    } else if (result.value instanceof XmlDataError) {
+      left ??= result.value;
+    } else {
+      value = result.value;
     }
   }
   if (needed && value === undefined && failure !== undefined) {
     throw failure;
   }
-  return value;
+  return value === undefined ? left : value;
 }
 
 /** The prefixes a document is written with. */

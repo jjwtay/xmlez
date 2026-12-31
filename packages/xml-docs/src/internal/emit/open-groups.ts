@@ -57,14 +57,16 @@ export function emitKnownNamespaces(types: readonly TypeModel[]): string {
 
 /**
  * An expression for a value with the tag: `single`, or when it is missing an
- * error, which is thrown unless the type is to be left out.
+ * error, which is thrown unless the type is to be left out. With `hasDefault` it
+ * is also thrown when errors are reported, and the default is used instead.
  */
 export function openMember(
   single: string,
   path: string,
   members: readonly string[],
   consumed: readonly string[],
+  hasDefault: boolean,
   context: EmitContext,
 ): string {
-  return `openMember(${single}, children, ${path}, ${namesOf(members, context)}, ${namesOf(consumed, context)}, options)`;
+  return `openMember(${single}, children, ${path}, ${namesOf(members, context)}, ${namesOf(consumed, context)}, options${hasDefault ? ", true" : ""})`;
 }

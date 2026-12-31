@@ -123,7 +123,8 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
   {
     // The first element that can be read, where at most one is expected. The
     // elements after it are the ones too many, or not the preferred one. When
-    // none can be read and a value is needed, the first error is thrown.
+    // none can be read and a value is needed, the first error is thrown. An
+    // `UnknownMemberError` as a value is kept only when no other can be read.
     name: "firstReadable",
     code: `function firstReadable<T>(
   found: readonly Child[],
@@ -136,6 +137,7 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
   const names = found.map((child) => child.name);
   const seen = new Map<string, number>();
   let value: T | undefined;
+  let left: T | undefined;
   let failure: XmlDataError | undefined;
   for (const child of found) {
     const { name } = child;
@@ -153,17 +155,19 @@ export const RECOVERY_HELPERS: readonly Helper[] = [
       continue;
     }
     const result = attempt((inner) => read(child, at, inner), options);
-    if ("value" in result) {
-      value = result.value;
-    } else {
+    if ("error" in result) {
       failure ??= result.error;
       reportError("invalid", result.error, at, name, options);
+    } else if (result.value instanceof XmlDataError) {
+      left ??= result.value;
+    } else {
+      value = result.value;
     }
   }
   if (needed && value === undefined && failure !== undefined) {
     throw failure;
   }
-  return value;
+  return value === undefined ? left : value;
 }`,
   },
 ];

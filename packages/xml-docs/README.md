@@ -394,10 +394,25 @@ It is still an error when:
 - nothing around the member is optional or in a list.
 
 The option changes nothing for a property without the tag, or in a type with
-`@xmlAny`, which keeps the unknown element. With
-[`errors: "report"` or `"ignore"`](#documents-with-errors) it changes nothing
-either: the element is left out as any other that cannot be read, with the reason
-`invalid`.
+`@xmlAny`, which keeps the unknown element.
+
+[`errors: "report"`](#documents-with-errors) leaves out the element around an
+unknown member by itself. Together with `unknownMembers: "leaveOut"`, the result
+is the same, but the reports tell a valid extension from an error:
+
+| In the document                               | `errors: "report"`                | With `unknownMembers: "leaveOut"` too                    |
+| --------------------------------------------- | --------------------------------- | -------------------------------------------------------- |
+| `<extension><v:vendorExtension/></extension>` | `invalid` `/feature/extension[0]` | `unknownElement` `/feature/extension[0]/vendorExtension` |
+| `<extension/>`                                | `invalid` `/feature/extension[0]` | `invalid` `/feature/extension[0]`                        |
+
+- **Another error in the same element** has a report of its own, such as a wrong
+  attribute beside the unknown member.
+- **Where one element is allowed and there are more,** one with only an unknown
+  member does not count: the next is read, and there is no `tooMany` for it.
+- **A property with a `@default`** still gets it, with the reason `defaultUsed`
+  after the `unknownElement`.
+
+With `errors: "ignore"`, which has no reports, the option changes nothing.
 
 ## Write options
 

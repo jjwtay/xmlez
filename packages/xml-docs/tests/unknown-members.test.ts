@@ -33,6 +33,9 @@ export interface Feature {
   open?: Open;
   two?: Two;
   mixed?: Mixed;
+  maybeNil?: Event | null;
+  mustNil?: MustNil;
+  withDefault?: WithDefault;
 }
 /** @xmlNamespace urn:f f */
 export interface Extension {
@@ -146,6 +149,25 @@ export interface Mixed {
  */
 export interface Strict {
   extension: Extension;
+}
+/** @xmlNamespace urn:f f */
+export interface MustNil {
+  eventExtension: Event | null;
+}
+/** @xmlNamespace urn:f f */
+export interface WithDefault {
+  /**
+   * TAG
+   * @default 7
+   */
+  code: number;
+}
+/**
+ * @xmlRoot defaulted
+ * @xmlNamespace urn:f f
+ */
+export interface Defaulted {
+  withDefault: WithDefault;
 }
 `;
 
@@ -324,7 +346,8 @@ const named = (cases: readonly Case[]) =>
 
 const MISSING = "/feature/extension[0]: missing required value";
 
-const ERRORS: readonly Case[] = [
+/** Errors that make the parent one that cannot be read. */
+const ERRORS_IN_PARENT: readonly Case[] = [
   ["an empty parent", ext(""), MISSING, []],
   ["a parent with text only", ext("text"), MISSING, ["unknownText /feature/extension[0]"]],
   [
@@ -390,18 +413,6 @@ const ERRORS: readonly Case[] = [
     { emptyScalars: "absent" },
   ],
   [
-    "a wrong attribute of the parent",
-    ext("<v:vendor/>", 'size="big"'),
-    '/feature/extension[0]/@size: expected a number, got "big"',
-    ["unknownElement /feature/extension[0]/vendor"],
-  ],
-  [
-    "a wrong element after the member in the parent",
-    ext("<v:vendor/><needed>x</needed>"),
-    '/feature/extension[0]/needed: expected a number, got "x"',
-    ["unknownElement /feature/extension[0]/vendor"],
-  ],
-  [
     "another required property that is missing, before the member",
     "<must><v:vendor/><last>1</last></must>",
     "/feature/must/@id: missing required value",
@@ -414,16 +425,32 @@ const ERRORS: readonly Case[] = [
     ["unknownElement /feature/must/vendor"],
   ],
   [
-    "a wrong element beside a required parent, in the optional one",
-    `<wrapper>${ext("<v:vendor/>")}<after>x</after></wrapper>`,
-    '/feature/wrapper/after: expected a number, got "x"',
-    ["unknownElement /feature/wrapper/extension/vendor"],
-  ],
-  [
     "a foreign element that @xmlAny keeps",
     "<open><v:vendor/></open>",
     "/feature/open/eventExtension: missing required value",
     [],
+  ],
+];
+
+/** Errors that do not keep the parent from being left out with `errors: "report"`. */
+const ERRORS_BESIDE: readonly Case[] = [
+  [
+    "a wrong attribute of the parent",
+    ext("<v:vendor/>", 'size="big"'),
+    '/feature/extension[0]/@size: expected a number, got "big"',
+    ["unknownElement /feature/extension[0]/vendor"],
+  ],
+  [
+    "a wrong element after the member in the parent",
+    ext("<v:vendor/><needed>x</needed>"),
+    '/feature/extension[0]/needed: expected a number, got "x"',
+    ["unknownElement /feature/extension[0]/vendor"],
+  ],
+  [
+    "a wrong element beside a required parent, in the optional one",
+    `<wrapper>${ext("<v:vendor/>")}<after>x</after></wrapper>`,
+    '/feature/wrapper/after: expected a number, got "x"',
+    ["unknownElement /feature/wrapper/extension/vendor"],
   ],
   [
     "two single parents",
@@ -432,6 +459,8 @@ const ERRORS: readonly Case[] = [
     [],
   ],
 ];
+
+const ERRORS: readonly Case[] = [...ERRORS_IN_PARENT, ...ERRORS_BESIDE];
 
 const leaveOut = (options: XmlReadOptions | undefined): XmlReadOptions => ({
   unknownMembers: "leaveOut",
@@ -484,23 +513,216 @@ describe('unknownMembers: "leaveOut"', () => {
       reports: ["unknownElement /feature/nullOne/vendor"],
     });
   });
+});
 
+const BOTH: XmlReadOptions = { errors: "report", unknownMembers: "leaveOut" };
+
+/** The cases with both options, or with another one in place of `errors: "report"`. */
+const both = (content: string, options?: XmlReadOptions) =>
+  reading(tagged, feature(content), { ...BOTH, ...options });
+
+/** The same for a document with a required parent at the root. */
+const defaulted = (content: string, options: XmlReadOptions) =>
+  reading(
+    tagged,
+    `<defaulted xmlns="urn:f" ${V}>${content}</defaulted>`,
+    options,
+    "parseDefaulted",
+  );
+
+describe('unknownMembers: "leaveOut" with errors: "report"', () => {
   it.each(named([...LEFT_OUT, ...ERRORS]))(
-    'reads $label with errors: "report" as without the option',
+    "reads the same value for $label as without unknownMembers",
     ({ content, options }) => {
-      const read = (parse: Parse, more: XmlReadOptions) =>
-        reading(parse, feature(content), { ...options, errors: "report", ...more });
-      const both = read(tagged, { unknownMembers: "leaveOut" });
-      expect(both).toEqual(read(tagged, {}));
-      expect(both).toEqual(read(untagged, {}));
+      const { value } = both(content, options);
+      expect(value).toBeDefined();
+      for (const errors of ["report", "ignore"] as const) {
+        expect(both(content, { ...options, errors }).value).toEqual(value);
+        for (const parse of [tagged, untagged]) {
+          expect(reading(parse, feature(content), { ...options, errors }).value).toEqual(value);
+        }
+      }
     },
   );
 
-  it('reports the parent with errors: "report"', () => {
-    const options: XmlReadOptions = { errors: "report", unknownMembers: "leaveOut" };
-    expect(reading(tagged, feature(ext("<v:vendor/>")), options)).toEqual({
-      value: {},
-      reports: ["invalid /feature/extension[0]"],
+  it.each(named(LEFT_OUT))(
+    "reports $label as without errors",
+    ({ content, outcome, reports, options }) => {
+      expect(both(content, options)).toEqual({ value: outcome, reports });
+    },
+  );
+
+  it.each(named(ERRORS_IN_PARENT))(
+    "reports $label as without unknownMembers",
+    ({ content, options }) => {
+      const result = both(content, options);
+      expect(result).toEqual(reading(tagged, feature(content), { ...options, errors: "report" }));
+      expect(result.reports).toContainEqual(expect.stringMatching(/^invalid /));
+    },
+  );
+
+  it.each([
+    [
+      "a wrong attribute",
+      ext("<v:vendor/>", 'size="big"'),
+      ["unknownElement /feature/extension[0]/vendor", "invalid /feature/extension[0]/@size"],
+    ],
+    [
+      "a wrong element",
+      ext("<v:vendor/><needed>x</needed>"),
+      ["unknownElement /feature/extension[0]/vendor", "invalid /feature/extension[0]/needed"],
+    ],
+    [
+      "a wrong element beside the required parent",
+      `<wrapper>${ext("<v:vendor/>")}<after>x</after></wrapper>`,
+      ["unknownElement /feature/wrapper/extension/vendor", "invalid /feature/wrapper/after"],
+    ],
+  ])("reports %s and the foreign member", (_label, content, reports) => {
+    const result = both(content);
+    expect(result.value).toEqual({});
+    expect(result.reports.toSorted()).toEqual(reports.toSorted());
+  });
+
+  it("still rejects a required parent with no optional one above it", () => {
+    const xml = `<strict xmlns="urn:f" ${V}>${ext("<v:vendor/>")}</strict>`;
+    expect(reading(tagged, xml, BOTH, "parseStrict")).toEqual({
+      error: "/strict/extension: missing required value",
+      reports: ["unknownElement /strict/extension/vendor"],
+    });
+  });
+
+  describe("where one element is allowed and there are two", () => {
+    it.each([
+      [
+        "an optional parent",
+        `<one><v:vendor/></one><one>${EVENT}</one>`,
+        { one: event },
+        ["unknownElement /feature/one[0]/vendor"],
+      ],
+      [
+        "a required parent",
+        `<wrapper>${ext("<v:vendor/>")}${ext(EVENT)}</wrapper>`,
+        { wrapper: { extension: event } },
+        ["unknownElement /feature/wrapper/extension[0]/vendor"],
+      ],
+      [
+        "a required union",
+        `<chosen><slot><v:vendor/></slot><slot>${EVENT}</slot></chosen>`,
+        { chosen: { slot: { kind: "slot", ...event } } },
+        ["unknownElement /feature/chosen/slot[0]/vendor"],
+      ],
+    ])("reads the second after a foreign member in %s", (_label, content, value, reports) => {
+      expect(both(content)).toEqual({ value, reports });
+      expect(both(content, { errors: "ignore" })).toEqual({ value, reports: [] });
+    });
+
+    it.each([
+      [
+        "an optional parent",
+        "<one><v:vendor/></one><one><v:vendor/></one>",
+        ["unknownElement /feature/one[0]/vendor", "unknownElement /feature/one[1]/vendor"],
+      ],
+      [
+        "a required parent",
+        `<wrapper>${ext("<v:vendor/>")}${ext("<v:vendor/>")}</wrapper>`,
+        [
+          "unknownElement /feature/wrapper/extension[0]/vendor",
+          "unknownElement /feature/wrapper/extension[1]/vendor",
+        ],
+      ],
+    ])("leaves out %s with foreign members only", (_label, content, reports) => {
+      expect(both(content)).toEqual({ value: {}, reports });
+    });
+
+    it("reads another element than the preferred one with a foreign member", () => {
+      const content = "<chosen><note/><slot><v:vendor/></slot></chosen>";
+      expect(both(content, { preferElements: ["{urn:f}slot"] })).toEqual({
+        value: { chosen: { slot: { kind: "note" } } },
+        reports: ["unknownElement /feature/chosen/slot/vendor"],
+      });
+    });
+
+    const NIL = `${XSI} xsi:nil="true"`;
+    it.each([
+      [
+        "a required member",
+        `<mustNil><eventExtension ${NIL}/>${EVENT}</mustNil>`,
+        { mustNil: { eventExtension: null } },
+        "tooMany /feature/mustNil/eventExtension[1]",
+      ],
+      [
+        "a required member with the tag",
+        `<nullOne><eventExtension ${NIL}/>${EVENT}</nullOne>`,
+        { nullOne: { eventExtension: null } },
+        "tooMany /feature/nullOne/eventExtension[1]",
+      ],
+      [
+        "an optional member",
+        `<maybeNil ${NIL}/><maybeNil><at>1</at></maybeNil>`,
+        { maybeNil: null },
+        "tooMany /feature/maybeNil[1]",
+      ],
+      [
+        "a member of a union",
+        `<nilOne><extension ${NIL}/>${ext(EVENT)}</nilOne>`,
+        { nilOne: { extension: { nil: true } } },
+        "tooMany /feature/nilOne/extension[1]",
+      ],
+    ])("reads the first when it is nil, for %s", (_label, content, value, report) => {
+      expect(both(content)).toEqual({ value, reports: [report] });
+      expect(both(content, { errors: "ignore" })).toEqual({ value, reports: [] });
+    });
+  });
+
+  describe("for a member with a @default", () => {
+    const DEFAULT = { withDefault: { code: 7 } };
+    const FOREIGN = "<withDefault><v:vendor/></withDefault>";
+
+    it("uses the default in an optional parent", () => {
+      expect(both(FOREIGN)).toEqual({
+        value: DEFAULT,
+        reports: [
+          "unknownElement /feature/withDefault/vendor",
+          "defaultUsed /feature/withDefault/code",
+        ],
+      });
+      expect(both(FOREIGN, { errors: "ignore" })).toEqual({ value: DEFAULT, reports: [] });
+    });
+
+    it("uses the default in a required parent at the root", () => {
+      expect(defaulted(FOREIGN, BOTH)).toEqual({
+        value: DEFAULT,
+        reports: [
+          "unknownElement /defaulted/withDefault/vendor",
+          "defaultUsed /defaulted/withDefault/code",
+        ],
+      });
+      expect(defaulted(FOREIGN, { ...BOTH, errors: "ignore" })).toEqual({
+        value: DEFAULT,
+        reports: [],
+      });
+    });
+
+    it("uses the default in an empty parent", () => {
+      expect(both("<withDefault/>")).toEqual({
+        value: DEFAULT,
+        reports: ["defaultUsed /feature/withDefault/code"],
+      });
+      expect(defaulted("<withDefault/>", BOTH)).toEqual({
+        value: DEFAULT,
+        reports: ["defaultUsed /defaulted/withDefault/code"],
+      });
+    });
+
+    it('does not use it with "leaveOut" alone', () => {
+      expect(reading(tagged, feature(FOREIGN))).toEqual({
+        value: {},
+        reports: ["unknownElement /feature/withDefault/vendor"],
+      });
+      expect(defaulted(FOREIGN, { unknownMembers: "leaveOut" })).toEqual({
+        error: "/defaulted/withDefault/code: missing required value",
+        reports: ["unknownElement /defaulted/withDefault/vendor"],
+      });
     });
   });
 });
