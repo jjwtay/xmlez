@@ -12,7 +12,8 @@ import type { Helper } from "./context.js";
 export const OPEN_GROUP_HELPERS: readonly Helper[] = [
   { name: "UnknownMemberError", code: "class UnknownMemberError extends XmlDataError {}" },
   {
-    // With `errors: "report"`, the parent is left out and reported as for any error.
+    // With `errors: "report"` too, the unknown elements are the only reports. But
+    // a member with a @default is an error then, so that `orDefault` uses it.
     name: "openMember",
     code: `function openMember<T>(
   value: T | undefined,
@@ -21,6 +22,7 @@ export const OPEN_GROUP_HELPERS: readonly Helper[] = [
   members: readonly string[],
   known: readonly string[],
   options: Reading,
+  hasDefault = false,
 ): T | UnknownMemberError {
   if (value !== undefined) {
     return value;
@@ -28,7 +30,7 @@ export const OPEN_GROUP_HELPERS: readonly Helper[] = [
   const unknown = children.filter((child) => !known.some((name) => is(child, name)));
   if (
     options.given.unknownMembers === "leaveOut" &&
-    !options.recovers &&
+    !(hasDefault && options.recovers) &&
     unknown.length > 0 &&
     unknown.every((child) => isForeign(child)) &&
     !children.some((child) => members.some((name) => is(child, name)))

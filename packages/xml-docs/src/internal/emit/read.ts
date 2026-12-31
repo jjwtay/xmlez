@@ -88,11 +88,11 @@ function requiredField(
   open?: { readonly members: readonly string[]; readonly consumed: readonly string[] },
 ): string {
   const path = place === "" ? "path" : `path + ${JSON.stringify(place)}`;
+  const value = defaultOf(field);
   const read =
     open === undefined
       ? `required(${single}, ${path})`
-      : openMember(single, path, open.members, open.consumed, context);
-  const value = defaultOf(field);
+      : openMember(single, path, open.members, open.consumed, value !== undefined, context);
   return value === undefined || (field.kind !== "attribute" && field.kind !== "element")
     ? read
     : `orDefault((options) => ${read}, ${path}, ${nameOf(readName(field.namespace, field.xmlName), context)}, ${value}, options)`;

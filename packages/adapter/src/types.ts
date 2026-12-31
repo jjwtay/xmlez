@@ -242,9 +242,12 @@ export interface XmlReadOptions {
    * It stays an error when the element is empty, has an unknown element in no
    * namespace or in a namespace that the types have names in, such as a
    * misspelled one, or has another error, and when nothing around it can be
-   * left out. Namespaces are compared after `namespaceAliases`. With
-   * `errors: "report"` this option changes nothing: the element is left out
-   * and reported as `"invalid"`.
+   * left out. Namespaces are compared after `namespaceAliases`.
+   *
+   * With `errors: "report"`, which leaves such an element out by itself, this
+   * option changes the reports: each unknown element is reported as
+   * `"unknownElement"`, and the element around it is not reported as
+   * `"invalid"`. A required property with a `@default` still gets it.
    *
    * @defaultValue `"error"`
    *
